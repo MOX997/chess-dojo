@@ -1,14 +1,12 @@
-import { ChevronLeft, CircleCheckBig, Lock, TrendingUp } from 'lucide-react';
+import { ChevronLeft, CircleCheckBig, Lock, LockOpen, Sprout, TrendingUp } from 'lucide-react';
 import { useMemo } from 'react';
 import { Link } from 'react-router';
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { useTrainingData } from '@/components/dashboard/data';
-import { Card, Chip, cx, PageTitle, ProgressBar, Spinner } from '@/components/ui';
+import { Button, Card, Chip, cx, PageTitle, ProgressBar, Spinner } from '@/components/ui';
 import type { ProgressRecord } from '@/db/dojoDb';
-import { gatesFor, STAGES, stageOf } from '@/lib/roadmap';
-import { useProfile } from '@/lib/settings';
-
-const ORDINAL = ['الأولى', 'الثانية', 'الثالثة', 'الرابعة'];
+import { gatesFor, openRatingFor, STAGES, stageOf } from '@/lib/roadmap';
+import { contentRating, openContent, useProfile } from '@/lib/settings';
 
 export default function RoadmapPage() {
   const profile = useProfile();
@@ -19,9 +17,9 @@ export default function RoadmapPage() {
 
   return (
     <div className="mx-auto w-full max-w-3xl space-y-4 p-4 lg:p-6">
-      <PageTitle title="خارطة الطريق" subtitle="أربع مراحل من 1100 إلى 2500، ولكل مرحلة شروط واضحة" />
+      <PageTitle title="خارطة الطريق" subtitle="من المبتدئ إلى 2500، ولكل مرحلة شروط واضحة" />
 
-      <Card title={`المرحلة ${ORDINAL[stage.id - 1]}: ${stage.title}`} action={<Chip tone="gold">{gates.filter((g) => g.done).length} من {gates.length}</Chip>}>
+      <Card title={`${stage.name}: ${stage.title}`} action={<Chip tone="gold">{gates.filter((g) => g.done).length} من {gates.length}</Chip>}>
         <p className="mb-3 text-soft">{stage.focus}</p>
         <ul className="space-y-1">
           {gates.map((g) => (
@@ -51,10 +49,12 @@ export default function RoadmapPage() {
         {STAGES.map((s) => {
           const passed = profile.rating >= s.to;
           const current = s.id === stage.id;
+          const ahead = !passed && !current;
+          const opened = contentRating(profile) >= openRatingFor(s);
           return (
-            <li key={s.id} className={cx('card flex gap-4 p-4', current && 'ring-2 ring-gold', !passed && !current && 'opacity-60')}>
-              <span className={cx('num grid size-11 shrink-0 place-items-center rounded-xl text-xl font-extrabold', passed ? 'bg-brand' : current ? 'bg-gold text-[#302e2b]' : 'bg-white/10')}>
-                {passed ? <CircleCheckBig size={24} aria-label="اكتملت" /> : current ? s.id : <Lock size={20} aria-hidden />}
+            <li key={s.id} className={cx('card flex gap-4 p-4', current && 'ring-2 ring-gold')}>
+              <span className={cx('num grid size-11 shrink-0 place-items-center rounded-xl text-xl font-extrabold', passed ? 'bg-brand' : current ? 'bg-gold text-[#302e2b]' : 'bg-white/10 text-soft')}>
+                {passed ? <CircleCheckBig size={24} aria-label="اكتملت" /> : current ? s.id || <Sprout size={24} aria-hidden /> : opened ? <LockOpen size={20} aria-hidden /> : <Lock size={20} aria-hidden />}
               </span>
               <div className="min-w-0 flex-1">
                 <h2 className="leading-tight font-extrabold">
@@ -71,6 +71,15 @@ export default function RoadmapPage() {
                     </li>
                   ))}
                 </ul>
+                {ahead && s.id >= 3 && (
+                  opened ? (
+                    <p className="mt-3 text-sm font-semibold text-brand-hi">محتوى هذه المرحلة مفتوح عندك.</p>
+                  ) : (
+                    <Button size="sm" icon={LockOpen} className="mt-3" onClick={() => void openContent(openRatingFor(s))}>
+                      افتح محتواها الآن
+                    </Button>
+                  )
+                )}
               </div>
             </li>
           );

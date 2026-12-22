@@ -1,5 +1,5 @@
 @echo off
-title Chess Dojo
+title Tarqia
 cd /d "%~dp0"
 
 rem Opens the app in the browser from this computer. No internet is needed.

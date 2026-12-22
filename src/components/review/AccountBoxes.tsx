@@ -1,0 +1,122 @@
+import { Check, CircleAlert, Download, LoaderCircle, RefreshCw } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { countNoun } from '@/coach/arabic';
+import { Button, Card, cx, Segmented } from '@/components/ui';
+import { ACCOUNT_FIELD, cleanUsername, fetchLatest, FetchGamesError, SITE_NAME, type Site } from '@/lib/onlineGames';
+import { markChecked } from '@/lib/newGames';
+import { updateSettings, useSettings } from '@/lib/settings';
+
+type Status = { kind: 'idle' } | { kind: 'busy' } | { kind: 'ok' | 'bad'; text: string };
+
+const TINT: Record<Site, string> = { chesscom: '#81b64c', lichess: '#d7d2c9' };
+
+/** One box per site: type the name, confirm, and the latest games land in the list below. */
+export function AccountBoxes() {
+  const settings = useSettings();
+  return (
+    <Card
+      title="هات مبارياتك"
+      icon={Download}
+      action={
+        <Segmented<number>
+          label="كم مباراة"
+          value={settings.fetchCount}
+          onChange={(fetchCount) => void updateSettings({ fetchCount })}
+          className="w-32"
+          options={[
+            { value: 3, label: '3' },
+            { value: 5, label: '5' },
+            { value: 10, label: '10' },
+          ]}
+        />
+      }
+    >
+      <div className="grid gap-3 sm:grid-cols-2">
+        <AccountBox site="chesscom" />
+        <AccountBox site="lichess" />
+      </div>
+      <p className="mt-3 text-sm text-mute">يكفي اسم المستخدم، بدون كلمة مرور. تصل آخر {countNoun(settings.fetchCount, 'مباراة', 'مباراتين', 'مباريات', 'مباراة')} وتُحلَّل وحدها، والجديد يصل كلما فتحت التطبيق.</p>
+    </Card>
+  );
+}
+
+function AccountBox({ site }: { site: Site }) {
+  const settings = useSettings();
+  const saved = settings[ACCOUNT_FIELD[site]];
+  const [name, setName] = useState(saved);
+  const [status, setStatus] = useState<Status>({ kind: 'idle' });
+  const abort = useRef<AbortController | null>(null);
+
+  useEffect(() => setName(saved), [saved]);
+  useEffect(() => () => abort.current?.abort(), []);
+
+  const user = cleanUsername(name);
+  const changed = user.toLowerCase() !== saved.toLowerCase();
+  const busy = status.kind === 'busy';
+
+  const run = async () => {
+    if (!user || busy) return;
+    const control = new AbortController();
+    abort.current = control;
+    setStatus({ kind: 'busy' });
+    try {
+      const { found, added } = await fetchLatest(site, user, settings.fetchCount, control.signal);
+      if (user !== saved) await updateSettings({ [ACCOUNT_FIELD[site]]: user });
+      markChecked(site, user);
+      setStatus({
+        kind: 'ok',
+        text: added
+          ? `${added === 1 ? 'وصلت مباراة جديدة' : `وصلت ${countNoun(added, '', 'مباراتان جديدتان', 'مباريات جديدة', 'مباراة جديدة')}`}، والتحليل بدأ.`
+          : `لا جديد: آخر ${countNoun(found, 'مباراة', 'مباراتين', 'مباريات', 'مباراة')} عندك بالفعل.`,
+      });
+    } catch (error) {
+      if (control.signal.aborted) return;
+      setStatus({ kind: 'bad', text: error instanceof FetchGamesError ? error.message : 'حدث خطأ غير متوقع. حاول مرة أخرى.' });
+    }
+  };
+
+  return (
+    <form
+      className="flex flex-col gap-2 rounded-xl bg-black/20 p-3"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void run();
+      }}
+    >
+      <label htmlFor={`user-${site}`} className="flex items-center gap-2 font-extrabold">
+        <span className="size-2.5 rounded-full" style={{ background: TINT[site] }} aria-hidden />
+        <bdi dir="ltr">{SITE_NAME[site]}</bdi>
+        {saved && !changed && <Check size={16} className="text-brand" aria-label="محفوظ" />}
+      </label>
+      <div className="flex gap-2">
+        <input
+          id={`user-${site}`}
+          className="field min-w-0 flex-1"
+          dir="ltr"
+          autoCapitalize="none"
+          autoCorrect="off"
+          autoComplete="off"
+          spellCheck={false}
+          enterKeyHint="go"
+          maxLength={80}
+          placeholder="username"
+          readOnly={busy}
+          value={name}
+          onChange={(e) => {
+            setName(e.target.value);
+            setStatus({ kind: 'idle' });
+          }}
+        />
+        <Button type="submit" variant={changed || !saved ? 'primary' : 'soft'} disabled={!user || busy} className="shrink-0">
+          {busy ? <LoaderCircle size={20} className="animate-spin" aria-label="جارٍ الجلب" /> : changed || !saved ? 'تأكيد' : <RefreshCw size={19} aria-label="هات الجديد" />}
+        </Button>
+      </div>
+      {status.kind !== 'idle' && (
+        <p role="status" className={cx('flex items-start gap-1.5 text-sm font-semibold', status.kind === 'bad' ? 'text-[#ff9d98]' : status.kind === 'ok' ? 'text-brand-hi' : 'text-mute')}>
+          {status.kind === 'bad' && <CircleAlert size={16} className="mt-0.5 shrink-0" aria-hidden />}
+          {status.kind === 'busy' ? 'أجلب المباريات…' : status.text}
+        </p>
+      )}
+    </form>
+  );
+}

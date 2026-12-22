@@ -12,9 +12,10 @@ import { motifsFromThemes, parseCsvRow, parseJsonPuzzles, pickPuzzle, type Puzzl
 describe('puzzles.json', () => {
   const { puzzles } = puzzleFile;
 
-  it('ships far more than the 80 required, from 1000 to 2400, in every motif', () => {
-    expect(puzzles.length).toBeGreaterThanOrEqual(600);
-    expect(Math.min(...puzzles.map((p) => p.rating))).toBeGreaterThanOrEqual(1000);
+  it('has something for everyone, from 400 to 2400, in every motif', () => {
+    expect(puzzles.length).toBeGreaterThanOrEqual(900);
+    expect(Math.min(...puzzles.map((p) => p.rating))).toBeGreaterThanOrEqual(400);
+    expect(puzzles.filter((p) => p.rating < 1000).length).toBeGreaterThanOrEqual(200);
     expect(Math.max(...puzzles.map((p) => p.rating))).toBeLessThanOrEqual(2400);
     for (const motif of TACTIC_MOTIFS) expect(puzzles.filter((p) => p.motifs.includes(motif)).length, motif).toBeGreaterThanOrEqual(20);
     expect(new Set(puzzles.map((p) => p.id)).size).toBe(puzzles.length);
@@ -81,8 +82,8 @@ it('hanging.json: every position has exactly one loose piece, on the named squar
 });
 
 describe('repertoire.json', () => {
-  it('covers the four openings and the principles fallback', () => {
-    expect(REPERTOIRE).toHaveLength(5);
+  it('answers every first move, with the four main openings first', () => {
+    expect(REPERTOIRE.map((o) => o.id)).toEqual(['italian', 'open-sicilian', 'classical-e5', 'qgd', 'principles', 'flank']);
     const first = (i: number, n: number) => REPERTOIRE[i].lines.every((l) => l.moves.slice(0, n).length === n);
     expect(first(0, 5)).toBe(true);
     const sans = (i: number, n: number) => REPERTOIRE[i].lines[0].moves.slice(0, n).map((m) => m.san).join(' ');
@@ -91,7 +92,12 @@ describe('repertoire.json', () => {
     expect(sans(2, 2)).toBe('e4 e5');
     expect(sans(3, 4)).toBe('d4 d5 c4 e6');
     const fallback = REPERTOIRE[4].lines.map((l) => l.moves.slice(0, 2).map((m) => m.san).join(' '));
-    expect(fallback).toEqual(expect.arrayContaining(['e4 e6', 'e4 c6', 'e4 d5']));
+    expect(fallback).toEqual(expect.arrayContaining(['e4 e6', 'e4 c6', 'e4 d5', 'e4 Nf6', 'e4 g6', 'e4 b6']));
+    const flank = REPERTOIRE[5].lines.map((l) => l.moves[0].san);
+    expect(flank).toEqual(expect.arrayContaining(['c4', 'Nf3', 'b3', 'f4']));
+    // Ids are the key of the player's progress, so two lines may never share one.
+    const ids = REPERTOIRE.flatMap((o) => o.lines.map((l) => l.id));
+    expect(new Set(ids).size).toBe(ids.length);
   });
 
   it('is legal, explained on every move of the player, and ends with a plan', () => {

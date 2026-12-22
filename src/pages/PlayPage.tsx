@@ -9,7 +9,7 @@ import { BOT_MAX_ELO, BOT_MIN_ELO } from '@/engine/humanBot';
 import { uid, type Color } from '@/lib/chessUtils';
 import { pendingReview, saveFinishedGame, type SavedGame } from '@/lib/games';
 import { useTrainingTimer } from '@/lib/session';
-import { clampRating, guardActive, updateSettings, useProfile } from '@/lib/settings';
+import { clampRating, contentRating, guardActive, openContent, updateSettings, useProfile } from '@/lib/settings';
 import { playSound } from '@/lib/soundManager';
 import { GameScreen } from './play/GameScreen';
 import { clearLiveGame, readLiveGame, type LiveGame } from './play/liveGame';
@@ -40,6 +40,8 @@ const TIME: Record<Exclude<TimeChoice, 'none'>, { initialMs: number; incrementMs
 const roundTo = (n: number, step: number) => Math.round(n / step) * step;
 
 function botTitle(elo: number): string {
+  if (elo < 700) return 'بوت المبتدئ';
+  if (elo < 1000) return 'بوت الحديقة';
   if (elo < 1300) return 'بوت النادي';
   if (elo < 1500) return 'بوت الهواة';
   if (elo < 1800) return 'بوت المدينة';
@@ -201,7 +203,7 @@ function Lobby({
   const [time, setTime] = useState<TimeChoice>(preset || initialMode === 'sparring' ? 'none' : '10');
   const [guard, setGuard] = useState(guardDefault);
   const locked = useLiveQuery(async () => (settings.antiTilt ? pendingReview() : null), [settings.antiTilt]);
-  const allow15 = rating >= 2000 || elo >= 2000;
+  const allow15 = contentRating({ rating, settings }) >= 2000 || elo >= 2000;
 
   const pickMode = (next: Mode) => {
     setMode(next);
@@ -235,7 +237,7 @@ function Lobby({
 
   return (
     <div className="mx-auto w-full max-w-3xl space-y-4 p-4 lg:p-6">
-      <PageTitle title={preset ? preset.title : 'العب'} subtitle={preset ? 'المباراة تبدأ من هذا الوضع مباشرة' : 'بوتات معايرة من 1100 إلى 2500'} />
+      <PageTitle title={preset ? preset.title : 'العب'} subtitle={preset ? 'المباراة تبدأ من هذا الوضع مباشرة' : 'بوتات من 400 إلى 2500'} />
 
       {resumable && !preset && (
         <Card className="border border-gold/40">
@@ -352,8 +354,13 @@ function Lobby({
                 ]}
               />
               {!allow15 && (
-                <p className="mt-1.5 text-sm text-mute">
-                  نظام <bdi dir="ltr">15+10</bdi> يُفتح عند 2000.
+                <p className="mt-1.5 flex flex-wrap items-center gap-x-2 text-sm text-mute">
+                  <span>
+                    نظام <bdi dir="ltr">15+10</bdi> يُفتح عند 2000.
+                  </span>
+                  <button type="button" onClick={() => void openContent(2000)} className="min-h-8 font-bold text-brand-hi underline underline-offset-4">
+                    افتحه الآن
+                  </button>
                 </p>
               )}
             </div>

@@ -1,4 +1,5 @@
 import type { Color } from '@/lib/chessUtils';
+import { scoped } from '@/lib/players';
 import type { GameConfig } from './useGame';
 
 /** The running game, kept so that a closed tab or a killed phone app does not lose it. */
@@ -10,7 +11,7 @@ export interface LiveGame {
   savedAt: number;
 }
 
-const KEY = 'dojo-live-game';
+const KEY = scoped('dojo-live-game');
 const MAX_AGE_MS = 24 * 3_600_000;
 
 export function saveLiveGame(game: LiveGame): void {

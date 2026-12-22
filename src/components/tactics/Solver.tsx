@@ -335,7 +335,7 @@ export function Solver({ task, antiGuess, onResult, onNext, nextLabel = 'الل�
                     </button>
                   ))}
                 </p>
-                <div className="sticky bottom-0 z-10 -mx-4 -mb-4 flex gap-2 bg-card px-4 pt-1 pb-4 lg:static">
+                <div className="sticky-foot sticky bottom-0 z-10 -mx-4 -mb-4 flex gap-2 bg-card px-4 pt-1 pb-4 lg:static">
                   <Button variant="primary" size="lg" className="flex-1" icon={ArrowLeft} onClick={onNext}>
                     {nextLabel}
                   </Button>

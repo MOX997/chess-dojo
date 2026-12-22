@@ -3,6 +3,9 @@
  * custom local photo upload. All built-in files live in /public/wallpapers
  * and are precached for 100% offline use in PWA and Android APK.
  */
+export type WallpaperFit = 'whole' | 'fill';
+export type Surface = 'solid' | 'glass' | 'clear';
+export type SurfaceChoice = 'auto' | Surface;
 export type WallpaperId = 'none' | 'luffy-dark' | 'luffy-haki' | 'luffy-red' | 'luffy-chess' | 'cosmos' | 'custom';
 
 export interface WallpaperPreset {
@@ -30,6 +33,32 @@ export function wallpaperUrl(id: WallpaperId | string, customDataUrl: string): s
   return preset?.file ? `${import.meta.env.BASE_URL}${preset.file}` : null;
 }
 
+/** Glass needs something behind it, so without a wallpaper the site stays solid unless the player picks glass. */
+export const resolveSurface = (choice: SurfaceChoice, hasWallpaper: boolean): Surface => (choice === 'auto' ? (hasWallpaper ? 'glass' : 'solid') : choice);
+
+interface Size {
+  w: number;
+  h: number;
+}
+
+/** Hiding more than this share of a picture reads as "zoomed in". */
+const MAX_CROP = 0.22;
+/** Small pictures are enlarged at most this much; a soft copy of the picture fills the rest. */
+const MAX_ENLARGE = 1.8;
+
+export type Placement = { cover: true } | { cover: false; w: number; h: number; fadeX: boolean; fadeY: boolean };
+
+/** Fills the screen when that hides little; otherwise shows the whole picture in the middle. */
+export function placePicture(picture: Size, room: Size, fit: WallpaperFit): Placement {
+  const a = picture.w / picture.h;
+  const b = room.w / room.h;
+  if (fit === 'fill' || 1 - Math.min(a, b) / Math.max(a, b) <= MAX_CROP) return { cover: true };
+  const scale = Math.min(room.w / picture.w, room.h / picture.h, MAX_ENLARGE);
+  const w = Math.round(picture.w * scale);
+  const h = Math.round(picture.h * scale);
+  return { cover: false, w, h, fadeX: w < room.w - 1, fadeY: h < room.h - 1 };
+}
+
 /** Scales an uploaded photo down so it stays crisp while keeping local storage fast. */
 export async function prepareCustomWallpaper(file: File): Promise<string> {
   const url = URL.createObjectURL(file);
@@ -40,7 +69,7 @@ export async function prepareCustomWallpaper(file: File): Promise<string> {
       el.onerror = () => reject(new Error('تعذر قراءة الصورة.'));
       el.src = url;
     });
-    const max = 1440;
+    const max = 2048;
     const scale = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
     const width = Math.max(1, Math.round(img.naturalWidth * scale));
     const height = Math.max(1, Math.round(img.naturalHeight * scale));

@@ -1,7 +1,7 @@
 /** Elo arithmetic for games against bots and for puzzles. */
 export const expectedScore = (mine: number, theirs: number): number => 1 / (1 + 10 ** ((theirs - mine) / 400));
 
-const FLOOR = 800;
+const FLOOR = 300;
 const CEILING = 2800;
 
 export function nextRating(mine: number, theirs: number, score: number, k: number): number {

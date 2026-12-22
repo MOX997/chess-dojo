@@ -448,7 +448,7 @@ export function ChessBoard({
       ref={root}
       role="group"
       aria-label={label}
-      className={`dojo-board ${interactive || pen || onSquareTap ? '' : 'passive'} ${settings.legalDots ? '' : 'no-dots'} ${boardFx ? 'interactive-board' : ''} ${pieceFx ? 'interactive-pieces' : ''} ${theme.interactive ? 'board-themed-glow' : ''} ${className ?? ''}`}
+      className={`dojo-board ${interactive || pen || onSquareTap ? '' : 'passive'} ${settings.legalDots ? '' : 'no-dots'} ${boardFx ? 'interactive-board' : ''} ${pieceFx ? 'interactive-pieces' : ''} ${theme.interactive ? 'board-themed-glow' : ''} ${theme.darkSquares ? 'dark-squares' : ''} ${className ?? ''}`}
       style={{
         ['--last-move' as string]: theme.lastMove,
         ['--board-glow' as string]: glow.rgba,

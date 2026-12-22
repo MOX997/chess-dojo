@@ -1,16 +1,18 @@
-/** Configures the generated Capacitor Android project with Chess Dojo icons, dark theme, and Arabic name. */
+/** Configures the generated Capacitor Android project: icons, dark theme, Arabic name, version and permissions. */
 import { copyFileSync, existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const res = 'android/app/src/main/res';
+const { appName } = JSON.parse(readFileSync('capacitor.config.json', 'utf8'));
 if (!existsSync(res)) {
   console.error('android/app/src/main/res not found. Run "npx cap add android" first.');
   process.exit(1);
 }
 
-// 1. Replace Capacitor default icons with Chess Dojo icons across all densities.
-const icon = 'public/icons/icon-512.png';
-const maskable = 'public/icons/maskable-512.png';
+// 1. Replace Capacitor default icons across all densities. The foreground keeps its subject inside
+//    the circle that every launcher shape leaves visible.
+const icon = 'android-assets/legacy.png';
+const maskable = 'android-assets/foreground.png';
 for (const entry of readdirSync(res)) {
   if (!/^mipmap-(m|h|xh|xxh|xxxh)dpi$/.test(entry)) continue;
   const dir = join(res, entry);
@@ -19,10 +21,10 @@ for (const entry of readdirSync(res)) {
   copyFileSync(maskable, join(dir, 'ic_launcher_foreground.png'));
 }
 
-// 2. Match adaptive icon background to app theme (#262421).
+// 2. The adaptive icon's background matches the edge of the foreground.
 writeFileSync(
   join(res, 'values/ic_launcher_background.xml'),
-  '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="ic_launcher_background">#262421</color>\n</resources>\n',
+  '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="ic_launcher_background">#0f8f62</color>\n</resources>\n',
 );
 
 // 3. Dark status bar, navigation bar, and splash screen (#262421 / #302e2b) with no white flash.
@@ -60,8 +62,31 @@ writeFileSync(
 // 4. Ensure Arabic app name is set in strings.xml.
 const stringsPath = join(res, 'values/strings.xml');
 const strings = readFileSync(stringsPath, 'utf8')
-  .replace(/<string name="app_name">[^<]*<\/string>/, '<string name="app_name">دوجو الشطرنج</string>')
-  .replace(/<string name="title_activity_main">[^<]*<\/string>/, '<string name="title_activity_main">دوجو الشطرنج</string>');
+  .replace(/<string name="app_name">[^<]*<\/string>/, `<string name="app_name">${appName}</string>`)
+  .replace(/<string name="title_activity_main">[^<]*<\/string>/, `<string name="title_activity_main">${appName}</string>`);
 writeFileSync(stringsPath, strings);
 
-console.log('Android resources configured for Chess Dojo.');
+// 5. Version: the build number must grow, or Android refuses the update.
+const gradlePath = 'android/app/build.gradle';
+const { version } = JSON.parse(readFileSync('package.json', 'utf8'));
+const code = Math.max(2, Number(process.env.APP_VERSION_CODE) || 2);
+const gradle = readFileSync(gradlePath, 'utf8')
+  .replace(/versionCode \d+/, `versionCode ${code}`)
+  .replace(/versionName "[^"]*"/, `versionName "${version}"`);
+if (!gradle.includes(`versionCode ${code}`)) throw new Error('versionCode not found in android/app/build.gradle');
+writeFileSync(gradlePath, gradle);
+
+// 6. Vibration works only with this permission. The storage pair is for Android 10 and older,
+//    where saving a backup into Documents still needs it.
+const manifestPath = 'android/app/src/main/AndroidManifest.xml';
+let manifest = readFileSync(manifestPath, 'utf8');
+const permissions = [
+  '<uses-permission android:name="android.permission.VIBRATE" />',
+  '<uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="29" />',
+  '<uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />',
+].filter((line) => !manifest.includes(line));
+manifest = manifest.replace('</manifest>', `${permissions.map((line) => `    ${line}\n`).join('')}</manifest>`);
+if (!manifest.includes('requestLegacyExternalStorage')) manifest = manifest.replace('<application', '<application\n        android:requestLegacyExternalStorage="true"');
+writeFileSync(manifestPath, manifest);
+
+console.log(`Android project configured: ${appName} ${version} (build ${code}).`);

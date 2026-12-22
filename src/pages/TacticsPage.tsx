@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { Button, Card, Chip, IconButton, Modal, Spinner, Stat, Toggle } from '@/components/ui';
 import { Solver, type SolverResult, type SolverTask } from '@/components/tactics/Solver';
-import { MOTIF_AR, TACTIC_MOTIFS, type TacticMotif } from '@/coach/motifs';
+import { isTacticMotif, MOTIF_AR, TACTIC_MOTIFS, type TacticMotif } from '@/coach/motifs';
 import { countNoun } from '@/coach/arabic';
 import { db, logProgress, type MistakeCard } from '@/db/dojoDb';
 import { dueCards, gradeCard, taskFromCard } from '@/lib/mistakes';
@@ -45,7 +45,9 @@ export default function TacticsPage() {
   const { settings } = profile;
   const [puzzles, setPuzzles] = useState<Puzzle[] | null>(null);
   const [current, setCurrent] = useState<Current | null>(null);
-  const [motif, setMotif] = useState<TacticMotif | null>(null);
+  const asked = params.get('motif') ?? '';
+  const topic = isTacticMotif(asked) ? asked : null;
+  const [motif, setMotif] = useState<TacticMotif | null>(topic);
   const [panel, setPanel] = useState(false);
   const [change, setChange] = useState<number | null>(null);
   const weights = useRef<MotifWeights>({});
@@ -88,12 +90,12 @@ export default function TacticsPage() {
       weights.current = w;
       seen.current = new Set(recent.slice(0, 250).map((r) => r.ref ?? ''));
       setPuzzles(list);
-      await serve(list, null);
+      await serve(list, topic);
     })();
     return () => {
       live = false;
     };
-  }, [serve]);
+  }, [serve, topic]);
 
   const onResult = (result: SolverResult) => {
     if (!current) return;
@@ -195,12 +197,12 @@ function OptionsModal({
     }
     setStatus({ tone: 'plain', text: 'جارٍ القراءة…' });
     try {
-      const n = await importPuzzleFile(f, { minRating: 1000, maxRating: 2600, limit: 5000, onProgress: (k) => setStatus({ tone: 'plain', text: `تم فحص ${k} لغزًا…` }) });
+      const n = await importPuzzleFile(f, { minRating: 400, maxRating: 2600, limit: 5000, onProgress: (k) => setStatus({ tone: 'plain', text: `تم فحص ${k} لغزًا…` }) });
       await onImported();
       setStatus(
         n
           ? { tone: 'brand', text: `أُضيف ${countNoun(n, 'لغز واحد', 'لغزان', 'ألغاز', 'لغزًا')} إلى مكتبتك.` }
-          : { tone: 'danger', text: 'لم أجد ألغازًا صالحة بين 1000 و2600 في هذا الملف.' },
+          : { tone: 'danger', text: 'لم أجد ألغازًا صالحة بين 400 و2600 في هذا الملف.' },
       );
     } catch {
       setStatus({ tone: 'danger', text: 'تعذر قراءة الملف. استخدم ملف CSV أو JSON من قاعدة ألغاز Lichess.' });

@@ -9,15 +9,19 @@ import {
   Grid3x3,
   Image as ImageIcon,
   Info,
+  Layers,
   LogOut,
   Palette,
   RefreshCw,
   Save,
+  Share2,
   Smartphone,
   Sparkles,
   Trash2,
   Upload,
+  UserPlus,
   UserRound,
+  Users,
   Volume2,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -29,12 +33,16 @@ import { PROVIDERS, testCoach, type ActiveProvider } from '@/coach/llmCoach';
 import { SCHEMA_SQL, signIn, signOut, syncConfigured, syncNow, uploadAllNext, useSyncInfo } from '@/db/cloudSync';
 import { dayId, db, exportBackup, importBackup, parseBackup, type LlmProvider, type Secrets, type SessionMode, type Settings } from '@/db/dojoDb';
 import { START_FEN } from '@/lib/chessUtils';
+import { APP_NAME, APP_VERSION, DEFAULT_PLAYER } from '@/lib/brand';
 import { haptic } from '@/lib/deviceUtils';
 import { isIos, useInstall } from '@/lib/install';
+import { isNative, lastAutoBackup, saveTextFile, shareTextFile } from '@/lib/native';
+import { cleanUsername } from '@/lib/onlineGames';
+import { activePlayer, addPlayer, forgetPlayer, readPlayers, switchPlayer } from '@/lib/players';
 import { loadToday } from '@/lib/session';
 import { loadProfile, updateCustomWallpaper, updateProfile, updateSecrets, updateSettings, useCustomWallpaper, useProfile, useSecrets, useSettings } from '@/lib/settings';
 import { playSound } from '@/lib/soundManager';
-import { prepareCustomWallpaper, WALLPAPERS, wallpaperUrl, type WallpaperId } from '@/lib/wallpapers';
+import { prepareCustomWallpaper, resolveSurface, WALLPAPERS, wallpaperUrl, type Surface, type WallpaperFit, type WallpaperId } from '@/lib/wallpapers';
 
 const set = (patch: Partial<Settings>) => void updateSettings(patch);
 
@@ -43,11 +51,13 @@ export default function SettingsPage() {
     <div className="mx-auto w-full max-w-3xl space-y-4 p-4 lg:p-6">
       <PageTitle title="الإعدادات" />
       <ProfileCard />
+      <PlayersCard />
       <section className="space-y-4" aria-label="قسم المظهر والخلفيات والقطع">
         <div className="flex items-center gap-2 px-1 pt-2">
           <Palette size={20} className="text-brand" aria-hidden />
           <h2 className="text-base font-extrabold text-soft">المظهر والخلفيات والقطع</h2>
         </div>
+        <LookCard />
         <WallpaperCard />
         <PiecesCard />
         <BoardCard />
@@ -65,7 +75,7 @@ export default function SettingsPage() {
 
 /* ------------------------------------------------------------------ */
 
-function Field({ label, hint, children }: { label: string; hint?: ReactNode; children: ReactNode }) {
+function Field({ label, hint, children }: { label: ReactNode; hint?: ReactNode; children: ReactNode }) {
   return (
     <label className="block">
       <span className="mb-1 block font-semibold">{label}</span>
@@ -79,16 +89,18 @@ function ProfileCard() {
   const profile = useProfile();
   const [name, setName] = useState(profile.name);
   const [rating, setRating] = useState(String(profile.rating));
-  const [usernames, setUsernames] = useState(profile.settings.usernames);
+  const [chesscom, setChesscom] = useState(profile.settings.chesscomUser);
+  const [lichess, setLichess] = useState(profile.settings.lichessUser);
 
   useEffect(() => {
     setName(profile.name);
     setRating(String(profile.rating));
-    setUsernames(profile.settings.usernames);
-  }, [profile.name, profile.rating, profile.settings.usernames]);
+    setChesscom(profile.settings.chesscomUser);
+    setLichess(profile.settings.lichessUser);
+  }, [profile.name, profile.rating, profile.settings.chesscomUser, profile.settings.lichessUser]);
 
   const value = Number(rating);
-  const valid = Number.isFinite(value) && value >= 600 && value <= 2800;
+  const valid = Number.isFinite(value) && value >= 300 && value <= 2800;
   return (
     <Card title="ملفك" icon={UserRound}>
       <div className="grid gap-4 sm:grid-cols-2">
@@ -98,7 +110,7 @@ function ProfileCard() {
             maxLength={24}
             value={name}
             onChange={(e) => setName(e.target.value)}
-            onBlur={() => void updateProfile({ name: name.trim() || 'لاعب الدوجو' })}
+            onBlur={() => void updateProfile({ name: name.trim() || DEFAULT_PLAYER })}
           />
         </Field>
         <Field label="تقييمك" hint="عدّله إذا كان بعيدًا عن مستواك الحقيقي.">
@@ -107,19 +119,109 @@ function ProfileCard() {
             <Button icon={Save} disabled={!valid || value === profile.rating} aria-label="حفظ التقييم" onClick={() => void updateProfile({ rating: value, peakRating: Math.max(profile.peakRating, value) })} />
           </div>
         </Field>
-        <div className="sm:col-span-2">
-          <Field label="اسم المستخدم في Chess.com أو Lichess" hint="افصل بين الأسماء بفاصلة. بها أتعرف على لونك عند استيراد PGN.">
-            <input
-              className="field"
-              dir="ltr"
-              value={usernames}
-              placeholder="username1, username2"
-              onChange={(e) => setUsernames(e.target.value)}
-              onBlur={() => set({ usernames })}
-            />
-          </Field>
-        </div>
+        <Field label={<>اسمك في <bdi dir="ltr">Chess.com</bdi></>} hint="منه تصل آخر مبارياتك إلى صفحة المراجعة.">
+          <input className="field" dir="ltr" autoCapitalize="none" spellCheck={false} value={chesscom} placeholder="username" onChange={(e) => setChesscom(e.target.value)} onBlur={() => set({ chesscomUser: cleanUsername(chesscom) })} />
+        </Field>
+        <Field label={<>اسمك في <bdi dir="ltr">Lichess</bdi></>} hint="اتركه فارغًا إذا لم يكن عندك حساب.">
+          <input className="field" dir="ltr" autoCapitalize="none" spellCheck={false} value={lichess} placeholder="username" onChange={(e) => setLichess(e.target.value)} onBlur={() => set({ lichessUser: cleanUsername(lichess) })} />
+        </Field>
       </div>
+    </Card>
+  );
+}
+
+/** Everyone on this device gets a separate rating, separate games and separate settings. */
+function PlayersCard() {
+  const profile = useProfile();
+  const [adding, setAdding] = useState(false);
+  const [name, setName] = useState('');
+  const players = readPlayers().list.map((p) => (p.id === activePlayer() ? { ...p, name: profile.name } : p));
+  return (
+    <Card title="اللاعبون على هذا الجهاز" icon={Users}>
+      <ul className="flex flex-wrap gap-2">
+        {players.map((p) => {
+          const active = p.id === activePlayer();
+          return (
+            <li key={p.id}>
+              <button
+                type="button"
+                aria-pressed={active}
+                disabled={active}
+                onClick={() => switchPlayer(p.id)}
+                className={cx('flex min-h-12 items-center gap-2.5 rounded-full border-2 py-1 ps-1.5 pe-4 font-bold disabled:cursor-default', active ? 'border-brand bg-brand/14' : 'border-white/10 hover:border-white/30')}
+              >
+                <span className={cx('grid size-9 place-items-center rounded-full text-lg font-black', active ? 'bg-brand text-white' : 'bg-raised text-soft')} aria-hidden>
+                  {(p.name || DEFAULT_PLAYER).trim().charAt(0)}
+                </span>
+                {p.name || DEFAULT_PLAYER}
+              </button>
+            </li>
+          );
+        })}
+        <li>
+          <button type="button" onClick={() => setAdding(true)} className="flex min-h-12 items-center gap-2 rounded-full border-2 border-dashed border-white/20 py-1 ps-3 pe-4 font-bold text-soft hover:border-white/40 hover:text-ink">
+            <UserPlus size={19} aria-hidden /> لاعب جديد
+          </button>
+        </li>
+      </ul>
+      <p className="mt-3 text-sm text-mute">لكل لاعب تقييمه ومبارياته وإعداداته، ولا يختلط شيء بغيره.</p>
+      <Modal open={adding} onClose={() => setAdding(false)} title="لاعب جديد">
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            addPlayer(name.trim() || DEFAULT_PLAYER);
+          }}
+        >
+          <Field label="اسمه">
+            <input className="field" maxLength={24} value={name} onChange={(e) => setName(e.target.value)} autoFocus />
+          </Field>
+          <p className="mt-2 mb-4 text-sm text-mute">يختار مستواه في الشاشة التالية، ويمكنك الرجوع إلى لاعبك من هنا في أي وقت.</p>
+          <Button type="submit" variant="primary" size="lg" block>
+            ابدأ به
+          </Button>
+        </form>
+      </Modal>
+    </Card>
+  );
+}
+
+const LOOKS: { id: Surface; name: string; text: string; pane: string }[] = [
+  { id: 'solid', name: 'عادي', text: 'كروت داكنة ثابتة', pane: 'bg-[#21201d]' },
+  { id: 'glass', name: 'زجاجي', text: 'الخلفية تلمع من وراء الزجاج', pane: 'border border-white/20 bg-[rgb(22_21_20/0.42)] backdrop-blur-[5px] backdrop-saturate-150' },
+  { id: 'clear', name: 'شفاف', text: 'الخلفية ظاهرة كما هي', pane: 'border border-white/25 bg-[rgb(10_10_9/0.3)]' },
+];
+
+/** Solid, frosted glass or see-through, for every page. The previews show the player's own background. */
+function LookCard() {
+  const s = useSettings();
+  const src = wallpaperUrl(s.wallpaper, useCustomWallpaper());
+  const current = resolveSurface(s.surface, src !== null);
+  return (
+    <Card title="شكل الموقع" icon={Layers}>
+      <div role="radiogroup" aria-label="شكل الموقع" className="grid grid-cols-3 gap-2 sm:gap-3">
+        {LOOKS.map((look) => (
+          <button
+            key={look.id}
+            type="button"
+            role="radio"
+            aria-checked={current === look.id}
+            onClick={() => set({ surface: look.id })}
+            className={cx('overflow-hidden rounded-xl border-2 bg-black/25 text-start transition-colors', current === look.id ? 'border-brand' : 'border-white/8 hover:border-white/25')}
+          >
+            <span className={cx('relative grid aspect-[4/3] w-full place-items-center overflow-hidden', !src && (look.id === 'solid' ? 'bg-[#302e2b]' : 'aurora'))} aria-hidden>
+              {src && <img src={src} alt="" className="absolute inset-0 h-full w-full object-cover object-[50%_30%] opacity-85" />}
+              <span className={cx('relative w-[72%] space-y-1.5 rounded-lg p-2 shadow-lg', look.pane)}>
+                <span className="block h-1.5 w-2/3 rounded-full bg-white/85" />
+                <span className="block h-1.5 w-full rounded-full bg-white/40" />
+                <span className="block h-3 w-1/2 rounded bg-brand" />
+              </span>
+            </span>
+            <span className="block px-2 pt-1.5 text-sm font-extrabold sm:px-2.5">{look.name}</span>
+            <span className="block px-2 pb-2 text-xs leading-snug text-mute sm:px-2.5">{look.text}</span>
+          </button>
+        ))}
+      </div>
+      <p className="mt-3 text-sm text-mute">يشمل كل الصفحات، والرقعة تبقى كما هي.</p>
     </Card>
   );
 }
@@ -149,7 +251,7 @@ function WallpaperCard() {
   };
 
   return (
-    <Card title="خلفية التطبيق" icon={ImageIcon} action={<Chip>{s.wallpaper === 'none' ? 'عادية' : 'شفافة'}</Chip>}>
+    <Card title="خلفية التطبيق" icon={ImageIcon}>
       <p className="mb-3 text-sm text-soft">اختر خلفية لوفي أو المجرة أو الخلفية العادية، أو ارفع أي صورة من جهازك.</p>
       <div role="radiogroup" aria-label="خلفية التطبيق" className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
         {WALLPAPERS.map((w) => {
@@ -228,8 +330,20 @@ function WallpaperCard() {
       {s.wallpaper !== 'none' && (
         <div className="mt-4 space-y-3 border-t border-white/8 pt-3">
           <div>
+            <div className="mb-1.5 text-sm font-semibold">حجم الصورة</div>
+            <Segmented<WallpaperFit>
+              label="حجم الصورة"
+              value={s.wallpaperFit}
+              onChange={(wallpaperFit) => set({ wallpaperFit })}
+              options={[
+                { value: 'whole', label: 'كاملة' },
+                { value: 'fill', label: 'تملأ الشاشة' },
+              ]}
+            />
+          </div>
+          <div>
             <div className="mb-1 flex justify-between text-sm font-semibold">
-              <span>وضوح / شفافية الخلفية</span>
+              <span>وضوح الخلفية</span>
               <span className="num text-mute">{Math.round(s.wallpaperOpacity * 100)}%</span>
             </div>
             <input
@@ -239,14 +353,14 @@ function WallpaperCard() {
               max={0.9}
               step={0.05}
               value={s.wallpaperOpacity}
-              aria-label="شفافية الخلفية"
+              aria-label="وضوح الخلفية"
               onChange={(e) => set({ wallpaperOpacity: Number(e.target.value) })}
               className="h-7 w-full accent-brand"
             />
           </div>
           <div>
             <div className="mb-1 flex justify-between text-sm font-semibold">
-              <span>تعتيم وضبابية الخلفية</span>
+              <span>ضبابية الخلفية</span>
               <span className="num text-mute">{s.wallpaperBlur === 0 ? 'واضحة' : `${s.wallpaperBlur}px`}</span>
             </div>
             <input
@@ -496,6 +610,7 @@ function TrainingCard() {
       </div>
       <Toggle checked={s.antiTilt} onChange={(v) => set({ antiTilt: v })} label="قفل التوتر" hint="لا تبدأ مباراة صارمة ثانية قبل مراجعة أخطاء الأولى." />
       <Toggle checked={s.antiGuess} onChange={(v) => set({ antiGuess: v })} label="منع التخمين في التكتيك" hint="تتوقع رد الخصم قبل أن تُلعب نقلتك." />
+      <Toggle checked={s.tidyGames} onChange={(v) => set({ tidyGames: v })} label="تنظيف قائمة المباريات" hint="بعد 10 مباريات محللة يخرج الأقدم وحده. أخطاؤه ونتيجته تبقى محفوظة." />
       <Toggle checked={s.timeCoach} onChange={(v) => set({ timeCoach: v })} label="مدرب الوقت الصامت" hint="إشارة هادئة على ساعتك إذا أطلت التفكير." />
     </Card>
   );
@@ -504,9 +619,9 @@ function TrainingCard() {
 /* ------------------------------------------------------------------ */
 
 const MODEL_PRESETS: Record<ActiveProvider, readonly string[]> = {
-  gemini: ['gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-2.0-flash'],
-  openai: ['gpt-4o-mini', 'gpt-4.1-mini', 'gpt-4o'],
-  anthropic: ['claude-sonnet-4-20250514', 'claude-haiku-4-5-20251001'],
+  gemini: ['gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-4-argon'],
+  openai: ['gpt-5.4-mini', 'gpt-5.5', 'gpt-6-luna'],
+  anthropic: ['claude-haiku-5-5', 'claude-sonnet-5-6', 'claude-opus-5-6'],
   ollama: ['llama3.1', 'qwen2.5:14b', 'gemma3:12b'],
 };
 
@@ -620,15 +735,19 @@ function BackupCard() {
   const [pending, setPending] = useState<Awaited<ReturnType<typeof exportBackup>> | null>(null);
   const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
 
-  const save = async () => {
-    const backup = await exportBackup();
-    const url = URL.createObjectURL(new Blob([JSON.stringify(backup)], { type: 'application/json' }));
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `chess-dojo-${dayId()}.json`;
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 10_000);
-    setStatus({ ok: true, text: `حُفظت النسخة. ${contents(backup)}` });
+  const save = async (share = false) => {
+    setStatus(null);
+    try {
+      const backup = await exportBackup();
+      const name = `tarqia-${dayId()}.json`;
+      const text = JSON.stringify(backup);
+      const where = await (share ? shareTextFile(name, text) : saveTextFile(name, text));
+      if (where === 'cancelled') return;
+      const place = { download: 'حُفظت النسخة في مجلد التنزيلات.', documents: 'حُفظت النسخة على الهاتف في Documents ثم Tarqia.', shared: 'أُرسلت النسخة إلى التطبيق الذي اخترته.' }[where];
+      setStatus({ ok: true, text: `${place} ${contents(backup)}` });
+    } catch {
+      setStatus({ ok: false, text: 'تعذر حفظ النسخة. جرّب مرة أخرى، أو أرسلها إلى تطبيق آخر.' });
+    }
   };
 
   const read = async (f: File | undefined) => {
@@ -662,6 +781,17 @@ function BackupCard() {
           استعد نسخة
         </Button>
       </div>
+      {isNative() && (
+        <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl bg-black/20 px-3 py-2">
+          <p className="min-w-0 flex-1 text-sm text-soft">
+            نسخة تلقائية كل يوم في Documents ثم Tarqia.
+            {lastAutoBackup() > 0 && <span className="block text-xs text-mute">آخرها {new Date(lastAutoBackup()).toLocaleString('ar-EG-u-nu-latn', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}</span>}
+          </p>
+          <Button size="sm" icon={Share2} onClick={() => void save(true)}>
+            أرسلها
+          </Button>
+        </div>
+      )}
       <input ref={file} type="file" accept="application/json,.json" className="hidden" onChange={(e) => void read(e.target.files?.[0])} />
       {status && <p className={cx('mt-3 text-sm font-semibold', status.ok ? 'text-brand-hi' : 'text-danger-hi')}>{status.text}</p>}
       <Modal open={Boolean(pending)} onClose={() => setPending(null)} title="استعادة النسخة">
@@ -796,6 +926,7 @@ function SyncCard() {
 
 function InstallCard() {
   const { ready, installed, install } = useInstall();
+  if (isNative()) return null;
   return (
     <Card title="تثبيت التطبيق" icon={Smartphone}>
       {installed ? (
@@ -821,19 +952,18 @@ function AboutCard() {
   const [confirm, setConfirm] = useState(false);
   const wipe = async () => {
     await db.delete();
-    localStorage.clear();
-    location.assign(import.meta.env.BASE_URL);
+    forgetPlayer(activePlayer());
   };
   return (
     <Card title="عن التطبيق" icon={Info}>
       <p className="text-sm leading-relaxed text-mute">
-        الإصدار <bdi dir="ltr">1.0.0</bdi>. المحرك <bdi dir="ltr">Stockfish 19</bdi> والرقعة <bdi dir="ltr">Chessground</bdi> وأطقم القطع الأساسية (<bdi dir="ltr">Dubrovny, Maestro, Staunty, Kosal</bdi>) برخصة <bdi dir="ltr">GPL-3.0</bdi> ومعدّلة بالكامل بدون صليب. الألغاز وأسماء الافتتاحيات من بيانات <bdi dir="ltr">Lichess</bdi> المفتوحة <bdi dir="ltr">(CC0)</bdi>.
+        {APP_NAME} <bdi dir="ltr">{APP_VERSION}</bdi>. المحرك <bdi dir="ltr">Stockfish 19</bdi> والرقعة <bdi dir="ltr">Chessground</bdi> وأطقم القطع الأساسية (<bdi dir="ltr">Dubrovny, Maestro, Staunty, Kosal</bdi>) برخصة <bdi dir="ltr">GPL-3.0</bdi>، والقطع معدّلة بدون صليب. الألغاز وأسماء الافتتاحيات من بيانات <bdi dir="ltr">Lichess</bdi> المفتوحة <bdi dir="ltr">(CC0)</bdi>.
       </p>
       <Button variant="ghost" size="sm" icon={Trash2} className="mt-3 -ms-3 text-danger-hi!" onClick={() => setConfirm(true)}>
         امسح كل بياناتي من هذا الجهاز
       </Button>
       <Modal open={confirm} onClose={() => setConfirm(false)} title="مسح كل البيانات؟">
-        <p className="mb-4 text-soft">ستُحذف المباريات والأخطاء والتقدم والإعدادات من هذا الجهاز نهائيًا. احفظ نسخة احتياطية أولًا إن كنت تحتاجها.</p>
+        <p className="mb-4 text-soft">ستُحذف مبارياتك وأخطاؤك وتقدمك وإعداداتك من هذا الجهاز نهائيًا.{readPlayers().list.length > 1 && ' بيانات اللاعبين الآخرين تبقى.'} احفظ نسخة احتياطية أولًا إن كنت تحتاجها.</p>
         <div className="flex gap-2">
           <Button variant="primary" block onClick={() => setConfirm(false)}>
             إلغاء

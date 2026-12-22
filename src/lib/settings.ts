@@ -1,4 +1,6 @@
 import { db, type LocalWallpaper, type Secrets, type Settings, type UserProfile } from '@/db/dojoDb';
+import { DEFAULT_PLAYER } from './brand';
+import { rememberName } from './players';
 import { createStore, useStore } from './store';
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -7,7 +9,9 @@ export const DEFAULT_SETTINGS: Settings = {
   glowColor: 'auto',
   interactiveBoard: true,
   interactivePieces: true,
+  surface: 'auto',
   wallpaper: 'none',
+  wallpaperFit: 'whole',
   wallpaperOpacity: 0.62,
   wallpaperBlur: 0,
   sound: true,
@@ -23,12 +27,18 @@ export const DEFAULT_SETTINGS: Settings = {
   timeCoach: true,
   sessionMode: 60,
   sidebarCollapsed: false,
+  openRating: 0,
+  // Always empty: everyone types their own names.
+  chesscomUser: '',
+  lichessUser: '',
+  fetchCount: 3,
+  tidyGames: true,
   usernames: '',
   llmProvider: 'none',
   llmModel: {
-    gemini: 'gemini-2.5-flash',
-    openai: 'gpt-4o-mini',
-    anthropic: 'claude-sonnet-4-20250514',
+    gemini: 'gemini-3.8-flash',
+    openai: 'gpt-5.4-mini',
+    anthropic: 'claude-haiku-5-5',
     ollama: 'llama3.1',
   },
   ollamaUrl: 'http://localhost:11434',
@@ -36,21 +46,23 @@ export const DEFAULT_SETTINGS: Settings = {
   supabaseUrl: '',
 };
 
-export const MIN_RATING = 1100;
+/** The weakest and strongest bots, and where a new player starts before choosing a level. */
+export const MIN_RATING = 400;
+export const START_RATING = 1000;
 export const MAX_RATING = 2500;
 
 function freshProfile(): UserProfile {
   const now = Date.now();
   return {
     id: 'me',
-    name: 'لاعب الدوجو',
+    name: DEFAULT_PLAYER,
     createdAt: now,
     // Zero, so the first real edit (or a synced profile) always wins the merge.
     updatedAt: 0,
     onboarded: false,
-    rating: MIN_RATING,
-    peakRating: MIN_RATING,
-    tacticsRating: MIN_RATING,
+    rating: START_RATING,
+    peakRating: START_RATING,
+    tacticsRating: START_RATING,
     ratedGames: 0,
     settings: DEFAULT_SETTINGS,
   };
@@ -70,14 +82,31 @@ export const profileStore = createStore<ProfileState>({
   customWallpaper: '',
 });
 
+/** Earlier defaults that their providers have switched off or replaced. A model the player typed is left alone. */
+const OLD_MODELS = new Set(['gemini-2.5-flash', 'gemini-2.0-flash', 'gpt-4o-mini', 'claude-sonnet-4-20250514']);
+
+export function currentModels(saved: Partial<Settings['llmModel']> | undefined): Settings['llmModel'] {
+  const kept = Object.entries(saved ?? {}).filter(([, model]) => model && !OLD_MODELS.has(model));
+  return { ...DEFAULT_SETTINGS.llmModel, ...Object.fromEntries(kept) };
+}
+
+/** Versions before 1.1 kept one shared name box. Its first name moves to the Chess.com box. */
+export function splitNames(saved: Partial<Settings> | undefined): Partial<Settings> {
+  if (!saved || saved.chesscomUser !== undefined || !saved.usernames) return saved ?? {};
+  const [first = '', ...rest] = saved.usernames.split(/[,،\s]+/).filter(Boolean);
+  return { ...saved, chesscomUser: first, usernames: rest.join(', ') };
+}
+
 function withDefaults(profile: UserProfile): UserProfile {
   return {
     ...freshProfile(),
     ...profile,
+    // The default name before 1.1.
+    name: profile.name === 'لاعب الدوجو' ? DEFAULT_PLAYER : profile.name,
     settings: {
       ...DEFAULT_SETTINGS,
-      ...profile.settings,
-      llmModel: { ...DEFAULT_SETTINGS.llmModel, ...profile.settings?.llmModel },
+      ...splitNames(profile.settings),
+      llmModel: currentModels(profile.settings?.llmModel),
     },
   };
 }
@@ -99,6 +128,7 @@ export async function loadProfile(): Promise<void> {
 export async function updateProfile(patch: Partial<Omit<UserProfile, 'id'>>): Promise<void> {
   const profile: UserProfile = { ...profileStore.get().profile, ...patch, updatedAt: Date.now() };
   profileStore.set({ profile });
+  if (patch.name !== undefined) rememberName(patch.name);
   await db.userProfile.put(profile);
 }
 
@@ -127,9 +157,16 @@ export const useCustomWallpaper = (): string => useStore(profileStore, (s) => s.
 export const getSettings = (): Settings => profileStore.get().profile.settings;
 export const getProfile = (): UserProfile => profileStore.get().profile;
 
+/** Every name the player uses, from the two account boxes and from earlier PGN imports. */
+export const knownNames = (s: Pick<Settings, 'chesscomUser' | 'lichessUser' | 'usernames'>): string => [s.chesscomUser, s.lichessUser, s.usernames].filter(Boolean).join(', ');
+
 export const clampRating = (r: number): number => Math.round(Math.min(MAX_RATING, Math.max(MIN_RATING, r)));
 
-/** The guard is meant for 1100–1500; 'auto' switches it off above that. */
+/** Lines and time controls open with the rating, or earlier when the player opens them. */
+export const contentRating = (profile: Pick<UserProfile, 'rating' | 'settings'>): number => Math.max(profile.rating, profile.settings.openRating || 0);
+export const openContent = (rating: number): Promise<void> => updateSettings({ openRating: Math.max(getSettings().openRating || 0, rating) });
+
+/** The guard is meant for players up to 1500; 'auto' switches it off above that. */
 export function guardActive(settings: Settings, rating: number): boolean {
   if (settings.blunderGuard === 'on') return true;
   if (settings.blunderGuard === 'off') return false;

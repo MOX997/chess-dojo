@@ -49,7 +49,7 @@ catch {
 }
 
 Write-Host ''
-Write-Host ('  Chess Dojo is running:  ' + $url)
+Write-Host ('  Tarqia is running:  ' + $url)
 Write-Host ''
 Write-Host '  Keep this window open while you train.'
 Write-Host '  After installing the app from the browser, you can close it.'

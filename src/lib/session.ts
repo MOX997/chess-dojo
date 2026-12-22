@@ -19,7 +19,10 @@ export const BLOCK_INFO: Record<BlockKind, { title: string; route: string; text:
   review: { title: 'مراجعة بعقلك أولًا', route: '/review', text: 'صحّح أخطاءك قبل أن ترى المحرك' },
 };
 
-type PlanRow = [kind: BlockKind, minutes: number];
+/** "مباراة 10+0" or "مباراتان 10+0", and the plain title for every other block. */
+export const blockTitle = (b: Pick<SessionBlock, 'kind' | 'games'>): string => (b.kind === 'play' && b.games === 1 ? `مباراة ${isolate('10+0')}` : BLOCK_INFO[b.kind].title);
+
+type PlanRow = readonly [kind: BlockKind, minutes: number];
 
 const PLANS: Record<SessionMode, PlanRow[]> = {
   30: [
@@ -44,6 +47,33 @@ const PLANS: Record<SessionMode, PlanRow[]> = {
   ],
 };
 
+/**
+ * Sessions after the daily one. Each starts with what the last one left out, so three in a row
+ * cover openings, endgames, calculation and vision before the circle starts again.
+ */
+const EXTRA_PLANS: readonly (readonly PlanRow[])[] = [
+  [
+    ['openings', 20],
+    ['endgames', 20],
+    ['play', 12],
+    ['review', 8],
+  ],
+  [
+    ['tactics', 25],
+    ['openings', 15],
+    ['play', 12],
+    ['review', 8],
+  ],
+  [
+    ['vision', 5],
+    ['endgames', 20],
+    ['tactics', 15],
+    ['play', 12],
+    ['review', 8],
+  ],
+];
+const EXTRA_SCALE: Record<SessionMode, number> = { 30: 0.5, 60: 1, 180: 2 };
+
 export const MODE_NAME: Record<SessionMode, string> = { 30: 'سريعة', 60: 'أساسية', 180: 'عميقة' };
 
 /** Games that belong to the play block of each plan. */
@@ -52,9 +82,34 @@ export const gamesInPlan = (mode: SessionMode): number => (mode === 30 ? 1 : 2);
 export function planFor(mode: SessionMode, endgameDay: boolean): SessionBlock[] {
   return PLANS[mode].map(([kind, minutes]) => {
     const swapped = endgameDay && kind === 'tactics' && mode !== 180;
-    return { kind: swapped ? 'endgames' : kind, targetSec: minutes * 60, spentSec: 0, done: false, ...(swapped ? { swapped: true } : {}) };
+    return {
+      kind: swapped ? 'endgames' : kind,
+      targetSec: minutes * 60,
+      spentSec: 0,
+      done: false,
+      ...(swapped ? { swapped: true } : {}),
+      ...(kind === 'play' ? { games: gamesInPlan(mode) } : {}),
+    };
   });
 }
+
+/** Blocks of session number `round` of the day. Round 1 is the daily session. */
+export function planForRound(mode: SessionMode, round: number, endgameDay: boolean): SessionBlock[] {
+  if (round <= 1) return planFor(mode, endgameDay);
+  const plan = EXTRA_PLANS[(round - 2) % EXTRA_PLANS.length];
+  return plan.map(([kind, minutes]) => ({
+    kind,
+    targetSec: Math.round(minutes * EXTRA_SCALE[mode]) * 60,
+    spentSec: 0,
+    done: false,
+    ...(kind === 'play' ? { games: mode === 180 ? 2 : 1 } : {}),
+  }));
+}
+
+export const roundOf = (log: Pick<DailyLog, 'round'> | null): number => log?.round ?? 1;
+
+/** Sessions finished today, the daily one included. */
+export const sessionsDone = (log: Pick<DailyLog, 'round' | 'completed'> | null): number => (log ? roundOf(log) - 1 + (log.completed ? 1 : 0) : 0);
 
 /** Weeks run Saturday to Friday. */
 export function weekStart(at: number): number {
@@ -65,10 +120,10 @@ export function weekStart(at: number): number {
 }
 
 /** Once a week tactics become endgames: on the first training day from Wednesday onwards. */
-export function isEndgameDay(now: number, logs: readonly Pick<DailyLog, 'id' | 'blocks'>[]): boolean {
+export function isEndgameDay(now: number, logs: readonly Pick<DailyLog, 'id' | 'blocks' | 'endgameDay'>[]): boolean {
   const start = weekStart(now);
   const today = dayId(now);
-  const doneThisWeek = logs.some((l) => l.id !== today && l.id >= dayId(start) && l.blocks.some((b) => b.swapped));
+  const doneThisWeek = logs.some((l) => l.id !== today && l.id >= dayId(start) && (l.endgameDay || l.blocks.some((b) => b.swapped)));
   if (doneThisWeek) return false;
   const dayIndex = (new Date(now).getDay() + 1) % 7; // Saturday = 0 … Friday = 6
   return dayIndex >= 4;
@@ -152,9 +207,11 @@ async function endgameDayNow(): Promise<boolean> {
   return isEndgameDay(Date.now(), recent);
 }
 
-/** Today's plan for a mode, before the session has started. */
+/** The plan that would start now: the daily session, or the next extra one once that is finished. */
 export async function previewPlan(mode: SessionMode): Promise<SessionBlock[]> {
-  return planFor(mode, await endgameDayNow());
+  const { log } = sessionStore.get();
+  const today = log?.id === dayId() ? log : null;
+  return planForRound(mode, today?.completed ? roundOf(today) + 1 : roundOf(today), await endgameDayNow());
 }
 
 export async function startSession(mode: SessionMode): Promise<DailyLog> {
@@ -163,11 +220,18 @@ export async function startSession(mode: SessionMode): Promise<DailyLog> {
     commit(log, true);
     return log;
   }
-  const fresh = emptyLog(mode, await endgameDayNow());
+  const endgameDay = await endgameDayNow();
+  const fresh = emptyLog(mode, endgameDay);
   if (log?.id === fresh.id) {
-    // Switching mode mid-day keeps the time already trained and the games already played.
+    // Finishing a session opens the next one. Switching mode half-way restarts the same one.
+    const round = log.completed ? roundOf(log) + 1 : roundOf(log);
+    fresh.round = round;
+    fresh.blocks = planForRound(mode, round, endgameDay);
+    // The time already trained and the games already played today stay counted.
     fresh.totalSec = log.totalSec;
     fresh.gameIds = log.gameIds;
+    fresh.gamesBefore = log.completed ? log.gameIds.length : log.gamesBefore;
+    fresh.endgameDay = log.endgameDay || log.blocks.some((b) => b.swapped);
   }
   commit(fresh, true);
   return fresh;

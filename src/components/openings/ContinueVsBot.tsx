@@ -1,9 +1,8 @@
 import { Bot, Lock, SlidersHorizontal } from 'lucide-react';
 import { useNavigate } from 'react-router';
-import { isolated } from '@/coach/arabic';
 import { Button, ProgressBar } from '@/components/ui';
 import { DRILL_PASS, type Opening, type OpeningLine, type OpeningProgress } from '@/lib/openings';
-import type { PlayPreset } from '@/pages/PlayPage';
+import { continuePreset } from './parts';
 
 /**
  * "Continue the game against the bot": locked until a drill on this line reaches 85%,
@@ -14,16 +13,7 @@ export function ContinueVsBot({ opening, line, progress }: { opening: Opening; l
   const need = Math.round(DRILL_PASS * 100);
   const best = Math.round(progress.best * 100);
 
-  const open = (autoStart: boolean) => {
-    const preset: PlayPreset = {
-      kind: 'opening',
-      title: isolated(opening.title),
-      playerColor: opening.side,
-      sans: line.moves.map((m) => m.san),
-      autoStart,
-    };
-    navigate('/play', { state: { preset } });
-  };
+  const open = (autoStart: boolean) => navigate('/play', { state: { preset: continuePreset(opening, line, autoStart) } });
 
   if (!progress.passed) {
     return (

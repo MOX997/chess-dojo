@@ -1,13 +1,16 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { ChevronRight, CircleCheckBig, Lightbulb, Play, RotateCcw, Timer, TriangleAlert, Trophy } from 'lucide-react';
+import { ChevronRight, CircleCheckBig, Lightbulb, Play, RotateCcw, Sparkles, Timer, TriangleAlert, Trophy } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
-import { useNavigate, useParams } from 'react-router';
+import { Link, useNavigate, useParams } from 'react-router';
+import { countNoun } from '@/coach/arabic';
 import { MiniBoard } from '@/components/board/MiniBoard';
 import { CoachText } from '@/components/coach/CoachText';
-import { Button, Card, Chip, cx, IconButton, Modal, PageTitle, ProgressBar, Toggle } from '@/components/ui';
+import { colorWash, Ring } from '@/components/openings/parts';
+import { Button, Card, Chip, cx, IconButton, Modal, PageTitle, Toggle } from '@/components/ui';
 import { warmUpEngine } from '@/engine/stockfishService';
 import { sideOf, uid } from '@/lib/chessUtils';
 import { ENDGAMES, endgameProgress, GOAL_TEXT, judgeEndgame, positionKeyOf, recordEndgame, TIER_INFO, tierCompletion, type EndgameDrill } from '@/lib/endgames';
+import { nextEndgame } from '@/lib/plan';
 import { useTrainingTimer } from '@/lib/session';
 import { useProfile } from '@/lib/settings';
 import { playSound } from '@/lib/soundManager';
@@ -26,19 +29,28 @@ export default function EndgamesPage() {
 
 /* ------------------------------------------------------------------ */
 
+const TIER_COLOR: Record<1 | 2 | 3, string> = { 1: '#81b64c', 2: '#5b9bd5', 3: '#a48be0' };
+const POSITIONS: [one: string, two: string, few: string, many: string] = ['وضع واحد', 'وضعان', 'أوضاع', 'وضعًا'];
+
+const solvedIn = (progress: typeof NO_PROGRESS, d: EndgameDrill): boolean[] => d.positions.map((_, i) => Boolean(progress.get(positionKeyOf(d, i))?.solved));
+
 function DrillList({ progress }: { progress: typeof NO_PROGRESS }) {
-  const navigate = useNavigate();
   const { rating } = useProfile();
   const suggested = rating < 1500 ? 1 : rating < 1800 ? 2 : 3;
+  const next = nextEndgame(progress, rating);
   return (
-    <div className="mx-auto w-full max-w-5xl p-4 lg:p-6">
+    <div className="mx-auto w-full max-w-6xl p-4 lg:p-6">
       <PageTitle title="معمل النهايات" subtitle="العب كل وضع ضد Stockfish بكامل قوته حتى يصبح سهلًا" />
+      {next && <NextDrill drill={next} progress={progress} />}
       {([1, 2, 3] as const).map((tier) => {
         const share = tierCompletion(progress, tier);
         return (
-          <section key={tier} className="mb-7">
+          <section key={tier} className="mt-6">
             <div className="mb-3 flex items-center gap-3">
-              <h2 className="text-lg font-extrabold whitespace-nowrap">
+              <Ring value={share} size={42} stroke={4} color={TIER_COLOR[tier]} label={`${Math.round(share * 100)}%`}>
+                <span className="num text-[11px] font-extrabold">{Math.round(share * 100)}%</span>
+              </Ring>
+              <h2 className="text-lg leading-tight font-extrabold">
                 {TIER_INFO[tier].title}{' '}
                 <bdi dir="ltr" className="num text-sm font-bold text-mute">
                   {TIER_INFO[tier].range}
@@ -46,39 +58,103 @@ function DrillList({ progress }: { progress: typeof NO_PROGRESS }) {
               </h2>
               {tier === suggested && (
                 <Chip tone="brand" className="shrink-0">
-                  <span className="sm:hidden">مستواك</span>
-                  <span className="hidden sm:inline">مناسب لمستواك</span>
+                  مستواك
                 </Chip>
               )}
-              <ProgressBar value={share} className="ms-auto w-24 min-w-10 shrink" />
-              <span className="num w-10 text-end text-sm font-bold text-mute">{Math.round(share * 100)}%</span>
             </div>
-            <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {ENDGAMES.filter((d) => d.tier === tier).map((d) => {
-                const solved = d.positions.filter((_, i) => progress.get(positionKeyOf(d, i))?.solved).length;
-                return (
-                  <li key={d.id}>
-                    <button type="button" onClick={() => navigate(`/endgames/${d.id}`)} className="card flex h-full w-full gap-3 p-3 text-start transition-colors hover:bg-[#2b2926]">
-                      <MiniBoard fen={d.positions[0].fen} orientation={sideOf(d.positions[0].side)} className="w-22 shrink-0 self-start" />
-                      <span className="flex min-w-0 flex-1 flex-col">
-                        <span className="leading-snug font-bold">{d.title}</span>
-                        <span className="mt-auto flex items-center gap-1.5 pt-2 text-sm text-mute">
-                          {solved === d.positions.length ? <CircleCheckBig size={17} className="text-brand" aria-hidden /> : null}
-                          <span className="num">
-                            {solved}/{d.positions.length}
-                          </span>
-                          أوضاع
-                        </span>
-                      </span>
-                    </button>
-                  </li>
-                );
-              })}
+            <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+              {ENDGAMES.filter((d) => d.tier === tier).map((d) => (
+                <li key={d.id}>
+                  <DrillCard drill={d} solved={solvedIn(progress, d)} />
+                </li>
+              ))}
             </ul>
           </section>
         );
       })}
     </div>
+  );
+}
+
+/** The drill that is worth the most now, with one button. */
+function NextDrill({ drill, progress }: { drill: EndgameDrill; progress: typeof NO_PROGRESS }) {
+  const navigate = useNavigate();
+  const solved = solvedIn(progress, drill);
+  const at = Math.max(0, solved.indexOf(false));
+  const left = solved.filter((s) => !s).length;
+  const total = ENDGAMES.reduce((n, d) => n + d.positions.length, 0);
+  const done = [...progress.values()].filter((p) => p.solved).length;
+  const color = TIER_COLOR[drill.tier];
+  const start = (
+    <Button variant="primary" size="lg" icon={Play} className="max-sm:w-full" onClick={() => navigate(`/endgames/${drill.id}`)}>
+      {solved.some(Boolean) ? 'أكمل التمرين' : 'ابدأ التمرين'}
+    </Button>
+  );
+  return (
+    <section className="card relative overflow-hidden" style={colorWash(color, 30)}>
+      <div className="flex items-stretch gap-4 p-4 sm:gap-5 lg:p-5">
+        <MiniBoard fen={drill.positions[at].fen} orientation={sideOf(drill.positions[at].side)} className="w-28 shrink-0 self-start rounded-xl shadow-xl ring-1 ring-black/40 sm:w-44 lg:w-52" />
+        <div className="flex min-w-0 flex-1 flex-col">
+          <span className="inline-flex items-center gap-1.5 text-sm font-bold text-gold">
+            <Sparkles size={16} aria-hidden /> النهاية التالية
+          </span>
+          <h2 className="mt-1 text-lg leading-snug font-extrabold text-balance sm:text-2xl">{drill.title}</h2>
+          <p className="mt-1 line-clamp-3 text-sm text-soft sm:line-clamp-none sm:text-base">{drill.idea}</p>
+          <div className="mt-auto hidden items-center gap-4 pt-3 sm:flex">
+            {start}
+            <span className="text-sm text-mute">باقي {countNoun(left, ...POSITIONS)}</span>
+          </div>
+        </div>
+        <div className="hidden flex-col items-center justify-center gap-2 border-s border-white/8 ps-5 lg:flex">
+          <Ring value={done / total} size={116} stroke={10} label={`حللت ${done} من ${total}`}>
+            <span className="num block text-3xl font-black">{done}</span>
+            <span className="mt-1 block text-xs text-mute">من {countNoun(total, ...POSITIONS)}</span>
+          </Ring>
+          <span className="text-sm font-bold text-soft">حللتها</span>
+        </div>
+      </div>
+      <div className="px-4 pb-4 sm:hidden">{start}</div>
+      <div className="flex items-center gap-3 border-t border-white/7 px-4 py-2.5 lg:hidden">
+        <span className="text-sm text-soft">
+          حللت <b className="num text-ink">{done}</b> من {countNoun(total, ...POSITIONS)}
+        </span>
+        <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-black/35">
+          <span className="block h-full rounded-full bg-brand" style={{ width: `${(done / total) * 100}%` }} />
+        </span>
+      </div>
+    </section>
+  );
+}
+
+function DrillCard({ drill, solved }: { drill: EndgameDrill; solved: boolean[] }) {
+  const count = solved.filter(Boolean).length;
+  const all = count === solved.length;
+  const color = TIER_COLOR[drill.tier];
+  return (
+    <Link
+      to={`/endgames/${drill.id}`}
+      className="card group relative flex h-full gap-3.5 overflow-hidden p-3 ps-4 transition-[transform,box-shadow] duration-150 hover:-translate-y-0.5 hover:shadow-2xl active:translate-y-0"
+      style={colorWash(color, 14)}
+    >
+      <span className="absolute inset-y-0 start-0 w-1" style={{ background: color }} aria-hidden />
+      <MiniBoard fen={drill.positions[0].fen} orientation={sideOf(drill.positions[0].side)} className="w-22 shrink-0 self-start rounded-lg shadow-lg ring-1 ring-black/40" />
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="flex items-start gap-2 leading-snug font-extrabold">
+          <span className="flex-1">{drill.title}</span>
+          {all && <CircleCheckBig size={19} className="mt-0.5 shrink-0 text-brand" aria-hidden />}
+        </span>
+        <span className="mt-auto flex items-center gap-2.5 pt-2" role="img" aria-label={`حللت ${count} من ${solved.length}`}>
+          <span className="flex flex-1 gap-1">
+            {solved.map((s, i) => (
+              <span key={i} className="h-1.5 flex-1 rounded-full" style={{ background: s ? color : 'rgb(255 255 255 / 0.14)' }} />
+            ))}
+          </span>
+          <span className="num text-xs font-bold text-soft">
+            {count}/{solved.length}
+          </span>
+        </span>
+      </span>
+    </Link>
   );
 }
 

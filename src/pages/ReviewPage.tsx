@@ -7,14 +7,11 @@ import { BlindReview } from '@/components/review/BlindReview';
 import { Explorer } from '@/components/review/Explorer';
 import { Button, EmptyState, ProgressBar, Spinner } from '@/components/ui';
 import { db, type GameRecord } from '@/db/dojoDb';
-import { analyzeGame, type GameAnalysis } from '@/engine/gameAnalyzer';
-import { engine } from '@/engine/stockfishService';
 import { sideOf, START_FEN } from '@/lib/chessUtils';
-import { acquireWakeLock, analysisDepth, releaseWakeLock } from '@/lib/deviceUtils';
-import { cardsFromAnalysis, storeCards } from '@/lib/mistakes';
+import { analyseAndStore } from '@/lib/analysisQueue';
+import { acquireWakeLock, releaseWakeLock } from '@/lib/deviceUtils';
+import { needsAnalysis } from '@/lib/gameShelf';
 import { useTrainingTimer } from '@/lib/session';
-
-const SCORE = { win: 1, draw: 0.5, loss: 0, unknown: undefined } as const;
 
 export default function ReviewPage() {
   const { id = '' } = useParams();
@@ -31,7 +28,8 @@ export default function ReviewPage() {
       </div>
     );
   }
-  if (!game.analysis) return <Analyzing key={game.id} game={game} />;
+  // A game that was tidied away keeps its moves, so opening it from a mistake card analyses it again.
+  if (!game.analysis || needsAnalysis(game)) return <Analyzing key={game.id} game={game} />;
   if (game.reviewStatus !== 'done') {
     return (
       <BlindReview
@@ -56,31 +54,9 @@ function Analyzing({ game }: { game: GameRecord }) {
     const abort = new AbortController();
     setError(false);
     void acquireWakeLock();
-    void (async () => {
-      try {
-        const analysis: GameAnalysis | null = await analyzeGame(
-          engine,
-          {
-            startFen: game.startFen,
-            sans: game.sans,
-            playerColor: game.playerColor,
-            opponentElo: game.opponentElo,
-            playerScore: SCORE[game.outcome],
-            presetPlies: game.presetPlies,
-          },
-          { depth: analysisDepth(), signal: abort.signal, onProgress: (done, total) => setProgress({ done, total }) },
-        );
-        if (abort.signal.aborted) return;
-        if (!analysis) {
-          setError(true);
-          return;
-        }
-        await storeCards(cardsFromAnalysis(game, analysis));
-        await db.games.update(game.id, { analysis, reviewStatus: analysis.critical.length ? 'blind' : 'done', updatedAt: Date.now() });
-      } catch {
-        if (!abort.signal.aborted) setError(true);
-      }
-    })();
+    analyseAndStore(game, abort.signal, (done, total) => setProgress({ done, total }), true)
+      .then((ok) => !ok && !abort.signal.aborted && setError(true))
+      .catch(() => !abort.signal.aborted && setError(true));
     return () => {
       abort.abort();
       void releaseWakeLock();

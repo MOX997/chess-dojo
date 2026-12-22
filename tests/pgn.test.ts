@@ -4,7 +4,7 @@ import { detectSide, importId, parseMany, parsePgn, toGameRecord } from '@/lib/p
 const CHESS_COM = `[Event "Live Chess"]
 [Site "Chess.com"]
 [Date "2026.12.20"]
-[White "Mox_Chess"]
+[White "SampleHero"]
 [Black "opponent99"]
 [Result "0-1"]
 [WhiteElo "1184"]
@@ -19,7 +19,7 @@ const CHESS_COM = `[Event "Live Chess"]
 const LICHESS = `[Event "Rated rapid game"]
 [Site "https://lichess.org/abcdefgh"]
 [White "someone"]
-[Black "mox_chess"]
+[Black "samplehero"]
 [Result "1/2-1/2"]
 [TimeControl "900+10"]
 
@@ -28,7 +28,7 @@ const LICHESS = `[Event "Rated rapid game"]
 describe('PGN import', () => {
   it('reads a Chess.com game with clocks', () => {
     const g = parsePgn(CHESS_COM);
-    expect(g).toMatchObject({ white: 'Mox_Chess', black: 'opponent99', whiteElo: 1184, result: '0-1', timeControl: '600+0' });
+    expect(g).toMatchObject({ white: 'SampleHero', black: 'opponent99', whiteElo: 1184, result: '0-1', timeControl: '600+0' });
     expect(g.sans).toEqual(['f3', 'e5', 'g4', 'Qh4#']);
     expect(g.moveTimes).toEqual([2900, 2000, 16_000, 7500]);
     expect(new Date(g.date!).toISOString()).toBe('2026-12-20T18:05:00.000Z');
@@ -44,7 +44,7 @@ describe('PGN import', () => {
 
   it('knows which side is the player, whatever the letter case', () => {
     const { games } = parseMany(`${CHESS_COM}\n\n${LICHESS}`);
-    expect(games.map((g) => detectSide(g, 'other, MOX_chess'))).toEqual(['w', 'b']);
+    expect(games.map((g) => detectSide(g, 'other, SAMPLEhero'))).toEqual(['w', 'b']);
     expect(detectSide(games[0], '')).toBeNull();
   });
 

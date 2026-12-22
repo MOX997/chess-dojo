@@ -118,7 +118,7 @@ const ADAPTERS: Record<ActiveProvider, (o: { system: string; prompt: string; mod
     const data = await post<{ content?: { type: string; text?: string }[] }>(
       'https://api.anthropic.com/v1/messages',
       { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
-      { model, max_tokens: 1024, system, messages: [{ role: 'user', content: prompt }] },
+      { model, max_tokens: 2048, system, messages: [{ role: 'user', content: prompt }] },
       signal,
     );
     return (data.content ?? []).filter((b) => b.type === 'text').map((b) => b.text ?? '').join('');

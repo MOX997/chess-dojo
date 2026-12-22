@@ -1,14 +1,18 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { ClipboardPaste, Crown, FileUp, History, Swords, Trash2, Trophy } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { ClipboardPaste, Crown, EllipsisVertical, FileUp, History, Sparkles, Star, Swords, Trash2, Trophy } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router';
+import { AccountBoxes } from '@/components/review/AccountBoxes';
 import { Button, Chip, cx, EmptyState, IconButton, Modal, PageTitle, Segmented, Spinner } from '@/components/ui';
 import { countNoun } from '@/coach/arabic';
 import { db, softDelete, type GameRecord } from '@/db/dojoDb';
 import { warmUpEngine } from '@/engine/stockfishService';
 import type { Color } from '@/lib/chessUtils';
+import { queueGames, useAnalysisQueue } from '@/lib/analysisQueue';
+import { KEEP_ANALYSED, setKeep, shelfDate } from '@/lib/gameShelf';
+import { SITE_NAME } from '@/lib/onlineGames';
 import { detectSide, parseMany, toGameRecord } from '@/lib/pgn';
-import { updateSettings, useSettings } from '@/lib/settings';
+import { knownNames, updateSettings, useSettings } from '@/lib/settings';
 
 const SOURCE: Record<GameRecord['source'], string> = {
   strict: 'اختبار صارم',
@@ -21,16 +25,23 @@ const SOURCE: Record<GameRecord['source'], string> = {
 
 export default function GamesPage() {
   const navigate = useNavigate();
+  const settings = useSettings();
   const [importing, setImporting] = useState(false);
   const [shown, setShown] = useState(25);
-  const games = useLiveQuery(async () => {
-    const rows = await db.games.orderBy('createdAt').reverse().toArray();
-    return rows.filter((g) => !g.deletedAt);
-  }, []);
+  const games = useLiveQuery(async () => (await db.games.toArray()).filter((g) => !g.deletedAt && !g.archived), []);
   useEffect(warmUpEngine, []);
 
+  const { waiting, reviewed, idle } = useMemo(() => {
+    const newest = (a: GameRecord, b: GameRecord) => shelfDate(b) - shelfDate(a);
+    const open = (games ?? []).filter((g) => g.reviewStatus !== 'done').sort(newest);
+    return {
+      waiting: open,
+      reviewed: (games ?? []).filter((g) => g.reviewStatus === 'done').sort(newest),
+      idle: open.filter((g) => !g.analysis && !g.queuedAt && g.sans.length >= 10),
+    };
+  }, [games]);
+
   if (!games) return <Spinner />;
-  const waiting = games.find((g) => g.reviewStatus !== 'done' && g.sans.length >= 10);
 
   return (
     <div className="mx-auto w-full max-w-3xl p-4 lg:p-6">
@@ -39,92 +50,174 @@ export default function GamesPage() {
         subtitle="صحّح أخطاءك بعقلك أولًا، ثم افتح التحليل الكامل"
         action={
           <Button icon={ClipboardPaste} onClick={() => setImporting(true)}>
-            استورد PGN
+            الصق <bdi dir="ltr">PGN</bdi>
           </Button>
         }
       />
-      {waiting && (
-        <button type="button" onClick={() => navigate(`/review/${waiting.id}`)} className="card mb-4 flex w-full items-center gap-3 border border-gold/40 p-4 text-start">
-          <History size={28} className="shrink-0 text-gold" aria-hidden />
-          <span className="min-w-0 flex-1">
-            <span className="block font-extrabold">مباراة تنتظر مراجعتك</span>
-            <span className="block truncate text-sm text-mute">
-              ضد {waiting.playerColor === 'w' ? waiting.black : waiting.white}، {countNoun(Math.ceil(waiting.sans.length / 2), 'نقلة واحدة', 'نقلتان', 'نقلات', 'نقلة')}
-            </span>
-          </span>
-          <span className="rounded-lg bg-brand px-3 py-1.5 text-sm font-bold">راجعها</span>
-        </button>
-      )}
+      <AccountBoxes />
+
       {games.length === 0 ? (
-        <EmptyState
-          icon={History}
-          title="لا توجد مباريات بعد"
-          text="العب مباراة هنا، أو الصق PGN من Chess.com أو Lichess ليحللها المدرب."
-          action={
-            <div className="flex flex-wrap justify-center gap-2">
+        <div className="mt-4">
+          <EmptyState
+            icon={History}
+            title="لا توجد مباريات بعد"
+            text="اكتب اسمك في الخانة أعلاه، أو العب مباراة هنا، وستجدها في هذه القائمة."
+            action={
               <Button variant="primary" icon={Swords} onClick={() => navigate('/play')}>
                 العب مباراة
               </Button>
-              <Button icon={ClipboardPaste} onClick={() => setImporting(true)}>
-                استورد PGN
-              </Button>
-            </div>
-          }
-        />
+            }
+          />
+        </div>
       ) : (
-        <ul className="space-y-2">
-          {games.slice(0, shown).map((g) => (
-            <GameRow key={g.id} game={g} onOpen={() => navigate(`/review/${g.id}`)} />
-          ))}
-        </ul>
-      )}
-      {games.length > shown && (
-        <Button className="mx-auto mt-4 flex" onClick={() => setShown((s) => s + 25)}>
-          عرض المزيد
-        </Button>
+        <>
+          {waiting.length > 0 && (
+            <GameList
+              title="تنتظر مراجعتك"
+              count={waiting.length}
+              action={
+                idle.length > 1 && (
+                  <Button size="sm" icon={Sparkles} onClick={() => void queueGames(idle.map((g) => g.id))}>
+                    حلّلها كلها
+                  </Button>
+                )
+              }
+            >
+              {waiting.slice(0, shown).map((g) => (
+                <GameRow key={g.id} game={g} onOpen={() => navigate(`/review/${g.id}`)} />
+              ))}
+            </GameList>
+          )}
+          {reviewed.length > 0 && (
+            <GameList title="راجعتها" count={reviewed.length}>
+              {reviewed.slice(0, shown).map((g) => (
+                <GameRow key={g.id} game={g} onOpen={() => navigate(`/review/${g.id}`)} />
+              ))}
+            </GameList>
+          )}
+          {Math.max(waiting.length, reviewed.length) > shown && (
+            <Button className="mx-auto mt-4 flex" onClick={() => setShown((n) => n + 25)}>
+              عرض المزيد
+            </Button>
+          )}
+          {settings.tidyGames && (
+            <p className="mt-4 flex items-start gap-2 text-sm text-mute">
+              <Star size={16} className="mt-1 shrink-0" aria-hidden />
+              <span>القائمة تحتفظ بآخر {KEEP_ANALYSED} مباريات محللة، والأقدم يخرج وحده. أخطاؤه تبقى في بنك الأخطاء ونتيجته في تقدّمك. ثبّت بالنجمة ما تريد أن يبقى.</span>
+            </p>
+          )}
+        </>
       )}
       <ImportModal open={importing} onClose={() => setImporting(false)} />
     </div>
   );
 }
 
+function GameList({ title, count, action, children }: { title: string; count: number; action?: ReactNode; children: ReactNode }) {
+  return (
+    <section className="mt-5">
+      <header className="mb-2 flex min-h-9 items-center gap-2">
+        <h2 className="font-extrabold">{title}</h2>
+        <span className="num rounded-full bg-white/8 px-2 text-sm font-bold text-soft">{count}</span>
+        <span className="ms-auto">{action}</span>
+      </header>
+      <ul className="space-y-2">{children}</ul>
+    </section>
+  );
+}
+
+/** "3 دقائق": how long each side had, which tells a blitz game from a serious one. */
+function pace(timeControl: string): string {
+  const [base, inc] = timeControl.split('+').map(Number);
+  if (!timeControl || !Number.isFinite(base)) return '';
+  if (base < 60) return `${base} ثانية`;
+  return `\u2066${Math.round((base / 60) * 10) / 10}+${inc || 0}\u2069`;
+}
+
 function GameRow({ game, onOpen }: { game: GameRecord; onOpen: () => void }) {
-  const [confirm, setConfirm] = useState(false);
+  const [sheet, setSheet] = useState<'menu' | 'delete' | null>(null);
+  const queue = useAnalysisQueue();
   const Icon = game.outcome === 'win' ? Trophy : game.outcome === 'loss' ? Swords : Crown;
   const opponent = game.playerColor === 'w' ? game.black : game.white;
   const mine = game.analysis ? (game.playerColor === 'w' ? game.analysis.white : game.analysis.black) : null;
+  // The mistakes that entered the mistake bank.
+  const serious = mine ? mine.badges.blunder + mine.badges.miss : 0;
   const label = { win: 'فوز', loss: 'خسارة', draw: 'تعادل', unknown: 'بلا نتيجة' }[game.outcome];
+  const running = queue.gameId === game.id;
+  const place = game.site ? SITE_NAME[game.site] : SOURCE[game.source];
+  const pinLabel = game.keep ? 'إلغاء التثبيت' : 'ثبّت في القائمة';
+  const togglePin = () => void setKeep(game.id, !game.keep);
   return (
-    <li className="card flex items-center gap-1 pe-2">
-      <button type="button" onClick={onOpen} className="flex min-w-0 flex-1 items-center gap-3 p-3 text-start">
+    <li className="card relative flex items-center overflow-hidden pe-1 transition-colors hover:bg-card-hi sm:pe-1.5">
+      <button type="button" onClick={onOpen} className="flex min-w-0 flex-1 items-center gap-3 p-3 pe-1.5 text-start">
         <span className={cx('grid size-11 shrink-0 place-items-center rounded-lg', game.outcome === 'win' ? 'bg-brand/22 text-brand' : game.outcome === 'loss' ? 'bg-danger/22 text-danger-hi' : 'bg-white/8 text-soft')}>
-          <Icon size={22} aria-label={label} />
+          <Icon size={22} aria-hidden />
         </span>
         <span className="min-w-0 flex-1">
           <span className="flex items-center gap-1.5">
-            <span className="truncate font-bold">{opponent}</span>
-            {game.opponentElo && <span className="num text-sm text-mute">({game.opponentElo})</span>}
+            <span className={cx('size-3 shrink-0 rounded-[3px] border', game.playerColor === 'w' ? 'border-white bg-[#f4f1ea]' : 'border-white/45 bg-[#2a2826]')} role="img" aria-label={game.playerColor === 'w' ? 'لعبت بالأبيض' : 'لعبت بالأسود'} />
+            <bdi dir={/[\u0600-\u06ff]/.test(opponent) ? 'rtl' : 'ltr'} className="min-w-0 truncate font-bold">
+              {opponent}
+            </bdi>
+            {game.opponentElo && <span className="num shrink-0 text-sm text-mute">{game.opponentElo}</span>}
+            {game.keep && <Star size={14} className="shrink-0 fill-gold text-gold sm:hidden" aria-label="مثبتة" />}
           </span>
           <span className="block truncate text-sm text-mute">
-            {label} · {new Date(game.createdAt).toLocaleDateString('ar-EG-u-nu-latn', { day: 'numeric', month: 'short' })} · {SOURCE[game.source]}
+            {[label, pace(game.timeControl), new Date(game.createdAt).toLocaleDateString('ar-EG-u-nu-latn', { day: 'numeric', month: 'short' })].filter(Boolean).join(' · ')}
+            <span className="max-sm:hidden">
+              {' · '}
+              <bdi>{place}</bdi>
+            </span>
           </span>
         </span>
-        {mine && game.reviewStatus === 'done' ? (
+        {mine ? (
           <span className="shrink-0 text-center">
             <span className="num block text-lg leading-tight font-extrabold">{Math.round(mine.accuracy)}%</span>
-            <span className="block text-xs text-mute">الدقة</span>
+            <span className={cx('block text-xs', serious && game.reviewStatus !== 'done' ? 'font-bold text-gold' : 'text-mute')}>{serious ? countNoun(serious, 'خطأ واحد', 'خطآن', 'أخطاء', 'خطأ') : 'الدقة'}</span>
           </span>
+        ) : running ? (
+          <span className="num shrink-0 text-sm font-extrabold text-brand-hi" role="status">
+            {Math.round(queue.progress * 100)}%
+          </span>
+        ) : game.queuedAt ? (
+          <Chip className="shrink-0">في الدور</Chip>
         ) : (
           <Chip tone="gold" className="shrink-0">
-            لم تُراجع
+            بلا تحليل
           </Chip>
         )}
       </button>
-      <IconButton icon={Trash2} label="حذف المباراة" size={18} onClick={() => setConfirm(true)} />
-      <Modal open={confirm} onClose={() => setConfirm(false)} title="حذف المباراة؟">
+      <span className="hidden sm:contents">
+        <IconButton icon={Star} label={pinLabel} size={18} className={cx('size-10!', game.keep && 'text-gold! [&_svg]:fill-gold')} onClick={togglePin} />
+        <IconButton icon={Trash2} label="حذف المباراة" size={18} className="size-10!" onClick={() => setSheet('delete')} />
+      </span>
+      <IconButton icon={EllipsisVertical} label="خيارات المباراة" size={20} className="size-10! sm:hidden" onClick={() => setSheet('menu')} />
+      {running && (
+        <span className="absolute inset-x-0 bottom-0 h-1 bg-black/30" aria-hidden>
+          <span className="block h-full bg-brand transition-[width] duration-300" style={{ width: `${queue.progress * 100}%` }} />
+        </span>
+      )}
+      <Modal open={sheet === 'menu'} onClose={() => setSheet(null)} title={opponent}>
+        <div className="space-y-2">
+          <Button
+            block
+            icon={Star}
+            onClick={() => {
+              togglePin();
+              setSheet(null);
+            }}
+          >
+            {pinLabel}
+          </Button>
+          <Button block variant="danger" icon={Trash2} onClick={() => setSheet('delete')}>
+            حذف المباراة
+          </Button>
+        </div>
+      </Modal>
+      <Modal open={sheet === 'delete'} onClose={() => setSheet(null)} title="حذف المباراة؟">
         <p className="mb-4 text-soft">ستُحذف المباراة وبطاقات الأخطاء المأخوذة منها. لا يمكن التراجع عن ذلك.</p>
         <div className="flex gap-2">
-          <Button block onClick={() => setConfirm(false)}>
+          <Button block onClick={() => setSheet(null)}>
             إلغاء
           </Button>
           <Button block variant="danger" onClick={() => void softDelete('games', game.id)}>
@@ -147,7 +240,7 @@ function ImportModal({ open, onClose }: { open: boolean; onClose: () => void }) 
   const [busy, setBusy] = useState(false);
   const parsed = useMemo(() => (text.trim() ? parseMany(text) : null), [text]);
   const first = parsed?.games[0];
-  const detected = first ? detectSide(first, settings.usernames) : null;
+  const detected = first ? detectSide(first, knownNames(settings)) : null;
   const chosen = side ?? detected ?? 'w';
 
   const save = async () => {
@@ -156,8 +249,14 @@ function ImportModal({ open, onClose }: { open: boolean; onClose: () => void }) 
     // Remember the name behind the chosen side, so the next import needs no question.
     const name = chosen === 'w' ? first.white : first.black;
     if (!detected && /^[\w-]{2,}$/.test(name)) await updateSettings({ usernames: [settings.usernames, name].filter(Boolean).join(', ') });
-    const usernames = `${settings.usernames}, ${name}`;
-    const records = parsed.games.map((g) => toGameRecord(g, detectSide(g, usernames) ?? chosen));
+    const usernames = `${knownNames(settings)}, ${name}`;
+    const now = Date.now();
+    // Several games at once are analysed in the background; a single one opens at once.
+    const many = parsed.games.length > 1;
+    const records = parsed.games
+      .map((g) => toGameRecord(g, detectSide(g, usernames) ?? chosen))
+      .sort((a, b) => b.createdAt - a.createdAt)
+      .map((g, i) => ({ ...g, addedAt: now - i, ...(many ? { queuedAt: now + i } : {}) }));
     // A game that is already here keeps its analysis and review.
     const known = await db.games.bulkGet(records.map((r) => r.id));
     await db.games.bulkPut(records.filter((_, i) => !known[i] || known[i]?.deletedAt));

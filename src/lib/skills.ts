@@ -34,8 +34,8 @@ export const SKILL_LINK: Record<SkillId, string> = {
 };
 
 const clamp = (n: number, lo = 4, hi = 100): number => Math.max(lo, Math.min(hi, n));
-/** 1100, where the journey starts, is 20; 2500, where it ends, is 100. */
-export const fromRating = (r: number): number => clamp(20 + ((r - 1100) / 1400) * 80);
+/** 400 is 4, 1100 is 20 and 2500, where the journey ends, is 100. */
+export const fromRating = (r: number): number => clamp(r < 1100 ? 4 + ((r - 400) / 700) * 16 : 20 + ((r - 1100) / 1400) * 80);
 /** Accuracy only carries information between about 55% and 97%. */
 const fromAccuracy = (a: number): number => clamp(((a - 55) / 42) * 100);
 

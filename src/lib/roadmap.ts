@@ -3,9 +3,11 @@ import { tierCompletion } from './endgames';
 import { REPERTOIRE, type OpeningProgress } from './openings';
 import { countsForStreak } from './session';
 
-/** The 1100 → 2500 plan: four stages, each with gates that show what is still missing. */
+/** The road from beginner to 2500: a warm-up and four stages, each with gates that show what is still missing. */
 export interface Stage {
-  id: 1 | 2 | 3 | 4;
+  id: 0 | 1 | 2 | 3 | 4;
+  /** "المرحلة الأولى" */
+  name: string;
   from: number;
   to: number;
   title: string;
@@ -15,7 +17,17 @@ export interface Stage {
 
 export const STAGES: Stage[] = [
   {
+    id: 0,
+    name: 'التمهيد',
+    from: 400,
+    to: 1100,
+    title: 'البداية',
+    focus: 'انظر قبل كل نقلة: هل قطعتي في أمان؟ وهل عند الخصم قطعة مجانية؟',
+    habits: ['ألغاز المات في نقلة كل يوم', 'مات الملك والوزير حتى الإتقان', 'التبييت قبل النقلة العاشرة'],
+  },
+  {
     id: 1,
+    name: 'المرحلة الأولى',
     from: 1100,
     to: 1500,
     title: 'الأساس',
@@ -24,6 +36,7 @@ export const STAGES: Stage[] = [
   },
   {
     id: 2,
+    name: 'المرحلة الثانية',
     from: 1500,
     to: 1800,
     title: 'الحساب والخطط',
@@ -32,6 +45,7 @@ export const STAGES: Stage[] = [
   },
   {
     id: 3,
+    name: 'المرحلة الثالثة',
     from: 1800,
     to: 2100,
     title: 'الاستراتيجية والعمق',
@@ -40,6 +54,7 @@ export const STAGES: Stage[] = [
   },
   {
     id: 4,
+    name: 'المرحلة الرابعة',
     from: 2100,
     to: 2500,
     title: 'الإتقان',
@@ -49,12 +64,16 @@ export const STAGES: Stage[] = [
 ];
 
 export const stageOf = (rating: number): Stage => STAGES.find((s) => rating < s.to) ?? STAGES[STAGES.length - 1];
+export const stageById = (id: number): Stage | undefined => STAGES.find((s) => s.id === id);
 
 /** Position inside the current stage, 0–1. */
 export function stageProgress(rating: number): number {
   const s = stageOf(rating);
   return Math.max(0, Math.min(1, (rating - s.from) / (s.to - s.from)));
 }
+
+/** Opens everything that belongs to a stage: its lines, and long games from stage three on. */
+export const openRatingFor = (stage: Pick<Stage, 'to'>): number => stage.to - 1;
 
 export interface Gate {
   label: string;
@@ -93,6 +112,7 @@ export function recentStats(games: readonly GameRecord[], limit = 10): GameStats
 }
 
 const TARGETS: Record<Stage['id'], { blunders: number; accuracy: number; tier: 1 | 2 | 3; lines: number; coords: number }> = {
+  0: { blunders: 3, accuracy: 65, tier: 1, lines: 3, coords: 12 },
   1: { blunders: 1.5, accuracy: 75, tier: 1, lines: 6, coords: 20 },
   2: { blunders: 1, accuracy: 80, tier: 2, lines: 15, coords: 28 },
   3: { blunders: 0.5, accuracy: 85, tier: 3, lines: 24, coords: 32 },

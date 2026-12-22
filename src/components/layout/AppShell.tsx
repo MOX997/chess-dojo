@@ -1,13 +1,18 @@
 import { ChevronsLeft, ChevronsRight, Flame, RefreshCw } from 'lucide-react';
-import { Suspense, useEffect, type ReactNode } from 'react';
+import { Fragment, Suspense, useEffect, type ReactNode } from 'react';
 import { NavLink, useLocation } from 'react-router';
 import { useRegisterSW } from 'virtual:pwa-register/react';
 import { Button, cx, IconButton, Spinner } from '@/components/ui';
+import { APP_NAME, APP_TAGLINE } from '@/lib/brand';
 import { useStreak } from '@/lib/hooks';
+import { isNative } from '@/lib/native';
 import { useMediaQuery } from '@/lib/useMediaQuery';
 import { updateSettings, useProfile, useSettings } from '@/lib/settings';
 import { ErrorBoundary } from './ErrorBoundary';
-import { headerTitle, LogoIcon, NAV, TABS, type NavItem } from './icons';
+import { AnalysisWorker } from './AnalysisWorker';
+import { useBadges } from './badges';
+import { headerTitle, NAV_GROUPS, TABS, type NavItem } from './icons';
+import { LogoIcon } from './Logo';
 import { SessionBar } from './SessionBar';
 import { useIsImmersive } from './shellStore';
 
@@ -46,7 +51,8 @@ export function AppShell({ children }: { children: ReactNode }) {
         </main>
         {!immersive && <BottomNav path={pathname} />}
       </div>
-      <UpdateToast />
+      {!isNative() && <UpdateToast />}
+      <AnalysisWorker path={pathname} />
     </div>
   );
 }
@@ -54,31 +60,53 @@ export function AppShell({ children }: { children: ReactNode }) {
 function Sidebar({ collapsed, fixed, path }: { collapsed: boolean; /** No room to expand on this screen. */ fixed: boolean; path: string }) {
   const profile = useProfile();
   const streak = useStreak();
+  const badges = useBadges();
   return (
     <aside
-      className="hidden shrink-0 flex-col bg-panel transition-[width] duration-200 lg:flex"
+      className="glass-bar hidden shrink-0 flex-col bg-panel transition-[width] duration-200 lg:flex"
       style={{ width: 'var(--sidebar)' }}
       aria-label="القائمة الرئيسية"
     >
-      <div className={cx('flex items-center gap-2.5 px-4 py-5', collapsed && 'justify-center px-0!')}>
-        <LogoIcon size={30} className="shrink-0 text-brand" aria-hidden />
-        {!collapsed && <span className="text-lg font-extrabold leading-tight">دوجو الشطرنج</span>}
+      <div className={cx('flex items-center gap-2.5 px-4 pt-4 pb-3', collapsed && 'justify-center px-0!')}>
+        <LogoIcon size={42} className="shrink-0" aria-hidden />
+        {!collapsed && (
+          <span className="leading-none">
+            <span className="block text-[1.65rem] leading-[1.25] font-black">{APP_NAME}</span>
+            <span className="block text-xs font-semibold text-mute">{APP_TAGLINE}</span>
+          </span>
+        )}
       </div>
-      <nav className="flex-1 space-y-0.5 overflow-y-auto px-2">
-        {NAV.map((item) => (
-          <NavLink
-            key={item.to}
-            to={item.to}
-            title={collapsed ? item.label : undefined}
-            className={cx(
-              'flex min-h-11 items-center gap-3 rounded-lg px-3 font-bold transition-colors',
-              collapsed && 'justify-center px-0!',
-              isActive(item, path) ? 'bg-white/10 text-ink' : 'text-soft hover:bg-white/6 hover:text-ink',
-            )}
-          >
-            <item.icon size={22} className={cx('shrink-0', isActive(item, path) && 'text-brand')} aria-hidden />
-            {!collapsed && item.label}
-          </NavLink>
+      <nav className="flex-1 overflow-y-auto px-2">
+        {NAV_GROUPS.map((group, g) => (
+          <Fragment key={g}>
+            {group.title && (collapsed ? <hr className="mx-3 my-2 border-white/8" /> : <div className="px-3 pt-3 pb-1 text-xs font-bold text-mute">{group.title}</div>)}
+            {!group.title && g > 0 && <hr className="mx-3 my-2 border-white/8" />}
+            {group.items.map((item) => {
+              const active = isActive(item, path);
+              const count = badges[item.to] ?? 0;
+              return (
+                <NavLink
+                  key={item.to}
+                  to={item.to}
+                  title={collapsed ? item.label : undefined}
+                  className={cx(
+                    'relative flex min-h-10.5 items-center gap-3 rounded-lg px-3 font-bold transition-colors',
+                    collapsed && 'justify-center px-0!',
+                    active ? 'bg-white/10 text-ink' : 'text-soft hover:bg-white/6 hover:text-ink',
+                  )}
+                >
+                  {active && <span className="absolute inset-y-2 start-0 w-1 rounded-e-full bg-brand" aria-hidden />}
+                  <item.icon size={22} className={cx('shrink-0', active && 'text-brand')} aria-hidden />
+                  {!collapsed && <span className="flex-1">{item.label}</span>}
+                  {count > 0 && (
+                    <span className={cx('num grid h-5 min-w-5 place-items-center rounded-full bg-gold px-1 text-xs font-black text-[#302e2b]', collapsed && 'absolute top-0.5 end-1.5')} aria-label={`${count} في انتظارك`}>
+                      {Math.min(count, 99)}
+                    </span>
+                  )}
+                </NavLink>
+              );
+            })}
+          </Fragment>
         ))}
       </nav>
       <div className={cx('space-y-2 p-3', collapsed && 'flex flex-col items-center')}>
@@ -110,9 +138,9 @@ function MobileHeader({ path }: { path: string }) {
   const profile = useProfile();
   const streak = useStreak();
   return (
-    <header className="pt-safe shrink-0 bg-panel lg:hidden">
+    <header className="glass-bar pt-safe shrink-0 bg-panel lg:hidden">
       <div className="flex h-13 items-center gap-2 px-4">
-        <LogoIcon size={24} className="text-brand" aria-hidden />
+        <LogoIcon size={30} className="shrink-0" aria-hidden />
         <span className="flex-1 truncate text-lg font-extrabold">{headerTitle(path)}</span>
         <span className="num inline-flex items-center gap-1 text-sm font-extrabold text-gold" aria-label={`${streak.current} يوم متتالٍ`}>
           <Flame size={17} aria-hidden />
@@ -127,8 +155,9 @@ function MobileHeader({ path }: { path: string }) {
 }
 
 function BottomNav({ path }: { path: string }) {
+  const badges = useBadges();
   return (
-    <nav className="pb-safe shrink-0 border-t border-black/30 bg-panel lg:hidden" aria-label="التنقل السفلي">
+    <nav className="glass-bar pb-safe shrink-0 border-t border-black/30 bg-panel lg:hidden" aria-label="التنقل السفلي">
       <ul className="flex h-[var(--nav-h)]">
         {TABS.map((item) => {
           const active = isActive(item, path);
@@ -139,7 +168,10 @@ function BottomNav({ path }: { path: string }) {
                 className={cx('relative flex h-full flex-col items-center justify-center gap-0.5 text-xs font-bold', active ? 'text-ink' : 'text-mute')}
               >
                 {active && <span className="absolute top-0 h-[3px] w-9 rounded-b-full bg-brand" aria-hidden />}
-                <item.icon size={24} className={cx(active && 'text-brand')} aria-hidden />
+                <span className="relative">
+                  <item.icon size={24} className={cx(active && 'text-brand')} aria-hidden />
+                  {(badges[item.to] ?? 0) > 0 && <span className="absolute -top-0.5 -end-1.5 size-2.5 rounded-full border-2 border-panel bg-gold" aria-label="شيء في انتظارك" />}
+                </span>
                 {item.label}
               </NavLink>
             </li>
@@ -150,7 +182,7 @@ function BottomNav({ path }: { path: string }) {
   );
 }
 
-/** A new version is installed only when the player says so, never in the middle of a game. */
+/** A new version is installed only when the player says so, never in the middle of a game. The Android package updates as a whole instead. */
 function UpdateToast() {
   const {
     needRefresh: [needRefresh, setNeedRefresh],
@@ -159,7 +191,7 @@ function UpdateToast() {
   const immersive = useIsImmersive();
   if (!needRefresh || immersive) return null;
   return (
-    <div className="fixed inset-x-3 bottom-[calc(var(--nav-h)+var(--safe-b)+0.75rem)] z-40 mx-auto flex max-w-md animate-rise items-center gap-3 rounded-xl bg-raised p-3 shadow-2xl lg:bottom-5">
+    <div className="fixed inset-x-3 bottom-[calc(var(--nav-h)+var(--safe-b)+0.75rem)] sheet z-40 mx-auto flex max-w-md animate-rise items-center gap-3 rounded-xl bg-raised p-3 shadow-2xl lg:bottom-5">
       <RefreshCw size={20} className="shrink-0 text-brand" aria-hidden />
       <span className="flex-1 text-sm font-semibold">نسخة جديدة من التطبيق جاهزة.</span>
       <Button size="sm" variant="primary" onClick={() => void updateServiceWorker(true)}>

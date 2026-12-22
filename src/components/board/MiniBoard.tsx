@@ -26,7 +26,7 @@ export function MiniBoard({ fen, orientation = 'white', themeId, className }: { 
   }, [theme]);
   const pieces = useMemo(() => parseBoard(fen), [fen]);
   return (
-    <div dir="ltr" aria-hidden className={`relative aspect-square overflow-hidden rounded-md ${className ?? ''}`} style={{ backgroundImage: `url("${texture}")`, backgroundSize: '100% 100%' }}>
+    <div dir="ltr" aria-hidden className={`relative aspect-square overflow-hidden rounded-md ${theme.darkSquares ? 'dark-squares' : ''} ${className ?? ''}`} style={{ backgroundImage: `url("${texture}")`, backgroundSize: '100% 100%' }}>
       {pieces.map((p, i) => {
         if (!p) return null;
         const at = orientation === 'white' ? i : 63 - i;

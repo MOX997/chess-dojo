@@ -1,5 +1,5 @@
 import { Chess } from 'chess.js';
-import { useEffect, useRef, type RefObject } from 'react';
+import { useEffect, useMemo, useRef, type RefObject } from 'react';
 import { kingSquare, parseBoard, type Side } from '@/lib/chessUtils';
 import type { GlowPalette } from './boardTheme';
 
@@ -71,6 +71,9 @@ function findCheckedKing(fen: string): string | null {
   }
 }
 
+/** The checked king glows for this long after the check, then stays lit without costing any frames. */
+const PULSE_MS = 2600;
+
 /**
  * High-contrast 60fps interactive lighting & particle canvas rendered over the board:
  * - Luminous pointer spotlight + hovered square highlight + drag spark trail
@@ -86,6 +89,7 @@ export function BoardEffects({ containerRef, fen, orientation, lastMove, glow, s
     beams: [] as Beam[],
     pointer: { x: 0, y: 0, active: false, down: false, lastSpawn: 0 },
     checkSquare: null as string | null,
+    checkSince: 0,
     orientation,
     glow,
     size: 400,
@@ -103,7 +107,11 @@ export function BoardEffects({ containerRef, fen, orientation, lastMove, glow, s
   // Keep latest props available inside the animation loop without restarting it.
   stateRef.current.orientation = orientation;
   stateRef.current.glow = glow;
-  stateRef.current.checkSquare = showCheck ? findCheckedKing(fen) : null;
+  const checkSquare = useMemo(() => (showCheck ? findCheckedKing(fen) : null), [fen, showCheck]);
+  if (stateRef.current.checkSquare !== checkSquare) {
+    stateRef.current.checkSquare = checkSquare;
+    stateRef.current.checkSince = performance.now();
+  }
 
   useEffect(() => {
     const reduced = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -123,11 +131,9 @@ export function BoardEffects({ containerRef, fen, orientation, lastMove, glow, s
       canvas.width = Math.round(size * dpr);
       canvas.height = Math.round(size * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      // Resizing wipes the canvas, so what stands on it is drawn again.
+      startLoopRef.current();
     };
-    resize();
-
-    const ro = new ResizeObserver(resize);
-    ro.observe(host);
 
     const draw = (now: number) => {
       const st = stateRef.current;
@@ -167,7 +173,7 @@ export function BoardEffects({ containerRef, fen, orientation, lastMove, glow, s
       if (st.checkSquare) {
         const kc = squareCenter(st.checkSquare, size, orient);
         if (kc) {
-          const pulse = 0.5 + 0.5 * Math.sin(now * 0.0068);
+          const pulse = now - st.checkSince < PULSE_MS ? 0.5 + 0.5 * Math.sin((now - st.checkSince) * 0.0068) : 0.5;
           const grad = ctx.createRadialGradient(kc[0], kc[1], sq * 0.1, kc[0], kc[1], sq * (0.85 + pulse * 0.35));
           grad.addColorStop(0, `rgba(255, 60, 48, ${0.42 + pulse * 0.28})`);
           grad.addColorStop(0.6, `rgba(250, 180, 30, ${0.18 + pulse * 0.14})`);
@@ -270,8 +276,9 @@ export function BoardEffects({ containerRef, fen, orientation, lastMove, glow, s
 
       ctx.restore();
 
-      const keepAlive =
-        pointer.active || st.checkSquare !== null || st.beams.length > 0 || st.rings.length > 0 || st.particles.length > 0;
+      // A resting pointer needs no new frames: the next movement starts the loop again.
+      const pulsing = st.checkSquare !== null && now - st.checkSince < PULSE_MS;
+      const keepAlive = pulsing || st.beams.length > 0 || st.rings.length > 0 || st.particles.length > 0;
       if (keepAlive) {
         st.raf = requestAnimationFrame(draw);
       } else {
@@ -287,6 +294,9 @@ export function BoardEffects({ containerRef, fen, orientation, lastMove, glow, s
       stateRef.current.raf = requestAnimationFrame(draw);
     };
     startLoopRef.current = startLoop;
+    resize();
+    const ro = new ResizeObserver(resize);
+    ro.observe(host);
 
     const spawnTrail = (x: number, y: number, strong: boolean) => {
       const now = performance.now();
@@ -337,20 +347,26 @@ export function BoardEffects({ containerRef, fen, orientation, lastMove, glow, s
     };
     const onUp = () => {
       stateRef.current.pointer.down = false;
+      startLoop();
       if (matchMedia('(pointer: coarse)').matches) {
         setTimeout(() => {
-          if (!stateRef.current.pointer.down) stateRef.current.pointer.active = false;
+          if (stateRef.current.pointer.down) return;
+          stateRef.current.pointer.active = false;
+          startLoop();
         }, 280);
       }
     };
     const onLeave = () => {
       stateRef.current.pointer.active = false;
       stateRef.current.pointer.down = false;
+      startLoop();
     };
 
     host.addEventListener('pointermove', onMove, { passive: true });
     host.addEventListener('pointerdown', onDown, { passive: true });
     window.addEventListener('pointerup', onUp, { passive: true });
+    // Android ends a touch this way when it becomes a scroll or a system gesture.
+    window.addEventListener('pointercancel', onLeave, { passive: true });
     host.addEventListener('pointerleave', onLeave, { passive: true });
 
     if (stateRef.current.checkSquare) startLoop();
@@ -360,6 +376,7 @@ export function BoardEffects({ containerRef, fen, orientation, lastMove, glow, s
       host.removeEventListener('pointermove', onMove);
       host.removeEventListener('pointerdown', onDown);
       window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onLeave);
       host.removeEventListener('pointerleave', onLeave);
       cancelAnimationFrame(stateRef.current.raf);
       stateRef.current.running = false;
@@ -374,7 +391,8 @@ export function BoardEffects({ containerRef, fen, orientation, lastMove, glow, s
     prevMoveRef.current = { key, count: newCount, fen };
 
     if (!lastMove || key === prev.key || fen === prev.fen) {
-      if (stateRef.current.checkSquare) startLoopRef.current();
+      // One frame is enough to draw a new check, or to wipe one that is over.
+      startLoopRef.current();
       return;
     }
 

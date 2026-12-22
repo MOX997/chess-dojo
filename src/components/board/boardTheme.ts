@@ -34,6 +34,8 @@ export interface BoardTheme {
   lastMove: string;
   defaultGlow: Exclude<GlowColorId, 'auto'>;
   interactive?: boolean;
+  /** Both square colours are dark, so black pieces need a light rim. */
+  darkSquares?: boolean;
 }
 
 export const BOARD_THEMES: Record<BoardThemeId, BoardTheme> = {
@@ -85,25 +87,27 @@ export const BOARD_THEMES: Record<BoardThemeId, BoardTheme> = {
     id: 'crimson',
     name: 'لهب الهاكي',
     tag: 'تفاعلي',
-    light: '#3e292b',
-    dark: '#1b1315',
+    light: '#6b4143',
+    dark: '#2f1d20',
     coordOnLight: '#fca5a5',
     coordOnDark: '#facc15',
     lastMove: 'rgba(250, 180, 40, 0.36)',
     defaultGlow: 'haki',
     interactive: true,
+    darkSquares: true,
   },
   obsidian: {
     id: 'obsidian',
     name: 'أوبسيديان نيون',
     tag: 'تفاعلي',
-    light: '#2c3544',
-    dark: '#151a22',
+    light: '#4b5d78',
+    dark: '#222c3a',
     coordOnLight: '#67e8f9',
     coordOnDark: '#38bdf8',
     lastMove: 'rgba(34, 211, 238, 0.34)',
     defaultGlow: 'cyan',
     interactive: true,
+    darkSquares: true,
   },
 };
 

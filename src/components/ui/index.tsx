@@ -131,7 +131,7 @@ export function Segmented<T extends string | number>({
   className?: string;
 }) {
   return (
-    <div role="radiogroup" aria-label={label} className={cx('flex gap-1 rounded-xl bg-[#171614] p-1', className)}>
+    <div role="radiogroup" aria-label={label} className={cx('flex gap-1 rounded-xl bg-well p-1', className)}>
       {options.map((o) => (
         <button
           key={o.value}
@@ -250,7 +250,7 @@ export function Modal({
         aria-modal="true"
         tabIndex={-1}
         className={cx(
-          'pb-safe max-h-[92dvh] w-full animate-rise overflow-y-auto rounded-t-2xl bg-panel p-5 shadow-2xl outline-none sm:rounded-2xl',
+          'sheet pb-safe max-h-[92dvh] w-full animate-rise overflow-y-auto rounded-t-2xl bg-panel p-5 shadow-2xl outline-none sm:rounded-2xl',
           wide ? 'sm:max-w-2xl' : 'sm:max-w-md',
         )}
       >

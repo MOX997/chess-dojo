@@ -1,16 +1,21 @@
-import { BookOpen, Castle, Check, ChevronLeft, CircleCheckBig, Eye, Flame, History, Play, Puzzle, Route as RouteIcon, RotateCcw, Swords, type LucideIcon } from 'lucide-react';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { BookOpen, Castle, Check, ChevronLeft, CircleCheckBig, Eye, FastForward, Flame, History, Play, Puzzle, Route as RouteIcon, RotateCcw, Sprout, Swords, type LucideIcon } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
-import { useTrainingData } from '@/components/dashboard/data';
+import { useTrainingData, type TrainingData } from '@/components/dashboard/data';
 import { SkillRadar } from '@/components/dashboard/SkillRadar';
 import { Button, Card, cx, ProgressBar, Segmented, Spinner } from '@/components/ui';
 import { countNoun } from '@/coach/arabic';
 import { dayId, type BlockKind, type SessionBlock, type SessionMode } from '@/db/dojoDb';
 import { warmUpEngine } from '@/engine/stockfishService';
+import { blockTarget, enterSession } from '@/lib/plan';
 import { stageOf, stageProgress, weekActivity } from '@/lib/roadmap';
-import { BLOCK_INFO, countsForStreak, gamesInPlan, goToBlock, isolate, MODE_NAME, previewPlan, startSession, streakOf, useSession } from '@/lib/session';
+import { BLOCK_INFO, blockTitle, countsForStreak, gamesInPlan, goToBlock, MODE_NAME, previewPlan, roundOf, sessionsDone, streakOf, useSession } from '@/lib/session';
 import { updateSettings, useProfile } from '@/lib/settings';
 import { computeSkills, weakestSkill } from '@/lib/skills';
+import { startOfDay } from '@/lib/srs';
+import { PAGE_COLOR } from '@/components/layout/icons';
+import { RankStrip } from '@/components/stats/Rank';
 
 const BLOCK_ICON: Record<BlockKind, LucideIcon> = {
   vision: Eye,
@@ -20,6 +25,8 @@ const BLOCK_ICON: Record<BlockKind, LucideIcon> = {
   play: Swords,
   review: History,
 };
+
+const BLOCK_COLOR: Record<BlockKind, string> = { vision: PAGE_COLOR.vision, tactics: PAGE_COLOR.tactics, endgames: PAGE_COLOR.endgames, openings: PAGE_COLOR.openings, play: PAGE_COLOR.play, review: PAGE_COLOR.review };
 
 /** One-letter Arabic weekday for "2026-12-22". */
 const weekday = (id: string): string => {
@@ -47,15 +54,16 @@ export default function DashboardPage() {
         <div className="min-w-0">
           <p className="text-sm text-mute">{today}</p>
           <h1 className="truncate text-xl font-extrabold lg:text-2xl">أهلًا {profile.name}</h1>
+          <RankStrip seconds={data.logs.reduce((n, l) => n + (l.deletedAt ? 0 : l.totalSec), 0)} />
         </div>
         <Week logs={data.logs} streak={streak.current} />
       </header>
 
       <div className="grid gap-4 lg:grid-cols-[1.15fr_1fr]">
         <div className="space-y-4">
-          <SessionCard gamesToday={data.games.filter((g) => g.source === 'strict' && dayId(g.createdAt) === dayId()).length} />
+          <SessionCard data={data} />
           {data.dueCards > 0 && (
-            <Link to="/mistakes" className="card flex items-center gap-3 p-4 transition-colors hover:bg-[#2b2926]">
+            <Link to="/mistakes" className="card flex items-center gap-3 p-4 transition-colors hover:bg-card-hi">
               <RotateCcw size={26} className="shrink-0 text-gold" aria-hidden />
               <span className="flex-1 font-bold">{countNoun(data.dueCards, 'خطأ واحد مستحق للمراجعة', 'خطآن مستحقان للمراجعة', 'أخطاء مستحقة للمراجعة', 'خطأ مستحقًا للمراجعة')}</span>
               <ChevronLeft size={20} className="text-mute" aria-hidden />
@@ -115,13 +123,36 @@ function Week({ logs, streak }: { logs: Parameters<typeof weekActivity>[0]; stre
 
 /* ------------------------------------------------------------------ */
 
-function SessionCard({ gamesToday }: { gamesToday: number }) {
+/** What was really done today, for the moment the session ends. */
+function todaysWork(data: TrainingData): string[] {
+  const start = startOfDay(Date.now());
+  const today = data.progress.filter((p) => p.at >= start);
+  const puzzles = today.filter((p) => p.kind === 'puzzle').length;
+  const games = data.games.filter((g) => g.source !== 'import' && g.createdAt >= start).length;
+  const lines = today.filter((p) => p.kind === 'opening').length;
+  const drills = today.filter((p) => p.kind === 'endgame').length;
+  const log = data.logs.find((l) => l.id === dayId());
+  return [
+    log && log.totalSec >= 60 ? minutes(log.totalSec) : '',
+    puzzles ? countNoun(puzzles, 'لغز واحد', 'لغزان', 'ألغاز', 'لغزًا') : '',
+    games ? countNoun(games, 'مباراة واحدة', 'مباراتان', 'مباريات', 'مباراة') : '',
+    lines ? countNoun(lines, 'خط افتتاح', 'خطا افتتاح', 'خطوط افتتاح', 'خط افتتاح') : '',
+    drills ? countNoun(drills, 'نهاية واحدة', 'نهايتان', 'نهايات', 'نهاية') : '',
+  ].filter(Boolean);
+}
+
+const EXTRA = ['', 'الأولى', 'الثانية', 'الثالثة', 'الرابعة', 'الخامسة'];
+
+function SessionCard({ data }: { data: TrainingData }) {
   const navigate = useNavigate();
-  const { settings } = useProfile();
+  const { settings, rating } = useProfile();
   const { log, running } = useSession();
   const mode = settings.sessionMode;
   const [preview, setPreview] = useState<SessionBlock[]>([]);
-  const started = log !== null && log.mode === mode && (log.current > 0 || log.blocks.some((b) => b.done || b.spentSec > 0) || running);
+  const today = log?.id === dayId() ? log : null;
+  const done = Boolean(today?.completed);
+  const round = roundOf(today) + (done ? 1 : 0);
+  const started = today !== null && !done && today.mode === mode && (today.current > 0 || today.blocks.some((b) => b.done || b.spentSec > 0) || running);
 
   useEffect(() => {
     let live = true;
@@ -129,23 +160,32 @@ function SessionCard({ gamesToday }: { gamesToday: number }) {
     return () => {
       live = false;
     };
-  }, [mode]);
+  }, [mode, done, round]);
 
-  const blocks = started ? log.blocks : preview;
-  const done = started && log.completed;
+  const blocks = started ? today.blocks : preview;
+  const kinds = [...new Set(blocks.map((b) => b.kind))].join();
+  const details = useLiveQuery(
+    async () => Object.fromEntries(await Promise.all((kinds ? kinds.split(',') : []).map(async (k) => [k, (await blockTarget(k as BlockKind)).detail]))) as Partial<Record<BlockKind, string | null>>,
+    [kinds, rating, settings.openRating],
+  );
   const total = blocks.reduce((s, b) => s + b.targetSec, 0);
   const spent = started ? blocks.reduce((s, b) => s + (b.done ? b.targetSec : Math.min(b.targetSec, b.spentSec)), 0) : 0;
-  const planGames = gamesInPlan(mode);
-
-  const begin = async () => {
-    const plan = await startSession(mode);
-    navigate(BLOCK_INFO[plan.blocks[plan.current].kind].route);
-  };
+  const played = today ? today.gameIds.length - (today.gamesBefore ?? 0) : 0;
+  const work = done ? todaysWork(data) : [];
+  const finished = sessionsDone(today);
 
   return (
     <Card>
+      {done && today && (
+        <div className="mb-5 rounded-2xl bg-linear-to-b from-brand/28 to-brand/10 p-4 text-center">
+          <CircleCheckBig size={40} className="mx-auto text-brand-hi" aria-hidden />
+          <h2 className="mt-1.5 text-xl font-black">{finished > 1 ? `أنهيت ${countNoun(finished, 'جلسة', 'جلستين', 'جلسات', 'جلسة')} اليوم` : 'أنهيت جلسة اليوم'}</h2>
+          {work.length > 0 && <p className="mt-0.5 text-soft">{work.join('، ')}</p>}
+          {!countsForStreak(today) && <p className="mt-1 text-sm text-soft">تدرّب 10 دقائق في اليوم على الأقل ليُحسب ضمن أيامك المتتالية.</p>}
+        </div>
+      )}
       <div className="mb-3 flex items-center gap-3">
-        <h2 className="flex-1 text-lg font-extrabold">جلسة اليوم</h2>
+        <h2 className="flex-1 text-lg font-extrabold">{done ? 'عندك وقت؟ كمّل في الخطة' : round > 1 ? `الجلسة الإضافية ${EXTRA[round - 1] ?? round - 1}` : 'جلسة اليوم'}</h2>
         <span className="text-sm text-mute">{MODE_NAME[mode]}</span>
       </div>
       <Segmented<SessionMode>
@@ -155,35 +195,37 @@ function SessionCard({ gamesToday }: { gamesToday: number }) {
         options={[
           { value: 30, label: '30 دقيقة' },
           { value: 60, label: '60 دقيقة' },
-          { value: 180, label: '3 ساعات' },
+          { value: 180, label: round > 1 ? 'ساعتان' : '3 ساعات' },
         ]}
       />
 
       <ol className="mt-3 space-y-1.5">
         {blocks.map((b, i) => {
           const Icon = BLOCK_ICON[b.kind];
-          const info = BLOCK_INFO[b.kind];
-          const current = started && !done && i === log.current;
-          const title = b.kind === 'play' && planGames === 1 ? `مباراة ${isolate('10+0')}` : info.title;
+          const current = started && i === today.current;
+          const color = BLOCK_COLOR[b.kind];
+          const games = b.games ?? gamesInPlan(mode);
+          const text = b.kind === 'play' && played > 0 && !b.done ? `لعبت ${Math.min(played, games)} من ${games}` : b.swapped ? 'يوم النهايات الأسبوعي بدل التكتيك' : (details?.[b.kind] ?? BLOCK_INFO[b.kind].text);
           return (
             <li key={`${b.kind}-${i}`}>
               <button
                 type="button"
-                disabled={!started || done}
+                disabled={!started}
                 onClick={() => {
                   const target = goToBlock(i);
-                  if (target) navigate(BLOCK_INFO[target.kind].route);
+                  if (target) void blockTarget(target.kind).then((t) => navigate(t.route));
                 }}
-                className={cx('flex min-h-14 w-full items-center gap-3 rounded-xl px-3 text-start', current ? 'bg-brand/16' : 'bg-black/18', started && !done && 'hover:bg-white/8')}
+                className={cx('flex min-h-14 w-full items-center gap-3 rounded-xl px-3 py-1.5 text-start', current ? 'bg-brand/16 ring-1 ring-brand/40' : 'bg-black/18', started && 'hover:bg-white/8')}
               >
-                <span className={cx('grid size-9 shrink-0 place-items-center rounded-lg', b.done ? 'bg-brand text-white' : current ? 'bg-brand/30 text-brand-hi' : 'bg-white/8 text-soft')}>
-                  {b.done ? <Check size={20} aria-label="تم" /> : <Icon size={20} aria-hidden />}
+                <span
+                  className="grid size-10 shrink-0 place-items-center rounded-xl"
+                  style={b.done ? { background: 'var(--color-brand)', color: '#fff' } : { background: `color-mix(in srgb, ${color} 20%, transparent)`, color }}
+                >
+                  {b.done ? <Check size={21} aria-label="تم" /> : <Icon size={21} aria-hidden />}
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className={cx('block leading-tight font-bold', b.done && 'text-mute line-through')}>{title}</span>
-                  <span className="block truncate text-xs text-mute">
-                    {b.kind === 'play' && gamesToday > 0 ? `لعبت ${Math.min(gamesToday, 9)} من ${planGames} اليوم` : b.swapped ? 'يوم النهايات الأسبوعي بدل التكتيك' : info.text}
-                  </span>
+                  <span className={cx('block leading-tight font-bold', b.done && 'text-mute line-through')}>{blockTitle(b)}</span>
+                  <span className="block truncate text-xs text-mute">{text}</span>
                 </span>
                 <span className="shrink-0 text-sm font-bold text-mute">{minutes(b.targetSec)}</span>
               </button>
@@ -192,19 +234,11 @@ function SessionCard({ gamesToday }: { gamesToday: number }) {
         })}
       </ol>
 
-      {started && !done && <ProgressBar value={spent / Math.max(1, total)} className="mt-3" />}
-      {done ? (
-        <div className="mt-4 rounded-xl bg-brand/16 px-3 py-3 text-center">
-          <p className="flex items-center justify-center gap-2 font-bold">
-            <CircleCheckBig size={22} className="text-brand" aria-hidden /> أنهيت جلسة اليوم. أراك غدًا.
-          </p>
-          {!countsForStreak(log) && <p className="mt-1 text-sm text-soft">تدرّب 10 دقائق في اليوم على الأقل ليُحسب ضمن أيامك المتتالية.</p>}
-        </div>
-      ) : (
-        <Button variant="primary" size="lg" block icon={Play} className="mt-4" onClick={() => void begin()}>
-          {started ? 'أكمل الجلسة' : 'ابدأ الجلسة'}
-        </Button>
-      )}
+      {started && <ProgressBar value={spent / Math.max(1, total)} className="mt-3" />}
+      <Button variant="primary" size="lg" block icon={done ? FastForward : Play} className="mt-4" onClick={() => void enterSession(mode).then((route) => navigate(route))}>
+        {done ? 'كمّل في الخطة' : started ? 'أكمل الجلسة' : 'ابدأ الجلسة'}
+      </Button>
+      {done && <p className="mt-2 text-center text-sm text-mute">بلا حد أقصى. كل جلسة إضافية تأخذ ما لم يأتِ دوره في التي قبلها.</p>}
     </Card>
   );
 }
@@ -214,13 +248,13 @@ function SessionCard({ gamesToday }: { gamesToday: number }) {
 function StageCard({ rating }: { rating: number }) {
   const stage = stageOf(rating);
   return (
-    <Link to="/roadmap" className="card block p-4 transition-colors hover:bg-[#2b2926]">
+    <Link to="/roadmap" className="card block p-4 transition-colors hover:bg-card-hi">
       <div className="flex items-center gap-3">
-        <span className="num grid size-12 shrink-0 place-items-center rounded-xl bg-gold text-2xl font-extrabold text-[#302e2b]" aria-label={`المرحلة ${stage.id}`}>
-          {stage.id}
+        <span className="num grid size-12 shrink-0 place-items-center rounded-xl bg-gold text-2xl font-extrabold text-[#302e2b]" aria-label={stage.name}>
+          {stage.id || <Sprout size={26} aria-hidden />}
         </span>
         <span className="min-w-0 flex-1">
-          <span className="block leading-tight font-extrabold">المرحلة {['الأولى', 'الثانية', 'الثالثة', 'الرابعة'][stage.id - 1]}: {stage.title}</span>
+          <span className="block leading-tight font-extrabold">{stage.name}: {stage.title}</span>
           <span className="block text-sm text-mute">{stage.focus}</span>
         </span>
         <RouteIcon size={20} className="shrink-0 text-mute" aria-hidden />

@@ -1,4 +1,4 @@
--- Chess Dojo: optional cross-device sync. Run once in the Supabase SQL editor.
+-- Tarqia: optional cross-device sync. Run once in the Supabase SQL editor.
 create table if not exists public.dojo_records (
   user_id    uuid        not null default auth.uid() references auth.users (id) on delete cascade,
   tbl        text        not null,

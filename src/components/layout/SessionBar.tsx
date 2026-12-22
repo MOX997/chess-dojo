@@ -1,7 +1,8 @@
 import { ArrowLeft, Check, Pause } from 'lucide-react';
 import { useNavigate } from 'react-router';
 import { Button, cx, IconButton } from '@/components/ui';
-import { BLOCK_INFO, formatMinutes, gamesInPlan, isolate, nextBlock, pauseSession, useSession } from '@/lib/session';
+import { blockTarget } from '@/lib/plan';
+import { BLOCK_INFO, blockTitle, formatMinutes, nextBlock, pauseSession, useSession } from '@/lib/session';
 import { useIsImmersive } from './shellStore';
 
 /** Slim strip that follows a guided session across pages. */
@@ -18,19 +19,20 @@ export function SessionBar() {
 
   const advance = () => {
     const next = nextBlock();
-    navigate(next ? BLOCK_INFO[next.kind].route : '/');
+    if (!next) navigate('/');
+    else void blockTarget(next.kind).then((t) => navigate(t.route));
   };
 
   return (
-    <div className="relative shrink-0 border-b border-black/30 bg-[#2b2926] lg:mx-0">
+    <div className="glass-bar relative shrink-0 border-b border-black/30 bg-card-hi lg:mx-0">
       <div className="mx-auto flex max-w-6xl items-center gap-2 px-3 py-1.5">
         <div className="flex gap-1" aria-hidden>
           {log.blocks.map((b, i) => (
             <span key={i} className={cx('size-2 rounded-full', b.done ? 'bg-brand' : i === log.current ? 'bg-gold' : 'bg-white/20')} />
           ))}
         </div>
-        <button type="button" onClick={() => navigate(BLOCK_INFO[block.kind].route)} className="min-w-0 flex-1 truncate text-start text-sm font-bold">
-          {block.kind === 'play' && gamesInPlan(log.mode) === 1 ? `مباراة ${isolate('10+0')}` : BLOCK_INFO[block.kind].title}
+        <button type="button" onClick={() => navigate(BLOCK_INFO[block.kind].route)} title="صفحة هذا الجزء" className="min-w-0 flex-1 truncate text-start text-sm font-bold">
+          {blockTitle(block)}
         </button>
         <span className={cx('num ltr text-sm font-extrabold', over ? 'text-brand-hi' : 'text-soft')} role="timer">
           {over ? 'انتهى الوقت' : formatMinutes(left)}

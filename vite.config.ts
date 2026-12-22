@@ -21,9 +21,9 @@ export default defineConfig({
       injectRegister: false,
       manifest: {
         id: base,
-        name: 'دوجو الشطرنج الشخصي',
-        short_name: 'دوجو الشطرنج',
-        description: 'مدرب شطرنج شخصي يعمل بدون إنترنت: من 1100 إلى 2500',
+        name: 'ترقية: مدرب الشطرنج',
+        short_name: 'ترقية',
+        description: 'مدرب شطرنج بالعربية يعمل بدون إنترنت، من المبتدئ إلى 2500',
         lang: 'ar',
         dir: 'rtl',
         start_url: base,

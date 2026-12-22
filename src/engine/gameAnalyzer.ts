@@ -139,7 +139,7 @@ export function estimateElo(acpl: number, moves: number, opponentElo?: number, s
   if (opponentElo !== undefined && score !== undefined) estimate = fromLoss * 0.75 + (opponentElo + (score - 0.5) * 400) * 0.25;
   const trust = Math.min(1, moves / 20);
   const anchor = opponentElo ?? 1400;
-  return Math.round(Math.max(600, Math.min(2850, anchor + (estimate - anchor) * trust)) / 10) * 10;
+  return Math.round(Math.max(400, Math.min(2850, anchor + (estimate - anchor) * trust)) / 10) * 10;
 }
 
 interface BadgeInput {

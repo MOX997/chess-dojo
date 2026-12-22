@@ -210,7 +210,7 @@ export function BlindReview({ game, analysis, onDone }: { game: GameRecord; anal
                   </span>
                 ))}
               </p>
-              <div className="sticky bottom-0 z-10 -mx-4 bg-card px-4 pt-1 pb-3 lg:static lg:pb-1">
+              <div className="sticky-foot sticky bottom-0 z-10 -mx-4 bg-card px-4 pt-1 pb-3 lg:static lg:pb-1">
                 <Button variant="primary" size="lg" block icon={ArrowLeft} onClick={next}>
                   {index + 1 >= moments.length ? 'افتح التحليل الكامل' : 'اللحظة التالية'}
                 </Button>

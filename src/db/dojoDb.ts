@@ -4,8 +4,9 @@ import type { Motif } from '@/coach/motifs';
 import type { BoardThemeId, GlowColorId } from '@/components/board/boardTheme';
 import type { PieceSetId } from '@/components/board/pieceSet';
 import type { Color } from '@/lib/chessUtils';
+import { databaseName } from '@/lib/players';
 import type { SrsState } from '@/lib/srs';
-import type { WallpaperId } from '@/lib/wallpapers';
+import type { SurfaceChoice, WallpaperFit, WallpaperId } from '@/lib/wallpapers';
 
 /* ------------------------------------------------------------------ */
 /* Records                                                             */
@@ -27,7 +28,11 @@ export interface Settings {
   glowColor: GlowColorId;
   interactiveBoard: boolean;
   interactivePieces: boolean;
+  /** How see-through the site is. 'auto' is glass over a wallpaper and solid without one. */
+  surface: SurfaceChoice;
   wallpaper: WallpaperId;
+  /** 'whole' shows the full picture, 'fill' covers the screen and crops what does not fit. */
+  wallpaperFit: WallpaperFit;
   wallpaperOpacity: number;
   wallpaperBlur: number;
   sound: boolean;
@@ -44,6 +49,15 @@ export interface Settings {
   timeCoach: boolean;
   sessionMode: SessionMode;
   sidebarCollapsed: boolean;
+  /** Content up to this rating was opened early by the player. 0 follows the rating alone. */
+  openRating: number;
+  /** Accounts that new games are fetched from. */
+  chesscomUser: string;
+  lichessUser: string;
+  /** How many of the latest games one press fetches. */
+  fetchCount: number;
+  /** Keeps the review list at the last ten analysed games. */
+  tidyGames: boolean;
   /** Names used on Chess.com / Lichess, to recognise the player in imported PGN. */
   usernames: string;
   llmProvider: LlmProvider;
@@ -122,6 +136,16 @@ export interface GameRecord extends Stamped {
   pgn: string;
   reviewStatus: 'pending' | 'blind' | 'done';
   analysis?: GameAnalysis;
+  /** Where an imported game was played. */
+  site?: 'chesscom' | 'lichess';
+  /** When the game entered the list; an imported game can be much older than that. */
+  addedAt?: number;
+  /** Waiting for the background analysis. */
+  queuedAt?: number;
+  /** Pinned by the player: never tidied away. */
+  keep?: boolean;
+  /** Tidied away: out of the list and without move-by-move analysis, but its results still count. */
+  archived?: boolean;
 }
 
 export interface MistakeCard extends Stamped {
@@ -156,6 +180,8 @@ export interface SessionBlock {
   done: boolean;
   /** True when tactics were swapped for the weekly endgame session. */
   swapped?: boolean;
+  /** Rated games that belong to a play block. */
+  games?: number;
 }
 
 export interface DailyLog extends Stamped {
@@ -167,6 +193,12 @@ export interface DailyLog extends Stamped {
   totalSec: number;
   completed: boolean;
   gameIds: string[];
+  /** Which session of the day the blocks belong to: 1 is the daily one, the rest are extra. */
+  round?: number;
+  /** Rated games already played when the current session began. */
+  gamesBefore?: number;
+  /** The weekly endgame swap happened today, even if later sessions replaced the blocks. */
+  endgameDay?: boolean;
 }
 
 export type ProgressKind =
@@ -224,7 +256,7 @@ export class DojoDb extends Dexie {
   }
 }
 
-export const db = new DojoDb();
+export const db = new DojoDb(databaseName());
 
 export const SYNC_TABLES = ['userProfile', 'games', 'mistakeCards', 'dailyLogs', 'progressRecords'] as const;
 export type SyncTable = (typeof SYNC_TABLES)[number];
@@ -302,7 +334,7 @@ export function parseBackup(text: string): Backup {
     throw new Error('الملف ليس بصيغة JSON صحيحة.');
   }
   const data = raw as Partial<Backup> | null;
-  if (!data || data.app !== 'chess-dojo') throw new Error('هذا الملف ليس نسخة احتياطية من دوجو الشطرنج.');
+  if (!data || data.app !== 'chess-dojo') throw new Error('هذا الملف ليس نسخة احتياطية من هذا التطبيق.');
   if (typeof data.version !== 'number' || data.version > BACKUP_VERSION)
     throw new Error('النسخة الاحتياطية من إصدار أحدث. حدّث التطبيق أولًا.');
   const list = <T>(value: unknown): T[] => (Array.isArray(value) ? (value as T[]) : []);

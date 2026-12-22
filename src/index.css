@@ -8,7 +8,10 @@
   --color-bg: #302e2b;
   --color-panel: #262421;
   --color-card: #21201d;
+  --color-card-hi: #2b2926;
   --color-raised: #3a3835;
+  --color-raised-hi: #48453f;
+  --color-well: #171614;
   --color-line: #403d39;
   --color-ink: #f6f5f3;
   --color-soft: #cfccc7;
@@ -70,26 +73,74 @@
     -webkit-font-smoothing: antialiased;
   }
 
-  /* Translucent smoked-glass surfaces when an app wallpaper is enabled. */
-  html[data-wallpaper='on'], html[data-wallpaper='on'] body { background: #0e0d0c; }
-  html[data-wallpaper='on'] .card {
-    background: rgb(22 21 19 / 0.62);
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
-    border: 1px solid rgb(255 255 255 / 0.1);
+  /*
+   * The look of the whole site, chosen in the settings. The board stays as it is in all three.
+   *   solid  the dark surfaces above
+   *   glass  frosted panes: the background glows through
+   *   clear  see-through: the background stays sharp behind the text
+   */
+  html[data-backdrop='on'], html[data-backdrop='on'] body { background: #0e0d0c; }
+  html[data-surface='glass'] {
+    --color-bg: rgb(20 19 18 / 0.6);
+    --color-panel: rgb(17 16 15 / 0.46);
+    --color-card: rgb(22 21 20 / 0.42);
+    --color-card-hi: rgb(66 63 58 / 0.5);
+    --color-raised: rgb(255 255 255 / 0.14);
+    --color-raised-hi: rgb(255 255 255 / 0.22);
+    --color-well: rgb(0 0 0 / 0.32);
+    --color-line: rgb(255 255 255 / 0.18);
+    --color-soft: #e4e1dc;
+    --color-mute: #cbc7c1;
+    --glass: blur(16px) saturate(1.4);
+    --text-lift: 0 1px 2px rgb(0 0 0 / 0.35);
   }
-  html[data-wallpaper='on'] .bg-panel {
-    background-color: rgb(18 17 16 / 0.72);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
+  html[data-surface='clear'] {
+    --color-bg: rgb(12 11 11 / 0.55);
+    --color-panel: rgb(10 10 9 / 0.34);
+    --color-card: rgb(10 10 9 / 0.3);
+    --color-card-hi: rgb(44 42 39 / 0.5);
+    --color-raised: rgb(255 255 255 / 0.17);
+    --color-raised-hi: rgb(255 255 255 / 0.26);
+    --color-well: rgb(0 0 0 / 0.38);
+    --color-line: rgb(255 255 255 / 0.22);
+    --color-soft: #f0ede8;
+    --color-mute: #dcd8d2;
+    --glass: none;
+    --text-lift: 0 1px 3px rgb(0 0 0 / 0.85), 0 0 1px rgb(0 0 0 / 0.6);
   }
-  html[data-wallpaper='on'] .board-bar-glass {
+  /* A phone redraws the blur on every scrolled frame, so it gets a lighter one. */
+  @media (max-width: 1023px) {
+    html[data-surface='glass'] { --color-card: rgb(22 21 20 / 0.5); --color-panel: rgb(17 16 15 / 0.56); --glass: blur(9px) saturate(1.25); }
+  }
+  /* -webkit- first: the minifier drops the standard property when its prefixed twin follows it. */
+  html:is([data-surface='glass'], [data-surface='clear']) {
+    & :is(main, aside, header, nav, .glass-bar) { text-shadow: var(--text-lift); }
+    & :is(.card, .glass-bar) { -webkit-backdrop-filter: var(--glass); backdrop-filter: var(--glass); }
+    & .card { border: 1px solid rgb(255 255 255 / 0.13); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.12), 0 10px 30px rgb(0 0 0 / 0.26); }
+    /* What floats above a page must hide the text under it. */
+    & .sheet { background-color: rgb(27 26 24 / 0.86); -webkit-backdrop-filter: blur(20px) saturate(1.3); backdrop-filter: blur(20px) saturate(1.3); }
+    & .sticky-foot { background-color: rgb(24 23 21 / 0.92); border-radius: 0 0 0.875rem 0.875rem; }
+    @media (min-width: 1024px) { & .sticky-foot { background-color: transparent; } }
+  }
+  /* The rows around the board need their own ground once something lies behind the page. */
+  html[data-backdrop='on'] .board-bar-glass {
     background: rgb(16 15 14 / 0.62);
-    backdrop-filter: blur(8px);
-    -webkit-backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: var(--glass, none);
+    backdrop-filter: var(--glass, none);
     border-radius: 0.75rem;
     border: 1px solid rgb(255 255 255 / 0.08);
     text-shadow: 0 1px 3px rgb(0 0 0 / 0.7);
+  }
+  html[data-surface='clear'] .board-bar-glass { background: rgb(12 11 11 / 0.42); }
+
+  /* Glass without a wallpaper: soft light for the panes to catch. */
+  .aurora {
+    background:
+      radial-gradient(64% 82% at 90% 6%, rgb(129 182 76 / 0.46), transparent),
+      radial-gradient(58% 76% at 5% 20%, rgb(47 181 163 / 0.4), transparent),
+      radial-gradient(66% 78% at 58% 104%, rgb(91 155 213 / 0.42), transparent),
+      radial-gradient(46% 60% at 6% 98%, rgb(247 198 49 / 0.26), transparent),
+      #14161a;
   }
 
   /* An app, not a document: only real text fields can be selected. */
@@ -121,9 +172,9 @@
   .btn-primary { background: var(--color-brand); color: #fff; box-shadow: 0 3px 0 var(--color-brand-deep); text-shadow: 0 1px 1px rgb(0 0 0 / 0.28); }
   .btn-primary:hover:not(:disabled) { background: var(--color-brand-hi); }
   .btn-primary:active:not(:disabled) { box-shadow: 0 1px 0 var(--color-brand-deep); }
-  .btn-soft { background: var(--color-raised); color: var(--color-ink); box-shadow: 0 3px 0 #23211f; }
-  .btn-soft:hover:not(:disabled) { background: #48453f; }
-  .btn-soft:active:not(:disabled) { box-shadow: 0 1px 0 #23211f; }
+  .btn-soft { background: var(--color-raised); color: var(--color-ink); box-shadow: 0 3px 0 rgb(0 0 0 / 0.36); }
+  .btn-soft:hover:not(:disabled) { background: var(--color-raised-hi); }
+  .btn-soft:active:not(:disabled) { box-shadow: 0 1px 0 rgb(0 0 0 / 0.36); }
   .btn-danger { background: var(--color-danger); color: #fff; box-shadow: 0 3px 0 #862220; }
   .btn-danger:hover:not(:disabled) { background: var(--color-danger-hi); }
   .btn-ghost { background: transparent; color: var(--color-soft); }
@@ -132,10 +183,10 @@
   .card { background: var(--color-card); border-radius: 0.875rem; box-shadow: var(--shadow-card); }
   .field {
     width: 100%; min-height: 2.75rem; padding: 0.5rem 0.875rem; border-radius: 0.625rem;
-    background: #171614; color: var(--color-ink); border: 1px solid var(--color-line);
+    background: var(--color-well); color: var(--color-ink); border: 1px solid var(--color-line);
   }
   .field:focus { border-color: var(--color-brand); outline: none; }
-  .field::placeholder { color: #85817b; }
+  .field::placeholder { color: color-mix(in srgb, var(--color-mute) 78%, transparent); }
 
   .ltr { direction: ltr; unicode-bidi: isolate; }
   .san { direction: ltr; unicode-bidi: isolate; font-weight: 700; white-space: nowrap; }
@@ -206,14 +257,25 @@
     0 0 26px color-mix(in srgb, var(--glow-hex, #facc15) 20%, transparent);
   transition: box-shadow 220ms ease;
 }
-.dojo-board.board-themed-glow {
+/* The breathing light is a layer that only fades, which costs the phone almost nothing. */
+.dojo-board.board-themed-glow::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  will-change: opacity;
+  box-shadow:
+    0 0 0 2px color-mix(in srgb, var(--glow-hex, #facc15) 72%, transparent),
+    0 0 38px color-mix(in srgb, var(--glow-hex, #facc15) 38%, transparent),
+    0 0 14px color-mix(in srgb, var(--glow-accent, #f97316) 28%, transparent);
   animation: boardAura 3.4s ease-in-out infinite;
 }
 .dojo-board.interactive-board square.last-move {
   box-shadow: inset 0 0 16px color-mix(in srgb, var(--glow-hex, #facc15) 55%, transparent);
 }
 .dojo-board.interactive-board square.check {
-  animation: checkPulse 1.1s ease-in-out infinite;
+  animation: checkPulse 1.1s ease-in-out 3;
 }
 .dojo-board.interactive-board square.selected {
   box-shadow:
@@ -234,11 +296,12 @@
 }
 
 /* Interactive piece FX: luminous silhouette lift & energized drag halo. */
-.dojo-board.interactive-pieces piece {
-  filter: drop-shadow(0 3px 4px rgb(0 0 0 / 0.42));
-  transition: filter 140ms ease;
-}
 @media (hover: hover) {
+  /* A shadow under all 32 pieces is only for computers; phones keep the frames instead. */
+  .dojo-board.interactive-pieces piece {
+    filter: drop-shadow(0 3px 4px rgb(0 0 0 / 0.42));
+    transition: filter 140ms ease;
+  }
   .dojo-board.interactive-pieces:not(.passive) piece:hover {
     filter: drop-shadow(0 6px 8px rgb(0 0 0 / 0.5)) drop-shadow(0 0 10px var(--glow-hex, #facc15));
   }
@@ -247,20 +310,13 @@
   filter: drop-shadow(0 12px 16px rgb(0 0 0 / 0.6)) drop-shadow(0 0 16px var(--glow-hex, #facc15)) drop-shadow(0 0 6px var(--glow-accent, #f97316));
 }
 
+/* On the two dark boards black pieces get a thin light rim, so they stand out from the squares. */
+.dojo-board.dark-squares piece.black, .dark-squares .pc[class*='pc-black'] {
+  filter: drop-shadow(0 0 0.7px #fff) drop-shadow(0 0 0.7px #fff) drop-shadow(0 0 1.6px rgb(255 255 255 / 0.6));
+}
+
 @keyframes boardAura {
-  0%, 100% {
-    box-shadow:
-      0 12px 32px rgb(0 0 0 / 0.55),
-      0 0 0 1.5px color-mix(in srgb, var(--glow-hex, #facc15) 45%, transparent),
-      0 0 22px color-mix(in srgb, var(--glow-hex, #facc15) 24%, transparent);
-  }
-  50% {
-    box-shadow:
-      0 14px 36px rgb(0 0 0 / 0.6),
-      0 0 0 2px color-mix(in srgb, var(--glow-hex, #facc15) 72%, transparent),
-      0 0 38px color-mix(in srgb, var(--glow-hex, #facc15) 38%, transparent),
-      0 0 14px color-mix(in srgb, var(--glow-accent, #f97316) 28%, transparent);
-  }
+  50% { opacity: 1; }
 }
 
 @keyframes checkPulse {

@@ -51,7 +51,7 @@ export interface BotEngineInterface {
   chooseMove(context: BotContext): Promise<BotMove | null>;
 }
 
-export const BOT_MIN_ELO = 1100;
+export const BOT_MIN_ELO = 400;
 export const BOT_MAX_ELO = 2500;
 /** Up to this rating the Human Move Selector plays; above it Stockfish limits itself. */
 export const HUMAN_SELECTOR_MAX = 1600;
@@ -80,6 +80,9 @@ type ProfileRow = [elo: number, profile: HumanProfile];
  * (see docs/bot-calibration.md). Ratings in between are interpolated.
  */
 const PROFILES: ProfileRow[] = [
+  [285, { depth: 1, temperature: 28, oversight: 0.8, careless: 0.9, bookPlies: 0 }],
+  [505, { depth: 2, temperature: 19, oversight: 0.62, careless: 0.7, bookPlies: 2 }],
+  [690, { depth: 3, temperature: 13, oversight: 0.45, careless: 0.55, bookPlies: 3 }],
   [910, { depth: 4, temperature: 9, oversight: 0.3, careless: 0.4, bookPlies: 5 }],
   [1190, { depth: 5, temperature: 7, oversight: 0.2, careless: 0.25, bookPlies: 7 }],
   [1780, { depth: 7, temperature: 4, oversight: 0.09, careless: 0.1, bookPlies: 10 }],

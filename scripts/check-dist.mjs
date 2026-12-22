@@ -9,11 +9,7 @@ const need = [
   'icons/icon-192.png',
   'icons/icon-512.png',
   'icons/maskable-512.png',
-  'wallpapers/luffy-dark.jpg',
-  'wallpapers/luffy-haki.jpg',
-  'wallpapers/luffy-red.jpg',
-  'wallpapers/luffy-chess.webp',
-  'wallpapers/cosmos.jpg',
+  ...(existsSync('dist/wallpapers') ? readdirSync('dist/wallpapers').map((f) => `wallpapers/${f}`) : []),
   ...['dubrovny', 'maestro', 'staunty', 'kosal', 'royal', 'neon'].flatMap((set) =>
     ['wK', 'wQ', 'wR', 'wB', 'wN', 'wP', 'bK', 'bQ', 'bR', 'bB', 'bN', 'bP'].map((p) => `pieces/${set}/${p}.svg`),
   ),
@@ -27,6 +23,13 @@ for (const file of need) {
   else if (sw && !sw.includes(file)) problems.push(`${file} is not in the offline cache`);
 }
 for (const file of readdirSync('dist/assets')) if (/\.(js|css|woff2)$/.test(file) && !sw.includes(file)) problems.push(`assets/${file} is not in the offline cache`);
+
+// The minifier silently drops the glass blur when the prefixed property is written after the standard one.
+const css = readdirSync('dist/assets')
+  .filter((f) => f.endsWith('.css'))
+  .map((f) => readFileSync(`dist/assets/${f}`, 'utf8'))
+  .join('');
+if (!/[;{]backdrop-filter:var\(--glass\)/.test(css)) problems.push('css: the blur of the glass look is missing');
 
 const manifest = JSON.parse(readFileSync('dist/manifest.webmanifest', 'utf8'));
 if (manifest.display !== 'standalone') problems.push('manifest: display must be standalone');

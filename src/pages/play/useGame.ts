@@ -118,11 +118,11 @@ export function useGame(config: GameConfig, resume: ResumeData | null, onFinish:
       const pgnGame = new Chess(startFen);
       for (const san of game.history()) pgnGame.move(san);
       const today = new Date();
-      pgnGame.setHeader('Event', 'Chess Dojo');
-      pgnGame.setHeader('Site', 'Personal Chess Dojo');
+      pgnGame.setHeader('Event', 'Tarqia training game');
+      pgnGame.setHeader('Site', 'Tarqia');
       pgnGame.setHeader('Date', `${today.getFullYear()}.${String(today.getMonth() + 1).padStart(2, '0')}.${String(today.getDate()).padStart(2, '0')}`);
-      pgnGame.setHeader('White', playerColor === 'w' ? 'Player' : `Dojo Bot ${botElo ?? 'Stockfish'}`);
-      pgnGame.setHeader('Black', playerColor === 'b' ? 'Player' : `Dojo Bot ${botElo ?? 'Stockfish'}`);
+      pgnGame.setHeader('White', playerColor === 'w' ? 'Player' : `Bot ${botElo ?? 'Stockfish'}`);
+      pgnGame.setHeader('Black', playerColor === 'b' ? 'Player' : `Bot ${botElo ?? 'Stockfish'}`);
       pgnGame.setHeader('Result', result);
       if (time) pgnGame.setHeader('TimeControl', `${time.initialMs / 1000}+${time.incrementMs / 1000}`);
 

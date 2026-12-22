@@ -17,6 +17,7 @@ const EndgamesPage = lazy(() => import('@/pages/EndgamesPage'));
 const SettingsPage = lazy(() => import('@/pages/SettingsPage'));
 const LearnPage = lazy(() => import('@/pages/HubPages').then((m) => ({ default: m.LearnPage })));
 const MorePage = lazy(() => import('@/pages/HubPages').then((m) => ({ default: m.MorePage })));
+const StatsPage = lazy(() => import('@/pages/StatsPage'));
 const RoadmapPage = lazy(() => import('@/pages/RoadmapPage'));
 
 export default function App() {
@@ -60,6 +61,7 @@ export default function App() {
             <Route path="/learn" element={<LearnPage />} />
             <Route path="/more" element={<MorePage />} />
             <Route path="/roadmap" element={<RoadmapPage />} />
+            <Route path="/stats" element={<StatsPage />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </AppShell>

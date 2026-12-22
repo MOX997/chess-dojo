@@ -6,6 +6,7 @@
  * API keys (the 'secrets' row) are never uploaded.
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { scoped } from '@/lib/players';
 import { getSettings, loadProfile, profileStore } from '@/lib/settings';
 import { createStore, useStore } from '@/lib/store';
 import { db, SYNC_TABLES, type DojoDb, type Stamped, type SyncTable, type UserProfile } from './dojoDb';
@@ -184,7 +185,7 @@ let client: SupabaseClient | null = null;
 let clientFor = '';
 let running: Promise<void> | null = null;
 
-const stateKey = (userId: string): string => `dojo-sync:${getSettings().supabaseUrl}:${userId}`;
+const stateKey = (userId: string): string => scoped(`dojo-sync:${getSettings().supabaseUrl}:${userId}`);
 
 function readState(userId: string): SyncState {
   try {
@@ -215,7 +216,7 @@ async function connect(): Promise<SupabaseClient> {
   if (client && clientFor === url + key) return client;
   // Loaded only when sync is used, so the app stays small for everyone else.
   const { createClient } = await import('@supabase/supabase-js');
-  client = createClient(url, key, { auth: { persistSession: true, autoRefreshToken: true, storageKey: 'dojo-supabase-auth' } });
+  client = createClient(url, key, { auth: { persistSession: true, autoRefreshToken: true, storageKey: scoped('dojo-supabase-auth') } });
   clientFor = url + key;
   return client;
 }

@@ -1,7 +1,7 @@
 import {
   BookOpen,
   Castle,
-  ChessKnight,
+  ChartNoAxesCombined,
   Eye,
   GraduationCap,
   History,
@@ -9,10 +9,12 @@ import {
   Menu,
   Puzzle,
   RotateCcw,
+  Route,
   Settings,
   Swords,
   type LucideIcon,
 } from 'lucide-react';
+import { APP_NAME } from '@/lib/brand';
 
 export interface NavItem {
   to: string;
@@ -23,36 +25,66 @@ export interface NavItem {
   /** Other paths that keep this item highlighted. */
   also?: string[];
   hint?: string;
+  /** The page's own colour, used on its tile in menus. */
+  color: string;
 }
 
-export const NAV: NavItem[] = [
-  { to: '/', label: 'اليوم', icon: House, hint: 'جلسة التدريب اليومية' },
-  { to: '/play', label: 'العب', icon: Swords, hint: 'مباريات ضد بوتات معايرة' },
-  { to: '/tactics', label: 'تكتيك', icon: Puzzle, hint: 'ألغاز بدون عدّاد وقت' },
-  { to: '/mistakes', label: 'بنك الأخطاء', icon: RotateCcw, hint: 'أخطاؤك تعود إليك حتى تتقنها' },
-  { to: '/review', label: 'المراجعة', icon: History, hint: 'مبارياتك واستيراد PGN' },
-  { to: '/openings', label: 'الافتتاحيات', icon: BookOpen, hint: 'خطوط بالأفكار والأسهم والخطط' },
-  { to: '/endgames', label: 'النهايات', title: 'معمل النهايات', icon: Castle, hint: 'تدريب ضد Stockfish بكامل قوته' },
-  { to: '/vision', label: 'معمل الرؤية', icon: Eye, hint: 'الإحداثيات والقطع المعلّقة' },
-  { to: '/settings', label: 'الإعدادات', icon: Settings, hint: 'المظهر والصوت والنسخ الاحتياطي' },
+export const PAGE_COLOR = {
+  today: '#81b64c',
+  play: '#81b64c',
+  tactics: '#e58f2a',
+  openings: '#2fb5a3',
+  endgames: '#a48be0',
+  vision: '#5b9bd5',
+  mistakes: '#e4605d',
+  review: '#f7c631',
+  stats: '#df7ba6',
+  settings: '#a9a59f',
+} as const;
+
+export interface NavGroup {
+  title: string | null;
+  items: NavItem[];
+}
+
+export const NAV_GROUPS: NavGroup[] = [
+  { title: null, items: [{ to: '/', label: 'اليوم', icon: House, hint: 'جلسة التدريب اليومية', color: PAGE_COLOR.today }] },
+  {
+    title: 'تدريب',
+    items: [
+      { to: '/play', label: 'العب', icon: Swords, hint: 'بوتات من 400 إلى 2500', color: PAGE_COLOR.play },
+      { to: '/tactics', label: 'تكتيك', icon: Puzzle, hint: 'ألغاز بدون عدّاد وقت', color: PAGE_COLOR.tactics },
+      { to: '/openings', label: 'الافتتاحيات', icon: BookOpen, hint: 'خطوط بالأفكار والأسهم والخطط', color: PAGE_COLOR.openings },
+      { to: '/endgames', label: 'النهايات', title: 'معمل النهايات', icon: Castle, hint: 'ضد Stockfish بكامل قوته', color: PAGE_COLOR.endgames },
+      { to: '/vision', label: 'معمل الرؤية', icon: Eye, hint: 'الإحداثيات والقطع المعلّقة', color: PAGE_COLOR.vision },
+    ],
+  },
+  {
+    title: 'مبارياتك',
+    items: [
+      { to: '/review', label: 'المراجعة', icon: History, hint: 'مبارياتك هنا وفي Chess.com وLichess', color: PAGE_COLOR.review },
+      { to: '/mistakes', label: 'بنك الأخطاء', icon: RotateCcw, hint: 'أخطاؤك تعود إليك حتى تتقنها', color: PAGE_COLOR.mistakes },
+      { to: '/stats', label: 'تقدّمك', icon: ChartNoAxesCombined, hint: 'رتبتك، دقتك، وأين تخسر النقاط', also: ['/roadmap'], color: PAGE_COLOR.stats },
+    ],
+  },
+  { title: null, items: [{ to: '/settings', label: 'الإعدادات', icon: Settings, hint: 'المظهر واللاعبون والنسخ الاحتياطي', color: PAGE_COLOR.settings }] },
 ];
+
+export const NAV: NavItem[] = NAV_GROUPS.flatMap((g) => g.items);
+export const ROADMAP_ITEM: NavItem = { to: '/roadmap', label: 'خارطة الطريق', icon: Route, hint: 'المراحل من المبتدئ إلى 2500', color: PAGE_COLOR.today };
 
 /** The five thumb-reach tabs on phones. */
 export const TABS: NavItem[] = [
-  { to: '/', label: 'اليوم', icon: House },
-  { to: '/play', label: 'العب', icon: Swords },
-  { to: '/tactics', label: 'تكتيك', icon: Puzzle },
-  { to: '/learn', label: 'تعلم', icon: GraduationCap, also: ['/openings', '/endgames', '/vision'] },
-  { to: '/more', label: 'المزيد', icon: Menu, also: ['/mistakes', '/review', '/settings', '/roadmap'] },
+  { to: '/', label: 'اليوم', icon: House, color: PAGE_COLOR.today },
+  { to: '/play', label: 'العب', icon: Swords, color: PAGE_COLOR.play },
+  { to: '/tactics', label: 'تكتيك', icon: Puzzle, color: PAGE_COLOR.tactics },
+  { to: '/learn', label: 'تعلم', icon: GraduationCap, also: ['/openings', '/endgames', '/vision'], color: PAGE_COLOR.openings },
+  { to: '/more', label: 'المزيد', icon: Menu, also: ['/mistakes', '/review', '/stats', '/settings', '/roadmap'], color: PAGE_COLOR.settings },
 ];
-
-const APP_NAME = 'دوجو الشطرنج';
 
 /** What the phone header shows. Pages leave out their own title when it would say the same. */
 export function headerTitle(path: string): string {
-  if (path === '/roadmap') return 'خارطة الطريق';
+  if (path === '/roadmap') return ROADMAP_ITEM.label;
   const item = [...NAV, ...TABS].find((n) => n.to !== '/' && (path === n.to || path.startsWith(`${n.to}/`)));
   return item ? (item.title ?? item.label) : APP_NAME;
 }
-
-export { ChessKnight as LogoIcon };

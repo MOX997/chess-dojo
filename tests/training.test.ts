@@ -45,9 +45,9 @@ describe('ratings and roadmap', () => {
     expect(gameK(3)).toBeGreaterThan(gameK(40));
   });
 
-  it('has four joined stages from 1100 to 2500', () => {
-    expect(STAGES.map((s) => [s.from, s.to])).toEqual([[1100, 1500], [1500, 1800], [1800, 2100], [2100, 2500]]);
-    expect([1100, 1499, 1500, 1800, 2100, 2600].map((r) => stageOf(r).id)).toEqual([1, 1, 2, 3, 4, 4]);
+  it('has joined stages from the first game to 2500', () => {
+    expect(STAGES.map((s) => [s.from, s.to])).toEqual([[400, 1100], [1100, 1500], [1500, 1800], [1800, 2100], [2100, 2500]]);
+    expect([300, 400, 1099, 1100, 1499, 1500, 1800, 2100, 2600].map((r) => stageOf(r).id)).toEqual([0, 0, 0, 1, 1, 2, 3, 4, 4]);
     expect(stageProgress(1300)).toBe(0.5);
   });
 

@@ -2,34 +2,37 @@ import { Download, Smartphone } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { Button } from '@/components/ui';
 import { importBackup, parseBackup } from '@/db/dojoDb';
+import { APP_NAME, APP_TAGLINE, DEFAULT_PLAYER } from '@/lib/brand';
+import { activePlayer, readPlayers, switchPlayer } from '@/lib/players';
 import { loadToday } from '@/lib/session';
 import { loadProfile, updateProfile } from '@/lib/settings';
-import { LogoIcon } from './icons';
+import { LogoIcon } from './Logo';
 
 const LEVELS = [
-  { rating: 1100, label: 'مبتدئ متقدم', text: 'أعرف القواعد وأترك قطعًا أحيانًا' },
-  { rating: 1300, label: 'لاعب هاوٍ', text: 'أرى الشوكات والتثبيتات البسيطة' },
-  { rating: 1500, label: 'متوسط', text: 'أحسب نقلتين أو ثلاثًا' },
-  { rating: 1800, label: 'قوي', text: 'ألعب بخطة وأعرف نهايات أساسية' },
-  { rating: 2100, label: 'متقدم', text: 'أبحث عن الدقة والعمق' },
+  { rating: 400, label: 'أبدأ الآن', text: 'أعرف كيف تتحرك القطع' },
+  { rating: 800, label: 'مبتدئ', text: 'ألعب مباراة كاملة وأترك قطعًا بلا حماية' },
+  { rating: 1100, label: 'أعرف الأساس', text: 'أرى التهديد المباشر وأبيّت مبكرًا' },
+  { rating: 1400, label: 'متوسط', text: 'أرى الشوكات والتثبيتات وأحسب نقلتين' },
+  { rating: 1700, label: 'قوي', text: 'ألعب بخطة وأعرف النهايات الأساسية' },
+  { rating: 2000, label: 'متقدم', text: 'أبحث عن الدقة والعمق' },
 ];
 
 /** First launch: one screen, one decision. */
 export function Onboarding() {
-  const [name, setName] = useState('');
-  const [rating, setRating] = useState(1100);
+  const [name, setName] = useState(() => readPlayers().list.find((p) => p.id === activePlayer())?.name ?? '');
+  const [rating, setRating] = useState(800);
   const [exact, setExact] = useState('');
   const [error, setError] = useState('');
   const file = useRef<HTMLInputElement>(null);
 
   const start = () => {
     const typed = Number(exact);
-    const value = Number.isFinite(typed) && typed >= 600 && typed <= 2800 ? Math.round(typed) : rating;
+    const value = Number.isFinite(typed) && typed >= 300 && typed <= 2800 ? Math.round(typed) : rating;
     void updateProfile({
-      name: name.trim() || 'لاعب الدوجو',
+      name: name.trim() || DEFAULT_PLAYER,
       rating: value,
       peakRating: value,
-      tacticsRating: Math.max(1000, value),
+      tacticsRating: Math.max(400, value),
       onboarded: true,
     });
   };
@@ -50,9 +53,9 @@ export function Onboarding() {
     <div className="pt-safe pb-safe relative z-10 h-dvh overflow-y-auto">
       <div className="mx-auto flex min-h-full max-w-lg flex-col justify-center gap-6 px-5 py-10">
         <header className="text-center">
-          <LogoIcon size={64} className="mx-auto text-brand" aria-hidden />
-          <h1 className="mt-3 text-3xl font-extrabold">دوجو الشطرنج</h1>
-          <p className="mt-1 text-soft">مدربك الشخصي من 1100 إلى 2500. يعمل بدون إنترنت.</p>
+          <LogoIcon size={92} className="mx-auto" aria-hidden />
+          <h1 className="mt-3 text-3xl font-extrabold">{APP_NAME}</h1>
+          <p className="mt-1 text-soft">{APP_TAGLINE}. من أول نقلة حتى مستوى 2500، وبدون إنترنت.</p>
         </header>
 
         <div>
@@ -101,6 +104,11 @@ export function Onboarding() {
           </Button>
           <input ref={file} type="file" accept="application/json,.json" className="hidden" onChange={(e) => void restore(e.target.files?.[0])} />
           {error && <p className="mt-2 text-sm text-danger-hi">{error}</p>}
+          {readPlayers().list.length > 1 && (
+            <Button variant="ghost" size="sm" onClick={() => switchPlayer(readPlayers().list.find((p) => p.id !== activePlayer())!.id)}>
+              ارجع إلى اللاعب السابق
+            </Button>
+          )}
           <p className="mt-3 flex items-center justify-center gap-1.5 text-xs text-mute">
             <Smartphone size={14} aria-hidden /> بياناتك تبقى على جهازك
           </p>
