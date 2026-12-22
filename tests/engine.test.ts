@@ -112,6 +112,20 @@ describe('bots', () => {
     expect(choice?.uci).toBe('e1e8');
   });
 
+  it('punishes a free hanging queen at 1000+ even on the worst dice roll', async () => {
+    // Black left a queen hanging on d5; White's knight on c3 or bishop on c4 can capture it for free.
+    const fen = 'rnb1kbnr/ppp1pppp/8/3q4/2B5/2N5/PPPP1PPP/R1BQK1NR w KQkq - 0 4';
+    const choice = await chooseHumanMove(engine, { fen, startFen: fen, history: [], elo: 1000 }, () => 0.001);
+    expect(['c3d5', 'c4d5']).toContain(choice?.uci);
+  });
+
+  it('saves its own hanging queen at 1100+ instead of making a blind slip', async () => {
+    // White's queen on d4 is attacked by Black's knight on c6 (and undefended).
+    const fen = 'r1bqkbnr/ppp2ppp/2n5/4p3/3Q4/8/PPP1PPPP/RNB1KBNR w KQkq - 0 4';
+    const choice = await chooseHumanMove(engine, { fen, startFen: fen, history: [], elo: 1100 }, () => 0.001);
+    expect(choice?.uci.startsWith('d4')).toBe(true);
+  });
+
   it('hurries when its own clock is short', () => {
     expect(thinkingDelay(new Chess(), 'e2e4', 'human', 5_000, () => 1)).toBeLessThan(400);
   });

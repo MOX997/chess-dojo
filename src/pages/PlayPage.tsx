@@ -210,7 +210,10 @@ function Lobby({
 
   const pickMode = (next: Mode) => {
     setMode(next);
-    if (next === 'strict' && time === 'none') setTime(defaultStrictTime);
+    if (next === 'strict') {
+      setFull(false);
+      if (time === 'none') setTime(defaultStrictTime);
+    }
     if (next === 'sparring') setTime('none');
   };
 
@@ -340,7 +343,7 @@ function Lobby({
                 <span>{full ? 'Stockfish بدون حدود' : botTitle(elo)}</span>
                 <span className="num">تقييمك {rating}</span>
               </div>
-              {preset && <Toggle checked={full} onChange={setFull} label="Stockfish بكامل قوته" />}
+              {(preset || mode === 'sparring') && <Toggle checked={full} onChange={setFull} label="Stockfish بكامل قوته" />}
             </div>
 
             {!preset && (

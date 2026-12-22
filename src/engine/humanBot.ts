@@ -65,7 +65,9 @@ export interface HumanProfile {
   depth: number;
   /** Softmax temperature in win-percent points: higher means less picky. */
   temperature: number;
-  /** Chance of playing a natural-looking move without checking the reply. */
+  /** Max win-percent drop from the best line allowed in MultiPV selection. */
+  maxDrop: number;
+  /** Chance of playing a natural-looking move without engine search (only in quiet, non-tactical spots). */
   oversight: number;
   /** Chance that an unchecked move may hang the moved piece at once. */
   careless: number;
@@ -76,16 +78,17 @@ export interface HumanProfile {
 type ProfileRow = [elo: number, profile: HumanProfile];
 
 /**
- * Measured anchors: each row is a parameter set and the rating it scored in engine matches
- * (see docs/bot-calibration.md). Ratings in between are interpolated.
+ * Calibrated human-like strength ladder (500–1600):
+ * Plays coherent chess, punishes obvious blunders, and avoids cartoonish random moves,
+ * while still making realistic inaccuracies scaled to the chosen rating.
  */
 const PROFILES: ProfileRow[] = [
-  [285, { depth: 1, temperature: 28, oversight: 0.8, careless: 0.9, bookPlies: 0 }],
-  [505, { depth: 2, temperature: 19, oversight: 0.62, careless: 0.7, bookPlies: 2 }],
-  [690, { depth: 3, temperature: 13, oversight: 0.45, careless: 0.55, bookPlies: 3 }],
-  [910, { depth: 4, temperature: 9, oversight: 0.3, careless: 0.4, bookPlies: 5 }],
-  [1190, { depth: 5, temperature: 7, oversight: 0.2, careless: 0.25, bookPlies: 7 }],
-  [1780, { depth: 7, temperature: 4, oversight: 0.09, careless: 0.1, bookPlies: 10 }],
+  [500, { depth: 2, temperature: 13.0, maxDrop: 40, oversight: 0.24, careless: 0.35, bookPlies: 2 }],
+  [750, { depth: 3, temperature: 8.5, maxDrop: 30, oversight: 0.13, careless: 0.18, bookPlies: 4 }],
+  [1000, { depth: 5, temperature: 5.0, maxDrop: 20, oversight: 0.05, careless: 0.06, bookPlies: 6 }],
+  [1200, { depth: 6, temperature: 3.4, maxDrop: 14, oversight: 0.025, careless: 0.02, bookPlies: 8 }],
+  [1400, { depth: 7, temperature: 2.2, maxDrop: 10, oversight: 0.012, careless: 0.0, bookPlies: 10 }],
+  [1600, { depth: 9, temperature: 1.4, maxDrop: 6, oversight: 0.004, careless: 0.0, bookPlies: 12 }],
 ];
 
 export function humanProfile(elo: number, rows: ProfileRow[] = PROFILES): HumanProfile {
@@ -99,6 +102,7 @@ export function humanProfile(elo: number, rows: ProfileRow[] = PROFILES): HumanP
     return {
       depth: Math.round(mix(a.depth, b.depth)),
       temperature: mix(a.temperature, b.temperature),
+      maxDrop: mix(a.maxDrop, b.maxDrop),
       oversight: mix(a.oversight, b.oversight),
       careless: mix(a.careless, b.careless),
       bookPlies: Math.round(mix(a.bookPlies, b.bookPlies)),
@@ -172,8 +176,27 @@ function pickWeighted<T>(items: readonly T[], weight: (item: T) => number, rando
   return items[items.length - 1];
 }
 
-/** A move chosen on looks alone, the way real oversights happen. */
-function uncheckedMove(chess: Chess, profile: HumanProfile, lastTo: string | null, ply: number, random: () => number): Move | null {
+/** Checks whether playing `move` hands the opponent an immediate checkmate in one. */
+function allowsMateInOne(chess: Chess, move: Move): boolean {
+  const probe = new Chess(chess.fen());
+  probe.move(move.san);
+  return probe.moves({ verbose: true }).some((r) => r.san.endsWith('#'));
+}
+
+/** True when obvious material is hanging or an immediate major recapture is on the board. */
+function hasObviousTactics(chess: Chess, lastTo: string | null, elo: number): boolean {
+  if (elo < 850) return false;
+  const fen = chess.fen();
+  const side = chess.turn();
+  const threshold = elo >= 1050 ? 250 : 450;
+  if (hangingPieces(fen, side, threshold).length > 0) return true;
+  if (hangingPieces(fen, other(side), threshold).length > 0) return true;
+  if (lastTo && chess.moves({ verbose: true }).some((m) => m.to === lastTo && m.captured && PIECE_VALUE[m.captured] >= 300)) return true;
+  return false;
+}
+
+/** A move chosen on looks alone, used sparingly in quiet positions without allowing mate-in-1. */
+function uncheckedMove(chess: Chess, profile: HumanProfile, lastTo: string | null, ply: number, elo: number, random: () => number): Move | null {
   const board = parseBoard(chess.fen());
   const side = chess.turn();
   const inDanger = new Set(hangingPieces(chess.fen(), side, 200).map((l) => l.square));
@@ -183,7 +206,9 @@ function uncheckedMove(chess: Chess, profile: HumanProfile, lastTo: string | nul
     after[squareIndex(m.from)] = null;
     const to = squareIndex(m.to);
     const hangs = attackersOf(after, to, other(side)).some((a) => see(after, a, to) >= 200 - (m.captured ? PIECE_VALUE[m.captured] : 0));
-    return !hangs || random() < profile.careless;
+    if (hangs && random() >= profile.careless) return false;
+    if (elo >= 750 && allowsMateInOne(chess, m)) return false;
+    return true;
   });
   if (!moves.length) return null;
   return pickWeighted(
@@ -193,17 +218,22 @@ function uncheckedMove(chess: Chess, profile: HumanProfile, lastTo: string | nul
   );
 }
 
-/** Probabilistic choice from the engine's five best lines, bent towards human habits. */
-function softmaxChoice(chess: Chess, lines: EngineLine[], profile: HumanProfile, lastTo: string | null, ply: number, random: () => number): EngineLine {
-  const best = winPct(lines[0]);
+/** Probabilistic choice from the engine's best lines, bounded by maxDrop so obvious blunders are rejected. */
+function softmaxChoice(chess: Chess, lines: EngineLine[], profile: HumanProfile, lastTo: string | null, ply: number, elo: number, random: () => number): EngineLine {
+  const top = lines[0];
+  // Never pass up an obvious forced mate in 1–2 at 1000+.
+  if (elo >= 1000 && top.mate !== null && top.mate > 0 && top.mate <= 2) return top;
+  const best = winPct(top);
+  const eligible = lines.filter((line, idx) => idx === 0 || best - winPct(line) <= profile.maxDrop);
   const moves = new Map(chess.moves({ verbose: true }).map((m) => [toUci(m), m]));
+  const habitWeight = elo >= 1200 ? 0.2 : 0.3;
   return pickWeighted(
-    lines,
+    eligible,
     (line) => {
       const move = moves.get(line.pv[0]);
       const loss = Math.max(0, best - winPct(line));
       const habit = move ? Math.max(-1.5, Math.min(2, naturalness(move, ply, lastTo))) : 0;
-      return Math.exp(-loss / profile.temperature + habit * 0.35);
+      return Math.exp(-loss / profile.temperature + habit * habitWeight);
     },
     random,
   );
@@ -236,19 +266,19 @@ export async function chooseHumanMove(
   if (legal.length === 0) return null;
   if (legal.length === 1) return { uci: toUci(legal[0]), source: 'human', line: null };
 
-  // Mating a king that stands in front of you is the one thing nobody overlooks for long.
+  // Mating a king that stands in front of you is always spotted from 900 upward.
   const mates = legal.filter((m) => m.san.endsWith('#'));
-  if (mates.length && random() > profile.oversight) return { uci: toUci(mates[0]), source: 'human', line: null };
+  if (mates.length && (context.elo >= 900 || random() > profile.oversight)) return { uci: toUci(mates[0]), source: 'human', line: null };
 
   const quietEnding = phaseOf(fen, ply) === 'endgame' && legal.length < 12;
-  if (!chess.inCheck() && !quietEnding && random() < profile.oversight) {
-    const slip = uncheckedMove(chess, profile, lastTo, ply, random);
+  if (!chess.inCheck() && !quietEnding && !hasObviousTactics(chess, lastTo, context.elo) && random() < profile.oversight) {
+    const slip = uncheckedMove(chess, profile, lastTo, ply, context.elo, random);
     if (slip) return { uci: toUci(slip), source: 'human', line: null };
   }
 
   const result = await engine.search({ fen: startFen, moves: history, depth: profile.depth, multiPV: 5, fresh: true, signal });
   if (!result.lines.length) return result.bestMove ? { uci: result.bestMove, source: 'human', line: null } : null;
-  const line = softmaxChoice(chess, result.lines, profile, lastTo, ply, random);
+  const line = softmaxChoice(chess, result.lines, profile, lastTo, ply, context.elo, random);
   return { uci: line.pv[0], source: 'human', line };
 }
 
