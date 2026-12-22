@@ -1,6 +1,9 @@
 /** The five round numbers behind every scale in the app: the first screen, the bots and the road map. */
 export const LEVELS = [500, 1000, 1500, 2000, 2500] as const;
 
+/** Learning the names and colours of the squares is a first step. Past it, the minutes go to chess itself. */
+export const needsBoardDrill = (rating: number): boolean => rating <= 600;
+
 /** Elo arithmetic for games against bots and for puzzles. */
 export const expectedScore = (mine: number, theirs: number): number => 1 / (1 + 10 ** ((theirs - mine) / 400));
 

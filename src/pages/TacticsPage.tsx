@@ -45,6 +45,7 @@ export default function TacticsPage() {
   const { settings } = profile;
   const [puzzles, setPuzzles] = useState<Puzzle[] | null>(null);
   const [current, setCurrent] = useState<Current | null>(null);
+  const waiting = useRef(params.get('puzzle'));
   const asked = params.get('motif') ?? '';
   const topic = isTacticMotif(asked) ? asked : null;
   const [motif, setMotif] = useState<TacticMotif | null>(topic);
@@ -74,7 +75,10 @@ export default function TacticsPage() {
           return;
         }
       }
-      const puzzle = pickPuzzle(list, { target: getProfile().tacticsRating, exclude: seen.current, weights: weights.current, motif: only });
+      // The one shown on the home page comes first, then the choice is free.
+      const shown = waiting.current && list.find((p) => p.id === waiting.current);
+      waiting.current = null;
+      const puzzle = shown || pickPuzzle(list, { target: getProfile().tacticsRating, exclude: seen.current, weights: weights.current, motif: only });
       if (!puzzle) return;
       seen.current.add(puzzle.id);
       setCurrent({ kind: 'puzzle', puzzle, task: taskFromPuzzle(puzzle) });

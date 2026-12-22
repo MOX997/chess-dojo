@@ -29,7 +29,7 @@ export default function VisionPage() {
   return (
     <div className="mx-auto w-full max-w-6xl">
       <div className="p-4 pb-2 lg:px-6 lg:pt-6">
-        <PageTitle title="معمل الرؤية" subtitle="خمس دقائق تسخين تجعل الرقعة أوضح في كل مباراة" />
+        <PageTitle title="حفظ الرقعة" subtitle="دقائق في اليوم حتى تعرف كل مربع باسمه، ثم تنتقل إلى الشطرنج نفسه" />
         <Segmented
           label="نوع التمرين"
           value={tab}

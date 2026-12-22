@@ -1,6 +1,7 @@
 import type { DailyLog, GameRecord, UserProfile } from '@/db/dojoDb';
 import { tierCompletion } from './endgames';
 import { REPERTOIRE, type OpeningProgress } from './openings';
+import { needsBoardDrill } from './rating';
 import { countsForStreak } from './session';
 
 /** The road from beginner to 2500: four steps of 500 points, each with gates that show what is still missing. */
@@ -102,12 +103,15 @@ export function recentStats(games: readonly GameRecord[], limit = 10): GameStats
   return { analysed: rows.length, blundersPerGame: mean((r) => r.badges.blunder), accuracy: mean((r) => r.accuracy) };
 }
 
-const TARGETS: Record<Stage['id'], { blunders: number; accuracy: number; tier: 1 | 2 | 3; lines: number; coords: number }> = {
-  0: { blunders: 3, accuracy: 65, tier: 1, lines: 3, coords: 12 },
-  1: { blunders: 1.5, accuracy: 75, tier: 1, lines: 6, coords: 20 },
-  2: { blunders: 0.8, accuracy: 82, tier: 2, lines: 18, coords: 30 },
-  3: { blunders: 0.2, accuracy: 90, tier: 3, lines: 30, coords: 36 },
+const TARGETS: Record<Stage['id'], { blunders: number; accuracy: number; tier: 1 | 2 | 3; lines: number }> = {
+  0: { blunders: 3, accuracy: 65, tier: 1, lines: 3 },
+  1: { blunders: 1.5, accuracy: 75, tier: 1, lines: 6 },
+  2: { blunders: 0.8, accuracy: 82, tier: 2, lines: 18 },
+  3: { blunders: 0.2, accuracy: 90, tier: 3, lines: 30 },
 };
+
+/** Squares named in one minute: enough to read moves without counting. */
+const COORDS_TARGET = 12;
 
 /** What separates the player from the next stage. */
 export function gatesFor(input: RoadmapInput): Gate[] {
@@ -142,7 +146,7 @@ export function gatesFor(input: RoadmapInput): Gate[] {
     },
     { label: 'نهايات المستوى', current: `${Math.round(tier * 100)}%`, target: '80%', progress: reach(tier, 0.8), done: tier >= 0.8, link: '/endgames' },
     { label: 'خطوط افتتاح ناجحة', current: String(passed), target: String(lines), progress: reach(passed, lines), done: passed >= lines, link: '/openings' },
-    { label: 'إحداثيات في الدقيقة', current: String(input.bestCoordinates), target: String(t.coords), progress: reach(input.bestCoordinates, t.coords), done: input.bestCoordinates >= t.coords, link: '/vision' },
+    ...(needsBoardDrill(input.profile.rating) ? [{ label: 'إحداثيات في الدقيقة', current: String(input.bestCoordinates), target: String(COORDS_TARGET), progress: reach(input.bestCoordinates, COORDS_TARGET), done: input.bestCoordinates >= COORDS_TARGET, link: '/vision' }] : []),
   ];
 }
 

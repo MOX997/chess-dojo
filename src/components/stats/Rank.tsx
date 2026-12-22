@@ -43,6 +43,13 @@ function Promotion({ index }: { index: number }) {
   );
 }
 
+/** "4 س و32 د", for places with one short line. */
+const shortTime = (seconds: number): string => {
+  const total = Math.max(1, Math.ceil(seconds / 60));
+  const [h, m] = [Math.floor(total / 60), total % 60];
+  return [h ? `${h} س` : '', m ? `${m} د` : ''].filter(Boolean).join(' و');
+};
+
 /** One line under the greeting: the rank, and what is missing for the next one. */
 export function RankStrip({ seconds }: { seconds: number }) {
   const state = rankFor(seconds);
@@ -52,7 +59,7 @@ export function RankStrip({ seconds }: { seconds: number }) {
         <RankPiece piece={state.rank.piece} size={26} />
         <span className="truncate">
           <b className="text-ink">{state.rank.name}</b>
-          {state.next && `، باقي ${trainingTime(state.left)} للترقية`}
+          {state.next && <span className="num">، باقي {shortTime(state.left)} للترقية</span>}
         </span>
       </Link>
       <Promotion index={state.index} />

@@ -15,6 +15,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { APP_NAME } from '@/lib/brand';
+import { needsBoardDrill } from '@/lib/rating';
 
 export interface NavItem {
   to: string;
@@ -56,7 +57,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { to: '/tactics', label: 'تكتيك', icon: Puzzle, hint: 'ألغاز بدون عدّاد وقت', color: PAGE_COLOR.tactics },
       { to: '/openings', label: 'الافتتاحيات', icon: BookOpen, hint: 'خطوط بالأفكار والأسهم والخطط', color: PAGE_COLOR.openings },
       { to: '/endgames', label: 'النهايات', title: 'معمل النهايات', icon: Castle, hint: 'ضد Stockfish بكامل قوته', color: PAGE_COLOR.endgames },
-      { to: '/vision', label: 'معمل الرؤية', icon: Eye, hint: 'الإحداثيات والقطع المعلّقة', color: PAGE_COLOR.vision },
+      { to: '/vision', label: 'حفظ الرقعة', icon: Eye, hint: 'أسماء المربعات وألوانها', color: PAGE_COLOR.vision },
     ],
   },
   {
@@ -71,6 +72,9 @@ export const NAV_GROUPS: NavGroup[] = [
 ];
 
 export const NAV: NavItem[] = NAV_GROUPS.flatMap((g) => g.items);
+
+/** The menu for one player: the board drill leaves it once it has done its work. */
+export const navFor = (rating: number): NavGroup[] => (needsBoardDrill(rating) ? NAV_GROUPS : NAV_GROUPS.map((g) => ({ ...g, items: g.items.filter((i) => i.to !== '/vision') })));
 export const ROADMAP_ITEM: NavItem = { to: '/roadmap', label: 'خارطة الطريق', icon: Route, hint: 'المراحل من المبتدئ إلى 2500', color: PAGE_COLOR.today };
 
 /** The five thumb-reach tabs on phones. */

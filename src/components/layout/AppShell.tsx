@@ -12,7 +12,7 @@ import { updateSettings, useProfile, useSettings } from '@/lib/settings';
 import { ErrorBoundary } from './ErrorBoundary';
 import { AnalysisWorker } from './AnalysisWorker';
 import { useBadges } from './badges';
-import { headerTitle, NAV_GROUPS, TABS, type NavItem } from './icons';
+import { headerTitle, navFor, TABS, type NavItem } from './icons';
 import { LogoIcon } from './Logo';
 import { SessionBar } from './SessionBar';
 import { useIsImmersive } from './shellStore';
@@ -78,7 +78,7 @@ function Sidebar({ collapsed, fixed, path }: { collapsed: boolean; /** No room t
         )}
       </div>
       <nav className="flex-1 overflow-y-auto px-2">
-        {NAV_GROUPS.map((group, g) => (
+        {navFor(profile.rating).map((group, g) => (
           <Fragment key={g}>
             {group.title && (collapsed ? <hr className="mx-3 my-2 border-white/8" /> : <div className="px-3 pt-3 pb-1 text-xs font-bold text-mute">{group.title}</div>)}
             {!group.title && g > 0 && <hr className="mx-3 my-2 border-white/8" />}

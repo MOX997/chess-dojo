@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { dayId, db, type BlockKind, type DailyLog, type SessionBlock, type SessionMode } from '@/db/dojoDb';
-import { getSettings } from './settings';
+import { needsBoardDrill } from './rating';
+import { getProfile, getSettings } from './settings';
 import { createStore, useStore } from './store';
 
 /* ------------------------------------------------------------------ */
@@ -11,7 +12,7 @@ import { createStore, useStore } from './store';
 export const isolate = (text: string): string => `\u2066${text}\u2069`;
 
 export const BLOCK_INFO: Record<BlockKind, { title: string; route: string; text: string }> = {
-  vision: { title: 'تسخين الرؤية', route: '/vision', text: 'إحداثيات وقطع معلّقة' },
+  vision: { title: 'حفظ الرقعة', route: '/vision', text: 'أسماء المربعات وألوانها' },
   tactics: { title: 'تكتيك بطيء + بنك الأخطاء', route: '/tactics?daily=1', text: 'احسب للنهاية قبل أن تلعب' },
   endgames: { title: 'معمل النهايات', route: '/endgames', text: 'بديل التكتيك مرة كل أسبوع' },
   openings: { title: 'تدريب الافتتاحيات', route: '/openings', text: 'الأفكار قبل الحفظ' },
@@ -25,6 +26,28 @@ export const blockTitle = (b: Pick<SessionBlock, 'kind' | 'games'>): string => (
 type PlanRow = readonly [kind: BlockKind, minutes: number];
 
 const PLANS: Record<SessionMode, PlanRow[]> = {
+  30: [
+    ['tactics', 12],
+    ['play', 12],
+    ['review', 6],
+  ],
+  60: [
+    ['openings', 8],
+    ['tactics', 20],
+    ['play', 22],
+    ['review', 10],
+  ],
+  180: [
+    ['tactics', 45],
+    ['openings', 30],
+    ['endgames', 25],
+    ['play', 50],
+    ['review', 30],
+  ],
+};
+
+/** Up to 600: a few minutes on the squares first, and no openings to remember yet. */
+const FIRST_PLANS: Record<SessionMode, PlanRow[]> = {
   30: [
     ['vision', 3],
     ['tactics', 10],
@@ -49,7 +72,7 @@ const PLANS: Record<SessionMode, PlanRow[]> = {
 
 /**
  * Sessions after the daily one. Each starts with what the last one left out, so three in a row
- * cover openings, endgames, calculation and vision before the circle starts again.
+ * cover openings, endgames and calculation before the circle starts again.
  */
 const EXTRA_PLANS: readonly (readonly PlanRow[])[] = [
   [
@@ -65,9 +88,8 @@ const EXTRA_PLANS: readonly (readonly PlanRow[])[] = [
     ['review', 8],
   ],
   [
-    ['vision', 5],
     ['endgames', 20],
-    ['tactics', 15],
+    ['tactics', 20],
     ['play', 12],
     ['review', 8],
   ],
@@ -79,8 +101,8 @@ export const MODE_NAME: Record<SessionMode, string> = { 30: 'سريعة', 60: '�
 /** Games that belong to the play block of each plan. */
 export const gamesInPlan = (mode: SessionMode): number => (mode === 30 ? 1 : 2);
 
-export function planFor(mode: SessionMode, endgameDay: boolean): SessionBlock[] {
-  return PLANS[mode].map(([kind, minutes]) => {
+export function planFor(mode: SessionMode, endgameDay: boolean, rating: number): SessionBlock[] {
+  return (needsBoardDrill(rating) ? FIRST_PLANS : PLANS)[mode].map(([kind, minutes]) => {
     const swapped = endgameDay && kind === 'tactics' && mode !== 180;
     return {
       kind: swapped ? 'endgames' : kind,
@@ -94,8 +116,8 @@ export function planFor(mode: SessionMode, endgameDay: boolean): SessionBlock[] 
 }
 
 /** Blocks of session number `round` of the day. Round 1 is the daily session. */
-export function planForRound(mode: SessionMode, round: number, endgameDay: boolean): SessionBlock[] {
-  if (round <= 1) return planFor(mode, endgameDay);
+export function planForRound(mode: SessionMode, round: number, endgameDay: boolean, rating: number): SessionBlock[] {
+  if (round <= 1) return planFor(mode, endgameDay, rating);
   const plan = EXTRA_PLANS[(round - 2) % EXTRA_PLANS.length];
   return plan.map(([kind, minutes]) => ({
     kind,
@@ -188,7 +210,7 @@ function emptyLog(mode: SessionMode, endgameDay: boolean): DailyLog {
   return {
     id: dayId(),
     mode,
-    blocks: planFor(mode, endgameDay),
+    blocks: planFor(mode, endgameDay, getProfile().rating),
     current: 0,
     totalSec: 0,
     completed: false,
@@ -197,9 +219,18 @@ function emptyLog(mode: SessionMode, endgameDay: boolean): DailyLog {
   };
 }
 
+/** A plan made before the player outgrew the board drill, or by a version that gave it to everyone. */
+export function withoutBoardDrill(log: DailyLog, rating: number): DailyLog {
+  if (needsBoardDrill(rating) || !log.blocks.some((b) => b.kind === 'vision' && !b.done)) return log;
+  const here = log.blocks[log.current];
+  const blocks = log.blocks.filter((b) => b.kind !== 'vision' || b.done);
+  const current = blocks.includes(here) ? blocks.indexOf(here) : blocks.findIndex((b) => !b.done);
+  return { ...log, blocks, current: Math.max(0, current), completed: log.completed || blocks.every((b) => b.done) };
+}
+
 export async function loadToday(): Promise<void> {
   const log = await db.dailyLogs.get(dayId());
-  sessionStore.set({ log: log && !log.deletedAt ? log : null, running: false });
+  sessionStore.set({ log: log && !log.deletedAt ? withoutBoardDrill(log, getProfile().rating) : null, running: false });
 }
 
 async function endgameDayNow(): Promise<boolean> {
@@ -211,7 +242,7 @@ async function endgameDayNow(): Promise<boolean> {
 export async function previewPlan(mode: SessionMode): Promise<SessionBlock[]> {
   const { log } = sessionStore.get();
   const today = log?.id === dayId() ? log : null;
-  return planForRound(mode, today?.completed ? roundOf(today) + 1 : roundOf(today), await endgameDayNow());
+  return planForRound(mode, today?.completed ? roundOf(today) + 1 : roundOf(today), await endgameDayNow(), getProfile().rating);
 }
 
 export async function startSession(mode: SessionMode): Promise<DailyLog> {
@@ -226,7 +257,7 @@ export async function startSession(mode: SessionMode): Promise<DailyLog> {
     // Finishing a session opens the next one. Switching mode half-way restarts the same one.
     const round = log.completed ? roundOf(log) + 1 : roundOf(log);
     fresh.round = round;
-    fresh.blocks = planForRound(mode, round, endgameDay);
+    fresh.blocks = planForRound(mode, round, endgameDay, getProfile().rating);
     // The time already trained and the games already played today stay counted.
     fresh.totalSec = log.totalSec;
     fresh.gameIds = log.gameIds;

@@ -106,7 +106,8 @@ describe('repertoire.json', () => {
         const chess = new Chess();
         l.moves.forEach((m, i) => {
           expect(() => chess.move(m.san), `${l.id} ${m.san}`).not.toThrow();
-          if (isUserPly(o, i)) expect(m.note?.length ?? 0, `${l.id} ${m.san}`).toBeGreaterThan(20);
+          // The player learns from both sides of the board: every move says why it is played.
+          expect(m.note?.length ?? 0, `${l.id} ${m.san}`).toBeGreaterThan(isUserPly(o, i) ? 20 : 8);
         });
         expect(l.plan.points.length, l.id).toBeGreaterThanOrEqual(2);
         expect(userMoves(o, l), l.id).toBeGreaterThanOrEqual(4);

@@ -190,7 +190,7 @@ describe('the list that cleans itself', () => {
 it('sends the review block of the plan to the newest game that waits for correction', async () => {
   expect((await blockTarget('review')).route).toBe('/review');
   await db.games.bulkPut([analysed('old', 1), analysed('new', 2), analysed('gone', 3, { archived: true }), analysed('done', 4, { reviewStatus: 'done' })]);
-  expect(await blockTarget('review')).toEqual({ route: '/review/new', detail: 'مباراتك ضد rival' });
+  expect(await blockTarget('review')).toMatchObject({ route: '/review/new', detail: 'مباراتك ضد rival' });
 });
 
 it('analyses again only what lost its moves', () => {

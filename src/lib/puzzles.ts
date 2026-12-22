@@ -1,7 +1,8 @@
 import { Chess } from 'chess.js';
 import { TACTIC_MOTIFS, isTacticMotif, type TacticMotif } from '@/coach/motifs';
-import { db, type CustomPuzzle } from '@/db/dojoDb';
+import { dayId, db, type CustomPuzzle } from '@/db/dojoDb';
 import { moveUci } from './chessUtils';
+import { startOfDay } from './srs';
 
 export interface Puzzle {
   id: string;
@@ -173,4 +174,25 @@ export function pickPuzzle(puzzles: readonly Puzzle[], options: PickOptions, ran
     if (roll <= 0) return p;
   }
   return pool[pool.length - 1];
+}
+
+/** The same sequence for the same seed, so the home page and the tactics page agree on what comes next. */
+function seeded(seed: string): () => number {
+  let h = 2166136261;
+  for (const c of seed) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+  return () => {
+    h = Math.imul(h ^ (h >>> 15), 2246822507);
+    h = Math.imul(h ^ (h >>> 13), 3266489909);
+    h ^= h >>> 16;
+    return (h >>> 0) / 4294967296;
+  };
+}
+
+/** The puzzle that waits for the player now. `first` is true until one was tried today. */
+export async function puzzleInWaiting(rating: number, now = Date.now()): Promise<{ puzzle: Puzzle; first: boolean } | null> {
+  const [list, rows] = await Promise.all([loadPuzzles(), db.progressRecords.where('kind').equals('puzzle').toArray()]);
+  const today = rows.filter((r) => r.at >= startOfDay(now)).length;
+  const seen = new Set(rows.sort((a, b) => b.at - a.at).slice(0, 250).map((r) => r.ref ?? ''));
+  const puzzle = pickPuzzle(list, { target: rating, exclude: seen, weights: {} }, seeded(`${dayId(now)}:${today}`));
+  return puzzle && { puzzle, first: today === 0 };
 }

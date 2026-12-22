@@ -125,7 +125,7 @@ export function OpeningDetail({ opening, progress }: { opening: Opening; progres
           <div className="mt-6 mb-3 flex items-center gap-3">
             <h2 className="text-lg font-extrabold">خطوط العمق</h2>
             <Chip>
-              للمستوى <bdi className="num">1800+</bdi>
+              للمستوى <bdi className="num">{deep[0].minRating}+</bdi>
             </Chip>
             {deepLocked && (
               <Button size="sm" icon={LockOpen} className="ms-auto" onClick={() => setUnlock(deep[0])}>
