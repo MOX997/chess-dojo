@@ -15,7 +15,7 @@ export const isNative = (): boolean => Boolean((globalThis as { Capacitor?: Capa
 /* Files                                                               */
 /* ------------------------------------------------------------------ */
 
-const FOLDER = 'Tarqia';
+const FOLDER = 'LuffyChess';
 
 export type SavedTo = 'download' | 'documents' | 'shared' | 'cancelled';
 
@@ -71,7 +71,7 @@ export async function saveTextFile(name: string, text: string): Promise<SavedTo>
 
 const AUTO_KEY = scoped('dojo-auto-backup');
 /** Players on the same phone each get their own file. */
-const AUTO_NAME = activePlayer() ? `tarqia-auto-${activePlayer()}` : 'tarqia-auto';
+const AUTO_NAME = activePlayer() ? `luffy-chess-auto-${activePlayer()}` : 'luffy-chess-auto';
 const AUTO_EVERY_MS = 12 * 3_600_000;
 
 export const lastAutoBackup = (): number => Number(localStorage.getItem(AUTO_KEY)) || 0;

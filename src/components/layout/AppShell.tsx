@@ -71,7 +71,7 @@ function Sidebar({ collapsed, fixed, path }: { collapsed: boolean; /** No room t
         <LogoIcon size={42} className="shrink-0" aria-hidden />
         {!collapsed && (
           <span className="leading-none">
-            <span className="block text-[1.65rem] leading-[1.25] font-black">{APP_NAME}</span>
+            <span dir="ltr" className="block text-end text-[1.4rem] leading-[1.3] font-black whitespace-nowrap">{APP_NAME}</span>
             <span className="block text-xs font-semibold text-mute">{APP_TAGLINE}</span>
           </span>
         )}

@@ -739,11 +739,11 @@ function BackupCard() {
     setStatus(null);
     try {
       const backup = await exportBackup();
-      const name = `tarqia-${dayId()}.json`;
+      const name = `luffy-chess-${dayId()}.json`;
       const text = JSON.stringify(backup);
       const where = await (share ? shareTextFile(name, text) : saveTextFile(name, text));
       if (where === 'cancelled') return;
-      const place = { download: 'حُفظت النسخة في مجلد التنزيلات.', documents: 'حُفظت النسخة على الهاتف في Documents ثم Tarqia.', shared: 'أُرسلت النسخة إلى التطبيق الذي اخترته.' }[where];
+      const place = { download: 'حُفظت النسخة في مجلد التنزيلات.', documents: 'حُفظت النسخة على الهاتف في Documents ثم LuffyChess.', shared: 'أُرسلت النسخة إلى التطبيق الذي اخترته.' }[where];
       setStatus({ ok: true, text: `${place} ${contents(backup)}` });
     } catch {
       setStatus({ ok: false, text: 'تعذر حفظ النسخة. جرّب مرة أخرى، أو أرسلها إلى تطبيق آخر.' });
@@ -784,7 +784,7 @@ function BackupCard() {
       {isNative() && (
         <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl bg-black/20 px-3 py-2">
           <p className="min-w-0 flex-1 text-sm text-soft">
-            نسخة تلقائية كل يوم في Documents ثم Tarqia.
+            نسخة تلقائية كل يوم في Documents ثم LuffyChess.
             {lastAutoBackup() > 0 && <span className="block text-xs text-mute">آخرها {new Date(lastAutoBackup()).toLocaleString('ar-EG-u-nu-latn', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}</span>}
           </p>
           <Button size="sm" icon={Share2} onClick={() => void save(true)}>
@@ -957,7 +957,7 @@ function AboutCard() {
   return (
     <Card title="عن التطبيق" icon={Info}>
       <p className="text-sm leading-relaxed text-mute">
-        {APP_NAME} <bdi dir="ltr">{APP_VERSION}</bdi>. المحرك <bdi dir="ltr">Stockfish 19</bdi> والرقعة <bdi dir="ltr">Chessground</bdi> وأطقم القطع الأساسية (<bdi dir="ltr">Dubrovny, Maestro, Staunty, Kosal</bdi>) برخصة <bdi dir="ltr">GPL-3.0</bdi>، والقطع معدّلة بدون صليب. الألغاز وأسماء الافتتاحيات من بيانات <bdi dir="ltr">Lichess</bdi> المفتوحة <bdi dir="ltr">(CC0)</bdi>.
+        <bdi dir="ltr">{`${APP_NAME} ${APP_VERSION}`}</bdi>. المحرك <bdi dir="ltr">Stockfish 19</bdi> والرقعة <bdi dir="ltr">Chessground</bdi> وأطقم القطع الأساسية (<bdi dir="ltr">Dubrovny, Maestro, Staunty, Kosal</bdi>) برخصة <bdi dir="ltr">GPL-3.0</bdi>، والقطع معدّلة بدون صليب. الألغاز وأسماء الافتتاحيات من بيانات <bdi dir="ltr">Lichess</bdi> المفتوحة <bdi dir="ltr">(CC0)</bdi>.
       </p>
       <Button variant="ghost" size="sm" icon={Trash2} className="mt-3 -ms-3 text-danger-hi!" onClick={() => setConfirm(true)}>
         امسح كل بياناتي من هذا الجهاز

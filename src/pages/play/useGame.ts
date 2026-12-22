@@ -118,8 +118,8 @@ export function useGame(config: GameConfig, resume: ResumeData | null, onFinish:
       const pgnGame = new Chess(startFen);
       for (const san of game.history()) pgnGame.move(san);
       const today = new Date();
-      pgnGame.setHeader('Event', 'Tarqia training game');
-      pgnGame.setHeader('Site', 'Tarqia');
+      pgnGame.setHeader('Event', 'Luffy Chess training game');
+      pgnGame.setHeader('Site', 'Luffy Chess');
       pgnGame.setHeader('Date', `${today.getFullYear()}.${String(today.getMonth() + 1).padStart(2, '0')}.${String(today.getDate()).padStart(2, '0')}`);
       pgnGame.setHeader('White', playerColor === 'w' ? 'Player' : `Bot ${botElo ?? 'Stockfish'}`);
       pgnGame.setHeader('Black', playerColor === 'b' ? 'Player' : `Bot ${botElo ?? 'Stockfish'}`);

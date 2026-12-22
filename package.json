@@ -1,8 +1,8 @@
 {
   "name": "chess-dojo",
   "private": true,
-  "version": "1.1.0",
-  "description": "Tarqia: offline Arabic chess trainer, from beginner to 2500",
+  "version": "1.1.1",
+  "description": "Luffy Chess: offline Arabic chess trainer, from beginner to 2500",
   "license": "GPL-3.0-or-later",
   "type": "module",
   "engines": {

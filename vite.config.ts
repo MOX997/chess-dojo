@@ -21,8 +21,8 @@ export default defineConfig({
       injectRegister: false,
       manifest: {
         id: base,
-        name: 'ترقية: مدرب الشطرنج',
-        short_name: 'ترقية',
+        name: 'Luffy Chess: مدرب الشطرنج',
+        short_name: 'Luffy Chess',
         description: 'مدرب شطرنج بالعربية يعمل بدون إنترنت، من المبتدئ إلى 2500',
         lang: 'ar',
         dir: 'rtl',

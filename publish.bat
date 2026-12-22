@@ -1,5 +1,5 @@
 @echo off
-title Tarqia - publish
+title Luffy Chess - publish
 cd /d "%~dp0"
 
 rem Sends the changes in this folder to GitHub. The website and the Android file (APK)
@@ -12,7 +12,7 @@ for /f "delims=" %%v in ('node -p "require('./package.json').version" 2^>nul') d
 
 git add -A
 git diff --cached --quiet
-if errorlevel 1 git commit -m "Tarqia %VERSION%"
+if errorlevel 1 git commit -m "Luffy Chess %VERSION%"
 git push origin main
 if errorlevel 1 goto failed
 

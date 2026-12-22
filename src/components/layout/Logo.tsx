@@ -1,4 +1,4 @@
-/** A pawn that already wears the crown: "ترقية" is the pawn's promotion, and the player's. */
+/** A pawn that already wears the crown: promotion is what the training is for. */
 export function LogoIcon({ size = 28, className, ...rest }: { size?: number; className?: string; 'aria-hidden'?: boolean }) {
   return (
     <svg viewBox="70 0 372 492" width={(size * 372) / 492} height={size} className={className} fill="none" strokeLinejoin="round" {...rest}>

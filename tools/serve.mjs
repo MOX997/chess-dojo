@@ -67,6 +67,6 @@ server.on('error', async (error) => {
 });
 
 server.listen(PORT, 'localhost', () => {
-  console.log(`\n  Tarqia is running:  ${URL_}\n\n  Keep this window open while you train.\n  After installing the app from the browser, you can close it.\n`);
+  console.log(`\n  Luffy Chess is running:  ${URL_}\n\n  Keep this window open while you train.\n  After installing the app from the browser, you can close it.\n`);
   openBrowser();
 });
