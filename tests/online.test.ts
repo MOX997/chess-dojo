@@ -212,7 +212,7 @@ describe('analysis queue', () => {
     expect((await queuedGames()).map((g) => g.id)).toEqual(['b', 'a']);
   });
   it('leaves the engine to the pages where the player needs it', () => {
-    expect(['/play', '/tactics', '/mistakes', '/review/abc', '/endgames/lucena'].every(engineIsNeeded)).toBe(true);
-    expect(['/', '/review', '/openings', '/openings/italian', '/endgames', '/stats', '/settings', '/more'].some(engineIsNeeded)).toBe(false);
+    expect(['/play', '/tactics', '/mistakes', '/review/abc', '/endgames/lucena', '/lessons/fork', '/openings/traps'].every(engineIsNeeded)).toBe(true);
+    expect(['/', '/review', '/openings', '/openings/italian', '/lessons', '/endgames', '/stats', '/settings', '/more'].some(engineIsNeeded)).toBe(false);
   });
 });

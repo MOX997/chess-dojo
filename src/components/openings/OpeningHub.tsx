@@ -8,7 +8,9 @@ import { Button, Chip, cx, PageTitle, Segmented } from '@/components/ui';
 import { sideOf } from '@/lib/chessUtils';
 import { dueLines, findLine, knownLines, linePosition, nextLine, portrait, REPERTOIRE, summarise, type Opening, type OpeningSummary, type useOpeningProgress } from '@/lib/openings';
 import { contentRating, useProfile } from '@/lib/settings';
+import { trapsFor } from '@/lib/traps';
 import { accentWash, accentOf, Ring, Segments, SideTag } from './parts';
+import { TrapBanner } from './TrapParts';
 
 type Progress = ReturnType<typeof useOpeningProgress>;
 type SideFilter = 'all' | 'w' | 'b';
@@ -28,6 +30,7 @@ export function OpeningHub({ progress }: { progress: Progress }) {
     <div className="mx-auto w-full max-w-6xl p-4 lg:p-6">
       <PageTitle title="الافتتاحيات" subtitle="افهم الفكرة، اختبر نفسك، ثم أكمل المباراة ضد البوت" />
       <NextUp progress={progress} rating={rating} passed={passed} total={total} />
+      <TrapBanner traps={trapsFor(null, rating)} />
       <div className="mt-6 mb-3 flex flex-wrap items-center gap-x-4 gap-y-2">
         <h2 className="flex-1 text-lg font-extrabold whitespace-nowrap">افتتاحياتك</h2>
         <Segmented<SideFilter>

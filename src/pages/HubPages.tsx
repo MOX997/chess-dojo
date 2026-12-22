@@ -7,8 +7,10 @@ import { useBadges } from '@/components/layout/badges';
 import { NAV, ROADMAP_ITEM, type NavItem } from '@/components/layout/icons';
 import { Ring } from '@/components/openings/parts';
 import { PageTitle } from '@/components/ui';
+import { LESSONS } from '@/data/lessons';
 import { ENDGAMES } from '@/lib/endgames';
 import { needsBoardDrill } from '@/lib/rating';
+import { lessonsDone, useLessonProgress } from '@/lib/lessons';
 import { REPERTOIRE } from '@/lib/openings';
 import { rankFor } from '@/lib/ranks';
 import { stageOf, stageProgress } from '@/lib/roadmap';
@@ -79,11 +81,13 @@ export function LearnPage() {
   const passed = data ? [...data.openings.values()].filter((p) => p.passed).length : 0;
   const { solved, total } = endgameCounts(data);
   const coords = data?.bestCoordinates ?? 0;
+  const lessons = lessonsDone(useLessonProgress());
   return (
     <Hub
       title="تعلم"
       subtitle="افهم الفكرة، ثم اختبر نفسك"
       rows={[
+        { item: item('/lessons'), text: lessons ? `نجحت في ${lessons} من ${countNoun(LESSONS.length, 'درس', 'درسين', 'دروس', 'درسًا')}` : undefined, share: lessons / LESSONS.length },
         { item: item('/openings'), text: data && `نجحت في ${passed} من ${countNoun(lines, 'خط', 'خطين', 'خطوط', 'خطًا')}`, share: passed / lines },
         { item: item('/endgames'), text: data && `حللت ${solved} من ${countNoun(total, 'وضع', 'وضعين', 'أوضاع', 'وضعًا')}`, share: solved / total },
         ...(needsBoardDrill(rating) ? [{ item: item('/vision'), text: coords ? `أفضل نتيجة ${coords} إحداثيًا في الدقيقة` : undefined, share: Math.min(1, coords / 12) }] : []),

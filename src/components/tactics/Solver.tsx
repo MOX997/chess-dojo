@@ -1,6 +1,7 @@
 import { Chess } from 'chess.js';
 import { ArrowLeft, CircleCheck, CircleX, Eye, GraduationCap, Lightbulb, MessageCircleQuestion, RotateCcw } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Link } from 'react-router';
 import { BoardLayout } from '@/components/board/BoardLayout';
 import { ChessBoard, type BoardArrow, type BoardMove, type ChessBoardHandle, type PenColor, type SquareMark } from '@/components/board/ChessBoard';
 import { MoveNav } from '@/components/board/MoveList';
@@ -8,7 +9,8 @@ import { PenTools } from '@/components/board/PenTools';
 import { CoachText } from '@/components/coach/CoachText';
 import { Button, Chip, cx } from '@/components/ui';
 import { countNoun, ltr } from '@/coach/arabic';
-import { describeIdea } from '@/coach/offlineCoach';
+import { describeIdea, explainTry } from '@/coach/offlineCoach';
+import { engine, warmUpEngine, type EngineLine } from '@/engine/stockfishService';
 import { isTacticMotif, MOTIF_AR, MOTIF_HINT, MOTIF_LESSON, type Motif } from '@/coach/motifs';
 import { fenAfter, moveUci, parseUci, pvToSan, sideOf, toUci, turnOf, uciToSan } from '@/lib/chessUtils';
 import { haptic } from '@/lib/deviceUtils';
@@ -45,6 +47,18 @@ export interface SolverResult {
 
 type Stage = 'intro' | 'think' | 'foresee' | 'replying' | 'done';
 
+const pause = (ms: number) => new Promise<void>((ok) => setTimeout(ok, ms));
+
+/** The opponent's best answer, or null when the engine cannot say in time. */
+const answerTo = (fen: string): Promise<EngineLine | null> =>
+  Promise.race([
+    engine
+      .search({ fen, depth: 13, movetime: 700 })
+      .then((r) => r.lines[0] ?? null)
+      .catch(() => null),
+    pause(2500).then(() => null),
+  ]);
+
 interface Props {
   task: SolverTask;
   antiGuess: boolean;
@@ -53,9 +67,13 @@ interface Props {
   nextLabel?: string;
   /** Panel content under the coach card. */
   extra?: ReactNode;
+  /** Slim title row: above the board on phones, on top of the panel on wide screens. */
+  title?: ReactNode;
+  /** The names of the ideas open their lessons. Off inside a lesson. */
+  lessonLinks?: boolean;
 }
 
-export function Solver({ task, antiGuess, onResult, onNext, nextLabel = 'اللغز التالي', extra }: Props) {
+export function Solver({ task, antiGuess, onResult, onNext, nextLabel = 'اللغز التالي', extra, title, lessonLinks = true }: Props) {
   const board = useRef<ChessBoardHandle>(null);
   const start = useMemo(() => (task.setup ? (fenAfter(task.fen, task.setup) ?? task.fen) : task.fen), [task]);
   const solverSide = sideOf(turnOf(start));
@@ -70,6 +88,14 @@ export function Solver({ task, antiGuess, onResult, onNext, nextLabel = 'الل�
   const [view, setView] = useState<number | null>(null);
   const [pen, setPen] = useState<PenColor | null>(null);
   const reported = useRef(false);
+  /** A try that is not the solution stays on the board for a moment, and the opponent answers it. */
+  const [trial, setTrial] = useState<{ fen: string; last: readonly [string, string] } | null>(null);
+  const [why, setWhy] = useState('');
+  const trials = useRef(0);
+  useEffect(() => {
+    warmUpEngine();
+    return () => void trials.current++; // an answer that arrives later finds nobody
+  }, []);
 
   /* Every position along the solution. */
   const line = useMemo(() => {
@@ -162,16 +188,10 @@ export function Solver({ task, antiGuess, onResult, onNext, nextLabel = 'الل�
     const lastMove = step === line.moves.length - 1;
     const ok = uci === expected || (step === 0 && task.accept?.includes(uci)) || (lastMove && after.isCheckmate());
     if (!ok) {
-      setWrong((w) => w + 1);
-      playSound('puzzleWrong');
-      haptic('error');
-      setFlash({ square: move.to, mark: 'bad' });
-      setTimeout(() => {
-        setFlash(null);
-        board.current?.reset();
-      }, 420);
+      void refute(here, uci, played.san, after);
       return;
     }
+    setWhy('');
     if (uci !== expected) {
       // An equally good first move, or another mate: accept it and show the main line.
       setFlash({ square: move.to, mark: 'good' });
@@ -187,6 +207,36 @@ export function Solver({ task, antiGuess, onResult, onNext, nextLabel = 'الل�
     advance(step, foresaw);
   };
 
+  /** Shows what happens after a wrong try, then puts the position back with the reason. */
+  const refute = async (here: string, uci: string, san: string, after: Chess) => {
+    const id = ++trials.current;
+    playSound(soundForSan(san));
+    setWhy('');
+    setTrial({ fen: after.fen(), last: [uci.slice(0, 2), uci.slice(2, 4)] });
+    const reply = after.isGameOver() ? null : await answerTo(after.fen());
+    if (id !== trials.current) return;
+    const { text, stillWinning } = explainTry(here, uci, reply);
+    if (stillWinning) setFlash({ square: uci.slice(2, 4), mark: 'gold' });
+    else {
+      setWrong((w) => w + 1);
+      playSound('puzzleWrong');
+      haptic('error');
+      setFlash({ square: uci.slice(2, 4), mark: 'bad' });
+      const answer = text && reply ? moveUci(after, reply.pv[0]) : null;
+      if (answer) {
+        await pause(260);
+        if (id !== trials.current) return;
+        playSound(soundForSan(answer.san));
+        setTrial({ fen: after.fen(), last: [answer.from, answer.to] });
+      }
+    }
+    await pause(text ? 1250 : 420);
+    if (id !== trials.current) return;
+    setTrial(null);
+    setFlash(null);
+    setWhy(text);
+  };
+
   const giveUp = () => {
     playSound('puzzleWrong');
     finish({ score: 0, wrongTries: wrong, usedHint: true, foresaw });
@@ -195,9 +245,10 @@ export function Solver({ task, antiGuess, onResult, onNext, nextLabel = 'الل�
   /* What the board shows. */
   const done = stage === 'done';
   const at = done && view !== null ? view : step;
-  const fen = stage === 'intro' ? task.fen : stage === 'foresee' && staged ? (fenAfter(line.fens[step], toUci(staged.move)) ?? line.fens[step]) : line.fens[Math.min(at, line.fens.length - 1)];
-  const last =
-    stage === 'foresee' && staged
+  const fen = trial ? trial.fen : stage === 'intro' ? task.fen : stage === 'foresee' && staged ? (fenAfter(line.fens[step], toUci(staged.move)) ?? line.fens[step]) : line.fens[Math.min(at, line.fens.length - 1)];
+  const last = trial
+    ? trial.last
+    : stage === 'foresee' && staged
       ? ([staged.move.from, staged.move.to] as const)
       : at > 0
         ? ([line.moves[at - 1].from, line.moves[at - 1].to] as const)
@@ -250,23 +301,26 @@ export function Solver({ task, antiGuess, onResult, onNext, nextLabel = 'الل�
               ? `النقلة صحيحة، لكن الرد الأقوى كان ${ltr(line.moves[1]?.san ?? '')}. احسب رد الخصم قبل أن تلعب.`
               : 'صحيح، بمساعدة التلميح.'
             : wrong > 0 && line.moves.length
-              ? 'وصلت للحل بعد محاولات. سيعود هذا النوع إليك قريبًا.'
+              ? 'وصلت للحل بعد محاولات. سيعود إليك قريبًا لتثبت الفكرة.'
               : 'شاهد الحل نقلة نقلة، وستعود الفكرة إليك لاحقًا.'
-        : wrong > 0
-          ? wrong === 1
-            ? 'ليست هذه. خذ وقتك: ما أقوى رد عند الخصم بعد نقلتك؟'
-            : `جرّبت ${countNoun(wrong, 'مرة', 'مرتين', 'مرات', 'مرة')}. ابدأ بالكشات، ثم الأخذات، ثم التهديدات.`
-          : task.prompt;
+        : trial
+          ? 'انظر ماذا يحدث بعدها…'
+          : why
+            ? why
+            : wrong > 0
+              ? `جرّبت ${countNoun(wrong, 'مرة', 'مرتين', 'مرات', 'مرة')}. ابدأ بالكشات، ثم الأخذات، ثم التهديدات.`
+              : task.prompt;
 
   return (
     <BoardLayout
+      phoneTop={title}
       board={
         <ChessBoard
           ref={board}
           fen={fen}
           orientation={solverSide}
           lastMove={last}
-          movable={(stage === 'think' && !flash) || stage === 'foresee' ? 'turn' : null}
+          movable={!trial && ((stage === 'think' && !flash) || stage === 'foresee') ? 'turn' : null}
           onMove={onMove}
           marks={marks}
           arrows={arrows}
@@ -288,6 +342,7 @@ export function Solver({ task, antiGuess, onResult, onNext, nextLabel = 'الل�
       }
       side={
         <div className="space-y-4">
+          {title && <div className="hidden lg:block">{title}</div>}
           <section className="card overflow-clip">
             <div className={cx('p-4', done && (good ? 'bg-brand/14' : 'bg-danger/15'))}>
               <div className="mb-2 flex items-center gap-2 text-sm text-mute">{task.heading}</div>
@@ -305,10 +360,10 @@ export function Solver({ task, antiGuess, onResult, onNext, nextLabel = 'الل�
               <div className="space-y-2 border-t border-white/6 p-4">
                 {hintLevel > 0 && <p className="rounded-lg bg-black/20 px-3 py-2 text-sm">{task.hint ?? MOTIF_HINT[task.motifs[0] ?? 'positional']}</p>}
                 <div className="flex gap-2">
-                  <Button icon={Lightbulb} className="flex-1" disabled={hintLevel >= 2 || stage !== 'think'} onClick={() => setHintLevel((h) => h + 1)}>
+                  <Button icon={Lightbulb} className="flex-1" disabled={hintLevel >= 2 || stage !== 'think' || trial !== null} onClick={() => setHintLevel((h) => h + 1)}>
                     {hintLevel === 0 ? 'تلميح' : 'أي قطعة؟'}
                   </Button>
-                  <Button icon={Eye} className="flex-1" disabled={(wrong < 1 && hintLevel < 1) || stage !== 'think'} onClick={giveUp}>
+                  <Button icon={Eye} className="flex-1" disabled={(wrong < 1 && hintLevel < 1) || stage !== 'think' || trial !== null} onClick={giveUp}>
                     الحل
                   </Button>
                 </div>
@@ -318,13 +373,21 @@ export function Solver({ task, antiGuess, onResult, onNext, nextLabel = 'الل�
 
             {done && (
               <div className="space-y-3 border-t border-white/6 p-4">
-                <div className="flex flex-wrap gap-1.5">
-                  {task.motifs.map((m) => (
-                    <Chip key={m} tone="brand">
-                      {MOTIF_AR[m]}
-                    </Chip>
-                  ))}
-                </div>
+                {task.motifs.length > 0 && lessonLinks && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {task.motifs.map((m) =>
+                      isTacticMotif(m) ? (
+                        <Link key={m} to={`/lessons/${m}`} title={`درس ${MOTIF_AR[m]}`} className={cx('inline-flex min-h-8 items-center gap-1.5 rounded-full px-3 text-sm font-bold', good ? 'bg-brand/20 text-brand-hi' : 'bg-gold/18 text-gold')}>
+                          <GraduationCap size={16} aria-hidden /> {good ? MOTIF_AR[m] : `درس: ${MOTIF_AR[m]}`}
+                        </Link>
+                      ) : (
+                        <Chip key={m} tone="brand">
+                          {MOTIF_AR[m]}
+                        </Chip>
+                      ),
+                    )}
+                  </div>
+                )}
                 <p className="text-[15px] leading-relaxed">
                   <CoachText text={task.explanation ?? idea} />
                 </p>

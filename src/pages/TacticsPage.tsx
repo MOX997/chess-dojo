@@ -8,18 +8,18 @@ import { isTacticMotif, MOTIF_AR, TACTIC_MOTIFS, type TacticMotif } from '@/coac
 import { countNoun } from '@/coach/arabic';
 import { db, logProgress, type MistakeCard } from '@/db/dojoDb';
 import { dueCards, gradeCard, taskFromCard } from '@/lib/mistakes';
-import { importPuzzleFile, loadPuzzles, pickPuzzle, weaknessWeights, type MotifWeights, type Puzzle } from '@/lib/puzzles';
+import { importPuzzleFile, loadPuzzles, pickPuzzle, puzzlesComingBack, weaknessWeights, type MotifWeights, type Puzzle } from '@/lib/puzzles';
 import { nextRating, PUZZLE_K } from '@/lib/rating';
 import { useTrainingTimer } from '@/lib/session';
 import { getProfile, updateProfile, updateSettings, useProfile } from '@/lib/settings';
 import { startOfDay } from '@/lib/srs';
 
-type Current = { kind: 'puzzle'; puzzle: Puzzle; task: SolverTask } | { kind: 'card'; card: MistakeCard; task: SolverTask };
+type Current = { kind: 'puzzle'; puzzle: Puzzle; again: boolean; task: SolverTask } | { kind: 'card'; card: MistakeCard; task: SolverTask };
 
-/** Every third task is a mistake from the player's own games, as long as any are due. */
-const CARD_EVERY = 3;
+/** Every third task is something missed before, from the player's own games first, as long as any is due. */
+const BACK_EVERY = 3;
 
-function taskFromPuzzle(puzzle: Puzzle): SolverTask {
+function taskFromPuzzle(puzzle: Puzzle, again: boolean): SolverTask {
   return {
     key: `${puzzle.id}:${Date.now()}`,
     fen: puzzle.fen,
@@ -28,7 +28,7 @@ function taskFromPuzzle(puzzle: Puzzle): SolverTask {
     motifs: puzzle.motifs,
     heading: (
       <>
-        <span>لغز</span>
+        <span>{again ? 'أخطأت فيه من قبل، وها هو يعود' : 'لغز'}</span>
         <bdi dir="ltr" className="num font-bold">
           {puzzle.rating}
         </bdi>
@@ -54,6 +54,7 @@ export default function TacticsPage() {
   const weights = useRef<MotifWeights>({});
   const served = useRef(0);
   const seen = useRef(new Set<string>());
+  const back = useRef<string[]>([]);
 
   useTrainingTimer('tactics');
 
@@ -67,21 +68,27 @@ export default function TacticsPage() {
     async (list: Puzzle[], only: TacticMotif | null) => {
       setChange(null);
       served.current++;
-      const cardTurn = daily ? served.current === 1 || served.current % CARD_EVERY === 0 : served.current % CARD_EVERY === 0;
-      if (!only && cardTurn) {
+      const give = (puzzle: Puzzle | null | undefined) => {
+        if (!puzzle) return false;
+        const again = back.current.includes(puzzle.id);
+        back.current = back.current.filter((id) => id !== puzzle.id);
+        seen.current.add(puzzle.id);
+        setCurrent({ kind: 'puzzle', puzzle, again, task: taskFromPuzzle(puzzle, again) });
+        return true;
+      };
+      // The one shown on the home page comes first, then the choice is free.
+      const shown = waiting.current;
+      waiting.current = null;
+      if (shown && give(list.find((p) => p.id === shown))) return;
+      if (!only && ((daily && served.current === 1) || served.current % BACK_EVERY === 0)) {
         const [card] = await dueCards();
         if (card) {
           setCurrent({ kind: 'card', card, task: taskFromCard(card, served.current) });
           return;
         }
+        if (give(list.find((p) => back.current.includes(p.id)))) return;
       }
-      // The one shown on the home page comes first, then the choice is free.
-      const shown = waiting.current && list.find((p) => p.id === waiting.current);
-      waiting.current = null;
-      const puzzle = shown || pickPuzzle(list, { target: getProfile().tacticsRating, exclude: seen.current, weights: weights.current, motif: only });
-      if (!puzzle) return;
-      seen.current.add(puzzle.id);
-      setCurrent({ kind: 'puzzle', puzzle, task: taskFromPuzzle(puzzle) });
+      give(pickPuzzle(list, { target: getProfile().tacticsRating, exclude: seen.current, weights: weights.current, motif: only }));
     },
     [daily],
   );
@@ -93,6 +100,7 @@ export default function TacticsPage() {
       if (!live) return;
       weights.current = w;
       seen.current = new Set(recent.slice(0, 250).map((r) => r.ref ?? ''));
+      back.current = puzzlesComingBack(recent);
       setPuzzles(list);
       await serve(list, topic);
     })();
@@ -107,11 +115,14 @@ export default function TacticsPage() {
       void gradeCard(current.card, result);
       return;
     }
-    const { puzzle } = current;
-    const before = getProfile().tacticsRating;
-    const after = nextRating(before, puzzle.rating, result.score, PUZZLE_K);
-    setChange(after - before);
-    void updateProfile({ tacticsRating: after });
+    const { puzzle, again } = current;
+    // A puzzle seen before says nothing new about the player's strength.
+    if (!again) {
+      const before = getProfile().tacticsRating;
+      const after = nextRating(before, puzzle.rating, result.score, PUZZLE_K);
+      setChange(after - before);
+      void updateProfile({ tacticsRating: after });
+    }
     void logProgress({ kind: 'puzzle', ref: puzzle.id, score: result.score, motif: puzzle.motifs[0], data: { rating: puzzle.rating, foresaw: result.foresaw } });
   };
 

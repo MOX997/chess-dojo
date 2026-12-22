@@ -63,7 +63,7 @@ export async function queueGames(ids: readonly string[]): Promise<void> {
 }
 
 /** Pages that need the engine for themselves. The queue waits until the player leaves them. */
-export const engineIsNeeded = (path: string): boolean => /^\/(play|tactics|mistakes)(\/|$)|^\/(review|endgames)\/./.test(path);
+export const engineIsNeeded = (path: string): boolean => /^\/(play|tactics|mistakes)(\/|$)|^\/(review|endgames|lessons)\/.|^\/openings\/traps/.test(path);
 
 /** Works through the queue until it is empty or `signal` stops it. */
 export async function runQueue(signal: AbortSignal): Promise<void> {

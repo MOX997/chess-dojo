@@ -13,6 +13,7 @@ import { isUserPly, markLearned, toArrows } from '@/lib/openings';
 import { playSound, soundForSan } from '@/lib/soundManager';
 import { LineSide, useLinePositions, type BoardProps } from './boardParts';
 import { ContinueVsBot } from './ContinueVsBot';
+import { PunishButton } from './TrapParts';
 
 /** Learn: the next move and its idea are drawn on the board, and the coach says why. */
 export function LearnBoard({ opening, line, progress, title, tabs, restart, onDrill }: BoardProps & { onDrill: () => void }) {
@@ -135,6 +136,7 @@ export function LearnBoard({ opening, line, progress, title, tabs, restart, onDr
                 <Button variant="primary" size="lg" block icon={Dumbbell} onClick={onDrill}>
                   اختبر نفسك الآن
                 </Button>
+                <PunishButton line={line} />
                 <ContinueVsBot opening={opening} line={line} progress={progress} />
                 <Button block variant="ghost" icon={RotateCcw} onClick={restart}>
                   أعد الشرح

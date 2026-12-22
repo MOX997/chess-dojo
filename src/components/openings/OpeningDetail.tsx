@@ -1,4 +1,4 @@
-import { Bot, Check, ChevronRight, Crown, Dumbbell, GraduationCap, Lock, LockOpen, Play, Shuffle } from 'lucide-react';
+import { Bot, Check, ChevronRight, Crown, Dumbbell, GraduationCap, Lock, LockOpen, Play, Shuffle, Zap } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { MiniBoard } from '@/components/board/MiniBoard';
@@ -8,7 +8,9 @@ import { sideOf } from '@/lib/chessUtils';
 import { branchPly, dueLines, knownLines, linePosition, lineStatus, movesText, nextLine, portrait, progressOf, summarise, type LineStatus, type Opening, type OpeningLine, type useOpeningProgress } from '@/lib/openings';
 import { contentRating, openContent, useProfile } from '@/lib/settings';
 import { dueLabel, isDue } from '@/lib/srs';
+import { trapsOfOpening, trapsSolved, useTrapProgress } from '@/lib/traps';
 import { accentOf, accentWash, continuePreset, Segments, SideTag, StatusChip } from './parts';
+import { TrapList } from './TrapParts';
 
 type Progress = ReturnType<typeof useOpeningProgress>;
 
@@ -26,6 +28,8 @@ export function OpeningDetail({ opening, progress }: { opening: Opening; progres
   const due = dueLines(progress).filter((id) => mine.has(id));
   const basic = opening.lines.filter((l) => l.minRating === 0);
   const deep = opening.lines.filter((l) => l.minRating > 0);
+  const traps = trapsOfOpening(opening, rating);
+  const trapProgress = useTrapProgress();
   const deepLocked = deep.some((l) => lineStatus(l, progressOf(progress, l.id), rating) === 'locked');
 
   const row = (line: OpeningLine, index: number, last: boolean) => (
@@ -134,6 +138,20 @@ export function OpeningDetail({ opening, progress }: { opening: Opening; progres
             )}
           </div>
           <ol>{deep.map((l, i) => row(l, basic.length + i, i === deep.length - 1))}</ol>
+        </>
+      )}
+      {traps.length > 0 && (
+        <>
+          <div className="mt-6 mb-3 flex items-center gap-3">
+            <h2 className="flex-1 text-lg font-extrabold">عاقب الخطأ</h2>
+            <span className="num text-sm font-bold text-soft">
+              {trapsSolved(traps, trapProgress)}/{traps.length}
+            </span>
+            <Button size="sm" icon={Zap} onClick={() => navigate(`/openings/traps?of=${opening.id}`)}>
+              ابدأ
+            </Button>
+          </div>
+          <TrapList of={opening.id} traps={traps} progress={trapProgress} />
         </>
       )}
       <UnlockModal line={unlock} onClose={() => setUnlock(null)} />

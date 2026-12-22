@@ -34,6 +34,7 @@ export const PAGE_COLOR = {
   today: '#81b64c',
   play: '#81b64c',
   tactics: '#e58f2a',
+  lessons: '#4fa9e2',
   openings: '#2fb5a3',
   endgames: '#a48be0',
   vision: '#5b9bd5',
@@ -55,6 +56,7 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [
       { to: '/play', label: 'العب', icon: Swords, hint: 'بوتات من 500 إلى 2500', color: PAGE_COLOR.play },
       { to: '/tactics', label: 'تكتيك', icon: Puzzle, hint: 'ألغاز بدون عدّاد وقت', color: PAGE_COLOR.tactics },
+      { to: '/lessons', label: 'دروس التكتيك', icon: GraduationCap, hint: '12 فكرة: افهمها، العبها، تدرّب عليها', color: PAGE_COLOR.lessons },
       { to: '/openings', label: 'الافتتاحيات', icon: BookOpen, hint: 'خطوط بالأفكار والأسهم والخطط', color: PAGE_COLOR.openings },
       { to: '/endgames', label: 'النهايات', title: 'معمل النهايات', icon: Castle, hint: 'ضد Stockfish بكامل قوته', color: PAGE_COLOR.endgames },
       { to: '/vision', label: 'حفظ الرقعة', icon: Eye, hint: 'أسماء المربعات وألوانها', color: PAGE_COLOR.vision },
@@ -82,7 +84,7 @@ export const TABS: NavItem[] = [
   { to: '/', label: 'اليوم', icon: House, color: PAGE_COLOR.today },
   { to: '/play', label: 'العب', icon: Swords, color: PAGE_COLOR.play },
   { to: '/tactics', label: 'تكتيك', icon: Puzzle, color: PAGE_COLOR.tactics },
-  { to: '/learn', label: 'تعلم', icon: GraduationCap, also: ['/openings', '/endgames', '/vision'], color: PAGE_COLOR.openings },
+  { to: '/learn', label: 'تعلم', icon: GraduationCap, also: ['/lessons', '/openings', '/endgames', '/vision'], color: PAGE_COLOR.openings },
   { to: '/more', label: 'المزيد', icon: Menu, also: ['/mistakes', '/review', '/stats', '/settings', '/roadmap'], color: PAGE_COLOR.settings },
 ];
 

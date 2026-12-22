@@ -13,6 +13,7 @@ import { contentRating, useProfile } from '@/lib/settings';
 import { playSound, soundForSan } from '@/lib/soundManager';
 import { LineSide, useLinePositions, type BoardProps } from './boardParts';
 import { ContinueVsBot } from './ContinueVsBot';
+import { PunishButton } from './TrapParts';
 
 /** Set when the line is one of several tested in a row. */
 export interface DrillQueue {
@@ -165,6 +166,7 @@ export function DrillBoard({ opening, line, progress, title, tabs, restart, onLe
               )}
               <div className={cx('mt-4 space-y-2.5', queue && 'hidden')}>
                 <ContinueVsBot opening={opening} line={line} progress={result.progress} />
+                {passed && <PunishButton line={line} />}
                 <div className="flex gap-2">
                   <Button className="flex-1" variant={passed ? 'soft' : 'primary'} icon={RotateCcw} onClick={restart}>
                     أعد الاختبار

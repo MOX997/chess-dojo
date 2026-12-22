@@ -15,7 +15,7 @@ import { useBadges } from './badges';
 import { headerTitle, navFor, TABS, type NavItem } from './icons';
 import { LogoIcon } from './Logo';
 import { SessionBar } from './SessionBar';
-import { useIsImmersive } from './shellStore';
+import { useHasOwnTitle, useIsImmersive } from './shellStore';
 
 const isActive = (item: NavItem, path: string): boolean => {
   const match = (to: string) => (to === '/' ? path === '/' : path === to || path.startsWith(`${to}/`));
@@ -28,6 +28,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const narrow = useMediaQuery('(max-width: 1279px)');
   const collapsed = sidebarCollapsed || narrow;
   const immersive = useIsImmersive();
+  const titled = useHasOwnTitle();
   const { pathname } = useLocation();
 
   useEffect(() => {
@@ -43,7 +44,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     <div className="relative z-10 flex h-dvh overflow-hidden">
       <Sidebar collapsed={collapsed} fixed={narrow} path={pathname} />
       <div className="flex min-w-0 flex-1 flex-col">
-        {!immersive && <MobileHeader path={pathname} />}
+        {!immersive && (titled ? <div className="glass-bar pt-safe shrink-0 bg-panel lg:hidden" /> : <MobileHeader path={pathname} />)}
         <SessionBar />
         <main id="scroller" className="min-h-0 flex-1 overflow-y-auto overscroll-none">
           <ErrorBoundary resetKey={pathname}>

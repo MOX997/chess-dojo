@@ -359,6 +359,40 @@ export function explainMistake({ fen, playedUci, best, reply, ply = 20 }: Mistak
   return generic;
 }
 
+/** Still clearly winning after the try: right in a game, but not what the puzzle asks for. */
+const STILL_WINNING_CP = -250;
+
+/**
+ * Why a try at a puzzle does not work. It shows what the opponent answers and never names the
+ * solution, so the player can go on looking.
+ */
+export function explainTry(fen: string, playedUci: string, reply: CoachLine | null): { text: string; stillWinning: boolean } {
+  const say = (text: string, stillWinning = false) => ({ text, stillWinning });
+  const chess = new Chess(fen);
+  const side = chess.turn();
+  const played = moveUci(chess, playedUci);
+  if (!played) return say('');
+  if (chess.isStalemate()) return say('هذه تخنق ملك الخصم: تعادل، ويضيع كل ما كسبته.');
+  if (chess.isGameOver() || !reply) return say('');
+  const fenAfter = chess.fen();
+  const san = pvToSan(fenAfter, reply.pv, 1)[0];
+  if (!san) return say('');
+  if (reply.mate !== null && reply.mate > 0) return say(`يرد الخصم ${ltr(san)}، ويصل هو إلى كش مات في ${countMoves(reply.mate)}.`);
+  if (reply.mate !== null || (reply.cp !== null && reply.cp <= STILL_WINNING_CP)) return say('نقلة جيدة وتبقيك متقدمًا، لكن هنا أقوى منها بكثير. لا تكتفِ بأول نقلة جيدة.', true);
+
+  const gain = materialGain(fenAfter, reply.pv);
+  const punished = hangingPieces(fenAfter, side, 100).find((l) => l.square === reply.pv[0]?.slice(2, 4));
+  if (punished && gain >= 100) {
+    const wasLoose = punished.square !== played.to && hangingPieces(fen, side, 100).some((l) => l.square === punished.square);
+    const guarded = attackersOf(parseBoard(fen), squareIndex(punished.square), side).includes(squareIndex(played.from));
+    return say(`${loosePhrase(punished, played, wasLoose, guarded, san)}.`);
+  }
+  const tactic = gain >= 100 ? findTactic(fenAfter, reply.pv, reply.mate) : null;
+  if (tactic && tactic.motif !== 'hangingPiece') return say(`يرد الخصم ${ltr(tactic.san)}، وهي ${tacticPhrase(tactic)}.`);
+  if (gain >= 100) return say(`يرد الخصم ${ltr(san)}، وبعد سلسلة الأخذات يخرج هو رابحًا.`);
+  return say(`يرد الخصم ${ltr(san)}، ولا تكسب شيئًا.`);
+}
+
 /* ------------------------------------------------------------------ */
 /* Live hints and the CCA checklist                                    */
 /* ------------------------------------------------------------------ */

@@ -1,14 +1,16 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { ChevronRight, CircleCheckBig, Lightbulb, Play, RotateCcw, Sparkles, Timer, TriangleAlert, Trophy } from 'lucide-react';
+import { ChevronRight, CircleCheckBig, Eye, Lightbulb, Play, RotateCcw, Sparkles, Timer, TriangleAlert, Trophy } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { countNoun } from '@/coach/arabic';
 import { MiniBoard } from '@/components/board/MiniBoard';
 import { CoachText } from '@/components/coach/CoachText';
+import { EndgameDemo } from '@/components/endgames/EndgameDemo';
 import { colorWash, Ring } from '@/components/openings/parts';
 import { Button, Card, Chip, cx, IconButton, Modal, PageTitle, Toggle } from '@/components/ui';
 import { warmUpEngine } from '@/engine/stockfishService';
 import { sideOf, uid } from '@/lib/chessUtils';
+import { endgameDemo } from '@/lib/endgameDemo';
 import { ENDGAMES, endgameProgress, GOAL_TEXT, judgeEndgame, positionKeyOf, recordEndgame, TIER_INFO, tierCompletion, type EndgameDrill } from '@/lib/endgames';
 import { nextEndgame } from '@/lib/plan';
 import { useTrainingTimer } from '@/lib/session';
@@ -208,12 +210,15 @@ function DrillPage({ drill, progress }: { drill: EndgameDrill; progress: typeof 
   const [end, setEnd] = useState<GameEndState | null>(null);
   const selected = index ?? Math.max(0, firstOpen);
   const position = drill.positions[selected];
+  const demo = useMemo(() => endgameDemo(drill, selected), [drill, selected]);
+  const [watching, setWatching] = useState(false);
   useTrainingTimer('endgames');
 
   const start = (at: number) => {
     const p = drill.positions[at];
     setIndex(at);
     setEnd(null);
+    setWatching(false);
     setGame({
       id: uid(),
       source: 'endgame',
@@ -249,6 +254,13 @@ function DrillPage({ drill, progress }: { drill: EndgameDrill; progress: typeof 
     playSound(success ? 'puzzleCorrect' : 'puzzleWrong');
   };
 
+  const watch = () => {
+    setIndex(selected);
+    setGame(null);
+    setWatching(true);
+  };
+
+  if (watching && demo) return <EndgameDemo key={selected} drill={drill} position={position} demo={demo} onTry={() => start(selected)} onBack={() => setWatching(false)} />;
   if (game) {
     const last = selected + 1 >= drill.positions.length;
     return (
@@ -276,6 +288,11 @@ function DrillPage({ drill, progress }: { drill: EndgameDrill; progress: typeof 
                 <Button variant={result.success && !last ? 'soft' : 'primary'} size="lg" block icon={RotateCcw} onClick={() => start(selected)}>
                   أعد نفس الوضع
                 </Button>
+                {!result.success && demo && (
+                  <Button size="lg" block icon={Eye} onClick={watch}>
+                    شاهد الطريقة
+                  </Button>
+                )}
                 <Button variant="ghost" block onClick={() => (last && result.success ? navigate('/endgames') : setGame(null))}>
                   {last && result.success ? 'كل النهايات' : 'العودة للشرح'}
                 </Button>
@@ -337,6 +354,11 @@ function DrillPage({ drill, progress }: { drill: EndgameDrill; progress: typeof 
             <Button variant="primary" size="lg" block icon={Play} className="mt-3" onClick={() => start(selected)}>
               ابدأ ضد Stockfish
             </Button>
+            {demo && (
+              <Button block icon={Eye} className="mt-2.5" onClick={watch}>
+                شاهد الطريقة أولًا
+              </Button>
+            )}
           </Card>
         </div>
       </div>

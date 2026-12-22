@@ -208,6 +208,8 @@ export type ProgressKind =
   | 'visionHanging'
   | 'endgame'
   | 'opening'
+  | 'lesson'
+  | 'trap'
   | 'guard'
   | 'rating';
 

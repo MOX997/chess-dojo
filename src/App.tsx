@@ -11,6 +11,7 @@ const ReviewPage = lazy(() => import('@/pages/ReviewPage'));
 const GamesPage = lazy(() => import('@/pages/GamesPage'));
 const MistakesPage = lazy(() => import('@/pages/MistakesPage'));
 const TacticsPage = lazy(() => import('@/pages/TacticsPage'));
+const LessonsPage = lazy(() => import('@/pages/LessonsPage'));
 const OpeningsPage = lazy(() => import('@/pages/OpeningsPage'));
 const VisionPage = lazy(() => import('@/pages/VisionPage'));
 const EndgamesPage = lazy(() => import('@/pages/EndgamesPage'));
@@ -55,6 +56,8 @@ export default function App() {
             <Route path="/review/:id" element={<ReviewPage />} />
             <Route path="/mistakes" element={<MistakesPage />} />
             <Route path="/tactics" element={<TacticsPage />} />
+            <Route path="/lessons" element={<LessonsPage />} />
+            <Route path="/lessons/:motif" element={<LessonsPage />} />
             <Route path="/openings" element={<OpeningsPage />} />
             <Route path="/openings/:lineId" element={<OpeningsPage />} />
             <Route path="/vision" element={<VisionPage />} />

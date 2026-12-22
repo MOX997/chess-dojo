@@ -7,19 +7,21 @@ import { DrillRun } from '@/components/openings/DrillRun';
 import { LearnBoard } from '@/components/openings/LearnBoard';
 import { OpeningDetail } from '@/components/openings/OpeningDetail';
 import { OpeningHub } from '@/components/openings/OpeningHub';
+import { TrapRun } from '@/components/openings/TrapRun';
 import { IconButton, Segmented } from '@/components/ui';
 import { findLine, findOpening, progressOf, useOpeningProgress, type Opening, type OpeningLine, type OpeningProgress } from '@/lib/openings';
 import { useTrainingTimer } from '@/lib/session';
 
 type Mode = 'learn' | 'drill';
 
-/** /openings, /openings/italian, /openings/italian-main and /openings/run?set=due share one address space. */
+/** /openings, /openings/italian, /openings/italian-main, /openings/run?set=due and /openings/traps?of=italian share one address space. */
 export default function OpeningsPage() {
   const { lineId } = useParams();
   const [params] = useSearchParams();
   const progress = useOpeningProgress();
   useTrainingTimer('openings');
 
+  if (lineId === 'traps') return <TrapRun key={params.toString()} of={params.get('of')} only={params.get('trap')} />;
   if (lineId === 'run') return <DrillRun key={params.get('set')} set={params.get('set') ?? 'mix'} />;
   const opening = findOpening(lineId);
   if (opening) return <OpeningDetail opening={opening} progress={progress} />;

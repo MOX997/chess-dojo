@@ -1,6 +1,6 @@
 import { Chess } from 'chess.js';
 import { TACTIC_MOTIFS, isTacticMotif, type TacticMotif } from '@/coach/motifs';
-import { dayId, db, type CustomPuzzle } from '@/db/dojoDb';
+import { dayId, db, type CustomPuzzle, type ProgressRecord } from '@/db/dojoDb';
 import { moveUci } from './chessUtils';
 import { startOfDay } from './srs';
 
@@ -188,11 +188,40 @@ function seeded(seed: string): () => number {
   };
 }
 
-/** The puzzle that waits for the player now. `first` is true until one was tried today. */
-export async function puzzleInWaiting(rating: number, now = Date.now()): Promise<{ puzzle: Puzzle; first: boolean } | null> {
+/** A puzzle that was missed comes back after a day, then once more after four. */
+const COMES_BACK_AFTER_DAYS = [1, 4] as const;
+const DAY_MS = 86_400_000;
+
+/** Missed puzzles whose time has come, the longest waiting first. */
+export function puzzlesComingBack(rows: readonly Pick<ProgressRecord, 'ref' | 'at' | 'score'>[], now = Date.now()): string[] {
+  const state = new Map<string, { returns: number; at: number }>();
+  for (const { ref, at, score } of [...rows].sort((x, y) => x.at - y.at)) {
+    if (!ref) continue;
+    const old = state.get(ref);
+    if (score === 0) state.set(ref, { returns: 0, at });
+    else if (old) state.set(ref, { returns: old.returns + (score === 1 ? 1 : 0), at });
+  }
+  return [...state]
+    .map(([id, { returns, at }]) => ({ id, due: returns < COMES_BACK_AFTER_DAYS.length ? at + COMES_BACK_AFTER_DAYS[returns] * DAY_MS : Infinity }))
+    .filter((p) => p.due <= now)
+    .sort((x, y) => x.due - y.due)
+    .map((p) => p.id);
+}
+
+export interface WaitingPuzzle {
+  puzzle: Puzzle;
+  /** 'again' for one that was missed before. */
+  kind: 'again' | 'daily' | 'next';
+}
+
+/** The puzzle that waits for the player now: a missed one whose time has come, or a new one. */
+export async function puzzleInWaiting(rating: number, now = Date.now()): Promise<WaitingPuzzle | null> {
   const [list, rows] = await Promise.all([loadPuzzles(), db.progressRecords.where('kind').equals('puzzle').toArray()]);
+  const back = puzzlesComingBack(rows, now);
+  const again = list.find((p) => p.id === back.find((id) => list.some((q) => q.id === id)));
+  if (again) return { puzzle: again, kind: 'again' };
   const today = rows.filter((r) => r.at >= startOfDay(now)).length;
   const seen = new Set(rows.sort((a, b) => b.at - a.at).slice(0, 250).map((r) => r.ref ?? ''));
   const puzzle = pickPuzzle(list, { target: rating, exclude: seen, weights: {} }, seeded(`${dayId(now)}:${today}`));
-  return puzzle && { puzzle, first: today === 0 };
+  return puzzle && { puzzle, kind: today === 0 ? 'daily' : 'next' };
 }

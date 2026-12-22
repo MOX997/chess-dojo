@@ -4,17 +4,20 @@
  */
 import { Chess } from 'chess.js';
 import { countNoun, isolated } from '@/coach/arabic';
+import { MOTIF_AR } from '@/coach/motifs';
 import { db, type BlockKind, type GameRecord, type SessionMode } from '@/db/dojoDb';
 import { fenAfter, sideOf, START_FEN, turnOf, type Side } from './chessUtils';
 import { ENDGAMES, endgameProgress, positionKeyOf, type EndgameDrill } from './endgames';
 import { pendingReview } from './games';
 import { hasFullAnalysis, shelfDate } from './gameShelf';
+import { demoOf, lessonOfTheDay } from './lessons';
 import { dueCards } from './mistakes';
 import { dueLines, findLine, linePosition, nextLine, openingProgress } from './openings';
 import { puzzleInWaiting } from './puzzles';
 import { stageOf } from './roadmap';
 import { BLOCK_INFO, startSession } from './session';
 import { clampRating, contentRating, getProfile } from './settings';
+import { startOfDay } from './srs';
 
 export interface BlockTarget {
   route: string;
@@ -55,6 +58,7 @@ function reviewBoard(game: GameRecord): BlockTarget['board'] {
   return { fen: chess.fen(), side: sideOf(game.playerColor) };
 }
 
+const WAITING = { again: 'لغز أخطأت فيه من قبل', daily: 'لغز اليوم', next: 'اللغز التالي' } as const;
 const SIDE_TO_MOVE = { w: 'الأبيض يلعب', b: 'الأسود يلعب' } as const;
 
 export async function blockTarget(kind: BlockKind): Promise<BlockTarget> {
@@ -84,6 +88,11 @@ export async function blockTarget(kind: BlockKind): Promise<BlockTarget> {
       return { route: `/endgames/${drill.id}`, detail: drill.title, board: { fen: position.fen, side: sideOf(position.side) } };
     }
     if (kind === 'tactics') {
+      const lesson = await lessonOfTheDay(profile.rating, startOfDay(Date.now()));
+      if (lesson) {
+        const { fens, side } = demoOf(lesson);
+        return { route: `/lessons/${lesson.motif}`, detail: `درس قصير: ${MOTIF_AR[lesson.motif]}، ثم ألغاز`, board: { fen: fens[0], side: sideOf(side) } };
+      }
       const due = await dueCards();
       if (due.length) {
         return {
@@ -95,7 +104,7 @@ export async function blockTarget(kind: BlockKind): Promise<BlockTarget> {
       const next = await puzzleInWaiting(profile.tacticsRating);
       if (!next) return fallback;
       const fen = fenAfter(next.puzzle.fen, next.puzzle.moves[0]) ?? next.puzzle.fen;
-      return { route: `${fallback.route}&puzzle=${encodeURIComponent(next.puzzle.id)}`, detail: `${next.first ? 'لغز اليوم' : 'اللغز التالي'}: ${SIDE_TO_MOVE[turnOf(fen)]}`, board: { fen, side: sideOf(turnOf(fen)) } };
+      return { route: `${fallback.route}&puzzle=${encodeURIComponent(next.puzzle.id)}`, detail: `${WAITING[next.kind]}: ${SIDE_TO_MOVE[turnOf(fen)]}`, board: { fen, side: sideOf(turnOf(fen)) } };
     }
     if (kind === 'review') {
       // Today's strict game first, then the newest game from the sites that is ready to correct.

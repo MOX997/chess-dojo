@@ -1,5 +1,7 @@
 import { useLayoutEffect, type ReactNode } from 'react';
+import { useOwnTitle } from '@/components/layout/shellStore';
 import { cx } from '@/components/ui';
+import { useSession } from '@/lib/session';
 
 /** Brings the board back into view on phones, e.g. when a drill starts from a button below it. */
 export function showBoard(): void {
@@ -40,6 +42,9 @@ export function BoardLayout({
 }) {
   // A new board always starts fully in view, even if the last one was scrolled away on a phone.
   useLayoutEffect(() => showBoard(), []);
+  // During a session its own strip already says where the player is.
+  const { running } = useSession();
+  useOwnTitle(Boolean(phoneTop) || running);
 
   return (
     <div
