@@ -49,6 +49,7 @@ export default function TacticsPage() {
   const asked = params.get('motif') ?? '';
   const topic = isTacticMotif(asked) ? asked : null;
   const [motif, setMotif] = useState<TacticMotif | null>(topic);
+  useEffect(() => setMotif(topic), [topic]);
   const [panel, setPanel] = useState(false);
   const [change, setChange] = useState<number | null>(null);
   const weights = useRef<MotifWeights>({});

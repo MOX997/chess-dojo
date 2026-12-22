@@ -127,16 +127,16 @@ export function planFor(mode: SessionMode, endgameDay: boolean, rating: number, 
   const rows: PlanRow[] = base.map(([kind, minutes]) => [kind, minutes]);
   if (!beginner && adaptive) {
     if (safeMode === 30) {
-      // Slot 1 (7m) adapts daily across openings, endgames, strategy, calculation, vision, masters!
-      const chosen = pickDistinct(endgameDay ? 'endgames' : adaptive.focusKind, 'openings', new Set<BlockKind>(['tactics']));
+      // Slot 1 (7m) follows the Coach Report's 7-day sequence (which already schedules endgames on Wednesday + weakness days).
+      const chosen = pickDistinct(adaptive.focusKind, 'openings', new Set<BlockKind>(['tactics']));
       rows[1] = [chosen, rows[1][1]];
     } else if (safeMode === 60) {
-      // Slot 2 (10m) adapts daily across endgames, strategy, calculation, vision, masters (openings already in slot 1).
-      const target = endgameDay ? 'endgames' : adaptive.focusKind === 'openings' ? adaptive.extraKind : adaptive.focusKind;
+      // Slot 2 (10m) follows the Coach Report across endgames, strategy, calculation, vision, masters (openings already in slot 0).
+      const target = adaptive.focusKind === 'openings' ? adaptive.extraKind : adaptive.focusKind;
       const chosen = pickDistinct(target, 'endgames', new Set<BlockKind>(['tactics', 'openings']));
       rows[2] = [chosen, rows[2][1]];
     } else {
-      // 90m already has tactics (0), openings (1), endgames (3); slot 2 (14m) adapts to strategy / calculation / masters / vision!
+      // 90m already has openings (0), tactics (1), endgames (3); slot 2 (14m) adapts to strategy / calculation / masters / vision!
       const target = adaptive.focusKind === 'endgames' || adaptive.focusKind === 'openings' ? adaptive.extraKind : adaptive.focusKind;
       const chosen = pickDistinct(target, 'strategy', new Set<BlockKind>(['tactics', 'openings', 'endgames']));
       rows[2] = [chosen, rows[2][1]];
@@ -238,6 +238,12 @@ export const sessionStore = createStore<SessionState>({ log: null, running: fals
 export const useSession = (): SessionState => useStore(sessionStore, (s) => s);
 
 let dirtySeconds = 0;
+let activeAdaptive: AdaptiveHints | undefined;
+
+export const setActiveAdaptive = (hints: AdaptiveHints | undefined): void => {
+  activeAdaptive = hints;
+};
+export const getActiveAdaptive = (): AdaptiveHints | undefined => activeAdaptive;
 
 async function save(log: DailyLog): Promise<void> {
   dirtySeconds = 0;
@@ -255,7 +261,7 @@ function emptyLog(mode: SessionMode, endgameDay: boolean, adaptive?: AdaptiveHin
   return {
     id: dayId(),
     mode: safeMode,
-    blocks: planFor(safeMode, endgameDay, getProfile().rating, adaptive),
+    blocks: planFor(safeMode, endgameDay, getProfile().rating, adaptive ?? activeAdaptive),
     current: 0,
     totalSec: 0,
     completed: false,
@@ -303,23 +309,26 @@ export async function previewPlan(mode: SessionMode, adaptive?: AdaptiveHints): 
   const safeMode = normalizeSessionMode(mode);
   const { log } = sessionStore.get();
   const today = log?.id === dayId() ? log : null;
-  return planForRound(safeMode, today?.completed ? roundOf(today) + 1 : roundOf(today), await endgameDayNow(), getProfile().rating, adaptive);
+  return planForRound(safeMode, today?.completed ? roundOf(today) + 1 : roundOf(today), await endgameDayNow(), getProfile().rating, adaptive ?? activeAdaptive);
 }
 
 export async function startSession(mode: SessionMode, adaptive?: AdaptiveHints): Promise<DailyLog> {
   const safeMode = normalizeSessionMode(mode);
+  const hints = adaptive ?? activeAdaptive;
+  if (adaptive) activeAdaptive = adaptive;
   const { log } = sessionStore.get();
-  if (log && log.id === dayId() && normalizeSessionMode(log.mode) === safeMode && !log.completed && log.blocks.length) {
+  const hasProgress = Boolean(log && (log.current > 0 || log.blocks.some((b) => b.done || b.spentSec > 0)));
+  if (log && log.id === dayId() && normalizeSessionMode(log.mode) === safeMode && !log.completed && log.blocks.length && hasProgress) {
     commit(log, true);
     return log;
   }
   const endgameDay = await endgameDayNow();
-  const fresh = emptyLog(safeMode, endgameDay, adaptive);
+  const fresh = emptyLog(safeMode, endgameDay, hints);
   if (log?.id === fresh.id) {
-    // Finishing a session opens the next one. Switching mode half-way restarts the same one.
+    // Finishing a session opens the next one. Switching mode or starting after free play refreshes the blocks.
     const round = log.completed ? roundOf(log) + 1 : roundOf(log);
     fresh.round = round;
-    fresh.blocks = planForRound(safeMode, round, endgameDay, getProfile().rating, adaptive);
+    fresh.blocks = planForRound(safeMode, round, endgameDay, getProfile().rating, hints);
     // The time already trained and the games already played today stay counted.
     fresh.totalSec = log.totalSec;
     fresh.gameIds = log.gameIds;

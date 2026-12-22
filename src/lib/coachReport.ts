@@ -64,7 +64,7 @@ const PHASE_AR: Record<Phase, string> = { opening: 'الافتتاح', middlegam
 const SKILL_FIX: Record<SkillId, { blockKind: BlockKind; route: string; action: string; tip: string }> = {
   blunders: {
     blockKind: 'vision',
-    route: '/vision',
+    route: '/vision?tab=hanging',
     action: 'تدرّب على القطع المعلّقة',
     tip: 'أكبر نزيف نقاطك من الأخطاء المباشرة. 5 دقائق يوميًا على ماسح القطع المعلّقة وبنك أخطائك ترفعك أسرع من أي شيء.',
   },
@@ -193,7 +193,7 @@ export function buildCoachReport({ profile, games, cards, progress, endgames, op
       motif = topMotif.motif;
       if (topMotif.motif === 'hangingPiece') {
         detail = `تكرّرت أخطاء «القطعة المعلّقة» (${topMotif.count} مرة) في مبارياتك. 5 دقائق على ماسح القطع المعلّقة ستوقف نزيف النقاط سريعًا.`;
-        route = '/vision';
+        route = '/vision?tab=hanging';
         actionLabel = 'ماسح القطع المعلّقة';
         blockKind = 'vision';
       } else if (isTacticMotif(topMotif.motif)) {
@@ -225,7 +225,7 @@ export function buildCoachReport({ profile, games, cards, progress, endgames, op
       title: MOTIF_AR[topMotif.motif],
       detail: `ظهر هذا الخطأ ${topMotif.count} مرات في مبارياتك المحللة. علاجه الآن أسرع طريق لرفع مستواك.`,
       actionLabel: isHang ? 'ماسح القطع المعلّقة' : isTacticMotif(topMotif.motif) ? `تدرّب على ${MOTIF_AR[topMotif.motif]}` : 'راجع بنك أخطائك',
-      route: isHang ? '/vision' : isTacticMotif(topMotif.motif) ? `/tactics?motif=${topMotif.motif}` : '/mistakes',
+      route: isHang ? '/vision?tab=hanging' : isTacticMotif(topMotif.motif) ? `/tactics?motif=${topMotif.motif}` : '/mistakes',
       blockKind: isHang ? 'vision' : 'tactics',
       motif: topMotif.motif,
     };

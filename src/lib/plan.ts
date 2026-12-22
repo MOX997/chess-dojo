@@ -19,7 +19,7 @@ import { dueCards } from './mistakes';
 import { dueLines, findLine, linePosition, nextLine, openingProgress } from './openings';
 import { puzzleInWaiting } from './puzzles';
 import { stageOf } from './roadmap';
-import { BLOCK_INFO, startSession } from './session';
+import { BLOCK_INFO, getActiveAdaptive, startSession } from './session';
 import { clampRating, contentRating, getProfile } from './settings';
 import { startOfDay } from './srs';
 import { nextStrategy, strategyDemoOf, strategyProgress } from './strategy';
@@ -66,14 +66,14 @@ function reviewBoard(game: GameRecord): BlockTarget['board'] {
 const WAITING = { again: 'لغز أخطأت فيه من قبل', daily: 'لغز اليوم', next: 'اللغز التالي' } as const;
 const SIDE_TO_MOVE = { w: 'الأبيض يلعب', b: 'الأسود يلعب' } as const;
 
-export async function blockTarget(kind: BlockKind, adaptive?: AdaptiveHints): Promise<BlockTarget> {
+export async function blockTarget(kind: BlockKind, adaptive: AdaptiveHints | undefined = getActiveAdaptive()): Promise<BlockTarget> {
   const fallback: BlockTarget = { route: BLOCK_INFO[kind].route, detail: null };
   try {
     const profile = getProfile();
     if (kind === 'vision') {
       return {
-        route: '/vision',
-        detail: profile.rating > 600 ? 'ماسح القطع المعلّقة — أوقف الأخطاء السريعة في 3–5 ثوانٍ' : 'المربعات والقطع المهددة',
+        route: profile.rating > 600 || adaptive?.hangingAlert ? '/vision?tab=hanging' : '/vision',
+        detail: profile.rating > 600 || adaptive?.hangingAlert ? 'ماسح القطع المعلّقة — أوقف الأخطاء السريعة في 3–5 ثوانٍ' : 'المربعات والقطع المهددة',
       };
     }
     if (kind === 'strategy') {

@@ -1,6 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Crosshair, Grid3x3, Play, ScanSearch, type LucideIcon } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useSearchParams } from 'react-router';
 import { BoardLayout, showBoard } from '@/components/board/BoardLayout';
 import { ChessBoard, type SquareMark } from '@/components/board/ChessBoard';
 import { Button, Card, cx, PageTitle, ProgressBar, Segmented, Stat } from '@/components/ui';
@@ -26,7 +27,13 @@ export const isLightSquare = (s: string): boolean => (s.charCodeAt(0) - 97 + Num
 
 export default function VisionPage() {
   const { rating } = useProfile();
-  const [tab, setTab] = useState<Tab>(() => (rating > 600 ? 'hanging' : 'coords'));
+  const [params] = useSearchParams();
+  const asked = params.get('tab');
+  const requested: Tab | null = asked === 'hanging' || asked === 'coords' || asked === 'colors' ? asked : null;
+  const [tab, setTab] = useState<Tab>(() => requested ?? (rating > 600 ? 'hanging' : 'coords'));
+  useEffect(() => {
+    if (requested) setTab(requested);
+  }, [requested]);
   useTrainingTimer('vision');
   return (
     <div className="mx-auto w-full max-w-6xl">

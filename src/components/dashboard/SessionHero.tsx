@@ -11,7 +11,7 @@ import { dayId, type BlockKind, type SessionBlock, type SessionMode } from '@/db
 import { START_FEN } from '@/lib/chessUtils';
 import type { AdaptiveHints } from '@/lib/coachReport';
 import { blockTarget, enterSession } from '@/lib/plan';
-import { BLOCK_INFO, blockTitle, countsForStreak, gamesInPlan, goToBlock, MODE_NAME, previewPlan, roundOf, sessionsDone, useSession } from '@/lib/session';
+import { BLOCK_INFO, blockTitle, countsForStreak, gamesInPlan, goToBlock, MODE_NAME, previewPlan, roundOf, sessionsDone, setActiveAdaptive, useSession } from '@/lib/session';
 import { normalizeSessionMode, updateSettings, useProfile } from '@/lib/settings';
 import { startOfDay } from '@/lib/srs';
 
@@ -69,6 +69,10 @@ export function SessionHero({ data, adaptive }: { data: TrainingData; adaptive?:
   const done = Boolean(today?.completed);
   const round = roundOf(today) + (done ? 1 : 0);
   const started = today !== null && !done && normalizeSessionMode(today.mode) === mode && (today.current > 0 || today.blocks.some((b) => b.done || b.spentSec > 0) || running);
+
+  useEffect(() => {
+    setActiveAdaptive(adaptive);
+  }, [adaptive]);
 
   useEffect(() => {
     let live = true;

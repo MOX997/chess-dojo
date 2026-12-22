@@ -4,7 +4,7 @@ import type { GameRecord, MistakeCard } from '@/db/dojoDb';
 import type { GameAnalysis } from '@/engine/gameAnalyzer';
 import { buildCoachReport } from '@/lib/coachReport';
 import { blockTarget } from '@/lib/plan';
-import { planFor } from '@/lib/session';
+import { planFor, sessionStore, setActiveAdaptive, startSession } from '@/lib/session';
 import { normalizeSessionMode } from '@/lib/settings';
 import { newCard } from '@/lib/srs';
 
@@ -125,7 +125,33 @@ describe('personal Chess.com coach report and adaptive 30/60/90 plans', () => {
       openings: new Map(),
     });
     expect(report.adaptive.hangingAlert).toBe(true);
-    expect(report.weakness?.route).toBe('/vision');
+    expect(report.weakness?.route).toBe('/vision?tab=hanging');
+  });
+
+  it('refreshes an unstarted placeholder log with adaptive coach blocks and shares active adaptive hints', async () => {
+    const adaptive = { focusKind: 'strategy' as const, extraKind: 'calculation' as const, tacticMotif: 'fork' as const, hangingAlert: false, reason: 'focus strategy' };
+    sessionStore.set({
+      log: {
+        id: new Date().toLocaleDateString('en-CA'),
+        mode: 60,
+        blocks: planFor(60, false, 1200),
+        current: 0,
+        totalSec: 120,
+        completed: false,
+        gameIds: ['free1'],
+        updatedAt: Date.now(),
+      },
+      running: false,
+    });
+    const started = await startSession(60, adaptive);
+    expect(started.blocks.some((b) => b.kind === 'strategy')).toBe(true);
+    expect(started.totalSec).toBe(120);
+    expect(started.gameIds).toEqual(['free1']);
+
+    setActiveAdaptive(adaptive);
+    const v = await blockTarget('vision');
+    expect(v.route).toBe('/vision?tab=hanging');
+    setActiveAdaptive(undefined);
   });
 
   it('adapts 30, 60, and 90m plans with exact minute totals and zero duplicate blocks', () => {
