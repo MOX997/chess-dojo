@@ -17,11 +17,11 @@ export interface WallpaperPreset {
 
 export const WALLPAPERS: readonly WallpaperPreset[] = [
   { id: 'none', name: 'عادية داكنة', tag: 'عادي', file: null },
-  { id: 'luffy-dark', name: 'لوفي (قبعة القش)', tag: 'OLED أسود', file: 'wallpapers/luffy-dark.jpg' },
-  { id: 'luffy-haki', name: 'لوفي (برق الهاكي)', tag: 'ذهبي وناري', file: 'wallpapers/luffy-haki.jpg' },
-  { id: 'luffy-red', name: 'لوفي (عيون حمراء)', tag: 'أحمر ناري', file: 'wallpapers/luffy-red.jpg' },
-  { id: 'luffy-chess', name: 'لوفي (شطرنج)', tag: 'شطرنج', file: 'wallpapers/luffy-chess.webp' },
-  { id: 'cosmos', name: 'مجرة هادئة', tag: 'فضاء', file: 'wallpapers/cosmos.jpg' },
+  { id: 'luffy-dark', name: 'لوفي (قبعة القش)', tag: '4K OLED', file: 'wallpapers/luffy-dark.webp' },
+  { id: 'luffy-haki', name: 'لوفي (برق الهاكي)', tag: '4K ذهبي', file: 'wallpapers/luffy-haki.webp' },
+  { id: 'luffy-red', name: 'لوفي (عيون حمراء)', tag: '4K أحمر', file: 'wallpapers/luffy-red.webp' },
+  { id: 'luffy-chess', name: 'لوفي (شطرنج)', tag: '4K شطرنج', file: 'wallpapers/luffy-chess.webp' },
+  { id: 'cosmos', name: 'مجرة هادئة', tag: '4K فضاء', file: 'wallpapers/cosmos.webp' },
 ];
 
 export function wallpaperUrl(id: WallpaperId | string, customDataUrl: string): string | null {
