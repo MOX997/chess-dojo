@@ -41,7 +41,7 @@ import { isNative, lastAutoBackup, saveTextFile, shareTextFile } from '@/lib/nat
 import { cleanUsername } from '@/lib/onlineGames';
 import { activePlayer, addPlayer, forgetPlayer, readPlayers, switchPlayer } from '@/lib/players';
 import { loadToday } from '@/lib/session';
-import { loadProfile, updateCustomWallpaper, updateProfile, updateSecrets, updateSettings, useCustomWallpaper, useProfile, useSecrets, useSettings } from '@/lib/settings';
+import { antiGuessMode, loadProfile, updateCustomWallpaper, updateProfile, updateSecrets, updateSettings, useCustomWallpaper, useProfile, useSecrets, useSettings } from '@/lib/settings';
 import { playSound } from '@/lib/soundManager';
 import { useStore } from '@/lib/store';
 import { prepareCustomWallpaper, resolveSurface, WALLPAPERS, wallpaperUrl, type Surface, type WallpaperFit, type WallpaperId } from '@/lib/wallpapers';
@@ -547,7 +547,7 @@ function SoundCard() {
   const s = useSettings();
   return (
     <Card title="الصوت والهاتف" icon={Volume2}>
-      <Toggle checked={s.sound} onChange={(v) => set({ sound: v })} label="الأصوات" />
+      <Toggle checked={s.sound} onChange={(v) => set({ sound: v })} label="الأصوات" hint="أصوات خشب جافة وحادة بأسلوب Chess.com." />
       <div className={cx('flex items-center gap-3 py-1', !s.sound && 'opacity-40')}>
         <input
           type="range"
@@ -562,9 +562,20 @@ function SoundCard() {
           onPointerUp={() => playSound('move')}
           className="h-8 flex-1 accent-brand"
         />
-        <Button size="sm" disabled={!s.sound} onClick={() => playSound('capture')}>
-          جرّب
-        </Button>
+      </div>
+      <div className={cx('mb-2 flex flex-wrap gap-1.5', !s.sound && 'opacity-40')}>
+        {(
+          [
+            ['move', 'حركة'],
+            ['capture', 'أكل'],
+            ['check', 'كش'],
+            ['castle', 'تبييت'],
+          ] as const
+        ).map(([snd, label]) => (
+          <Button key={snd} size="sm" disabled={!s.sound} onClick={() => playSound(snd)}>
+            {label}
+          </Button>
+        ))}
       </div>
       <Toggle
         checked={s.vibration}
@@ -611,7 +622,20 @@ function TrainingCard() {
         />
       </div>
       <Toggle checked={s.antiTilt} onChange={(v) => set({ antiTilt: v })} label="قفل التوتر" hint="لا تبدأ مباراة صارمة ثانية قبل مراجعة أخطاء الأولى." />
-      <Toggle checked={s.antiGuess} onChange={(v) => set({ antiGuess: v })} label="منع التخمين في التكتيك" hint="تتوقع رد الخصم قبل أن تُلعب نقلتك." />
+      <div className="my-2">
+        <div className="mb-1.5 font-semibold">منع التخمين في التكتيك</div>
+        <Segmented<'auto' | 'on' | 'off'>
+          label="منع التخمين"
+          value={antiGuessMode(s.antiGuess)}
+          onChange={(v) => set({ antiGuess: v })}
+          options={[
+            { value: 'auto', label: 'تلقائي من 1100' },
+            { value: 'on', label: 'دائمًا' },
+            { value: 'off', label: 'مغلق' },
+          ]}
+        />
+        <p className="mt-1 text-sm text-mute">تتوقّع رد الخصم قبل أن تُلعب نقلتك لبناء عضلة الحساب مبكرًا.</p>
+      </div>
       <Toggle checked={s.tidyGames} onChange={(v) => set({ tidyGames: v })} label="تنظيف قائمة المباريات" hint="بعد 10 مباريات محللة يخرج الأقدم وحده. أخطاؤه ونتيجته تبقى محفوظة." />
       <Toggle checked={s.timeCoach} onChange={(v) => set({ timeCoach: v })} label="مدرب الوقت الصامت" hint="إشارة هادئة على ساعتك إذا أطلت التفكير." />
     </Card>

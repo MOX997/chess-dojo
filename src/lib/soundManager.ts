@@ -18,11 +18,11 @@ export const SOUND_NAMES = [
 export type SoundName = (typeof SOUND_NAMES)[number];
 
 interface Knock {
-  /** Fundamental of the wooden body, in Hz. */
+  /** Starting pitch of the hardwood table thump, in Hz. */
   f: number;
   decay: number;
   gain: number;
-  /** Level of the contact click. */
+  /** Level of the dry surface contact transient. */
   click: number;
   at?: number;
 }
@@ -116,42 +116,54 @@ class SoundManager {
   }
 
   /* ---------------------------------------------------------------- */
-  /* Synthesizer fallback                                              */
+  /* Synthesizer fallback (dry hardwood Chess.com-style acoustics)     */
   /* ---------------------------------------------------------------- */
 
   private knock(t: number, { f, decay, gain, click, at = 0 }: Knock): void {
     const ctx = this.ctx!;
     const start = t + at;
-    // Inharmonic partials are what make the hit sound like wood instead of a beep.
-    const partials: [number, number, number][] = [
-      [1, 1, 1],
-      [2.32, 0.45, 0.62],
-      [4.1, 0.2, 0.36],
-    ];
-    for (const [ratio, level, length] of partials) {
-      const osc = ctx.createOscillator();
-      const env = ctx.createGain();
-      osc.frequency.setValueAtTime(f * ratio * 1.12, start);
-      osc.frequency.exponentialRampToValueAtTime(f * ratio, start + 0.014);
-      env.gain.setValueAtTime(0.0001, start);
-      env.gain.exponentialRampToValueAtTime(gain * level, start + 0.0016);
-      env.gain.exponentialRampToValueAtTime(0.0001, start + decay * length);
-      osc.connect(env).connect(this.master!);
-      osc.start(start);
-      osc.stop(start + decay * length + 0.02);
-    }
+
+    // 1. Tight felt-damped hardwood thump (fast pitch sweep, zero hollow ring).
+    const thump = ctx.createOscillator();
+    const thumpEnv = ctx.createGain();
+    thump.type = 'sine';
+    thump.frequency.setValueAtTime(f, start);
+    thump.frequency.exponentialRampToValueAtTime(Math.max(60, f * 0.44), start + 0.011);
+    thumpEnv.gain.setValueAtTime(0.0001, start);
+    thumpEnv.gain.exponentialRampToValueAtTime(gain, start + 0.0008);
+    thumpEnv.gain.exponentialRampToValueAtTime(0.0001, start + decay);
+    thump.connect(thumpEnv).connect(this.master!);
+    thump.start(start);
+    thump.stop(start + decay + 0.015);
+
+    // 2. Dense wood-body formant excited by short filtered noise.
+    const body = ctx.createBufferSource();
+    body.buffer = this.noise;
+    const bodyFilter = ctx.createBiquadFilter();
+    bodyFilter.type = 'bandpass';
+    bodyFilter.frequency.value = f * 2.1;
+    bodyFilter.Q.value = 3.0;
+    const bodyEnv = ctx.createGain();
+    bodyEnv.gain.setValueAtTime(0.0001, start);
+    bodyEnv.gain.exponentialRampToValueAtTime(gain * 0.72, start + 0.0006);
+    bodyEnv.gain.exponentialRampToValueAtTime(0.0001, start + Math.max(0.012, decay * 0.65));
+    body.connect(bodyFilter).connect(bodyEnv).connect(this.master!);
+    body.start(start);
+    body.stop(start + decay + 0.02);
+
+    // 3. Crisp dry wood-on-wood contact transient.
     const hit = ctx.createBufferSource();
     hit.buffer = this.noise;
     const band = ctx.createBiquadFilter();
     band.type = 'bandpass';
-    band.frequency.value = Math.min(6000, f * 9);
-    band.Q.value = 0.8;
+    band.frequency.value = Math.min(4200, Math.max(1800, f * 11));
+    band.Q.value = 1.1;
     const env = ctx.createGain();
     env.gain.setValueAtTime(click, start);
-    env.gain.exponentialRampToValueAtTime(0.0001, start + 0.022);
+    env.gain.exponentialRampToValueAtTime(0.0001, start + 0.009);
     hit.connect(band).connect(env).connect(this.master!);
     hit.start(start);
-    hit.stop(start + 0.05);
+    hit.stop(start + 0.025);
   }
 
   private tone(t: number, freq: number, length: number, gain: number, type: OscillatorType = 'sine', glideTo?: number): void {
@@ -162,7 +174,7 @@ class SoundManager {
     osc.frequency.setValueAtTime(freq, t);
     if (glideTo) osc.frequency.exponentialRampToValueAtTime(glideTo, t + length);
     env.gain.setValueAtTime(0.0001, t);
-    env.gain.exponentialRampToValueAtTime(gain, t + 0.012);
+    env.gain.exponentialRampToValueAtTime(gain, t + 0.004);
     env.gain.exponentialRampToValueAtTime(0.0001, t + length);
     osc.connect(env).connect(this.master!);
     osc.start(t);
@@ -172,41 +184,44 @@ class SoundManager {
   private synth(name: SoundName, t: number): void {
     switch (name) {
       case 'move':
-        return this.knock(t, { f: 310, decay: 0.09, gain: 0.5, click: 0.32 });
+        return this.knock(t, { f: 215, decay: 0.055, gain: 0.72, click: 0.48 });
       case 'capture':
-        this.knock(t, { f: 420, decay: 0.07, gain: 0.5, click: 0.6 });
-        return this.knock(t, { f: 250, decay: 0.11, gain: 0.55, click: 0.3, at: 0.035 });
+        this.knock(t, { f: 340, decay: 0.032, gain: 0.52, click: 0.85 });
+        return this.knock(t, { f: 195, decay: 0.068, gain: 0.82, click: 0.6, at: 0.015 });
       case 'castle':
-        this.knock(t, { f: 320, decay: 0.08, gain: 0.45, click: 0.3 });
-        return this.knock(t, { f: 275, decay: 0.1, gain: 0.5, click: 0.32, at: 0.11 });
+        this.knock(t, { f: 230, decay: 0.05, gain: 0.62, click: 0.44 });
+        return this.knock(t, { f: 195, decay: 0.06, gain: 0.72, click: 0.5, at: 0.078 });
       case 'check':
-        this.knock(t, { f: 360, decay: 0.08, gain: 0.45, click: 0.35 });
-        this.tone(t + 0.02, 988, 0.16, 0.16, 'triangle');
-        return this.tone(t + 0.1, 1319, 0.2, 0.13, 'triangle');
+        this.knock(t, { f: 235, decay: 0.055, gain: 0.72, click: 0.62 });
+        this.tone(t + 0.012, 587, 0.14, 0.24, 'triangle');
+        return this.tone(t + 0.02, 880, 0.13, 0.18, 'triangle');
       case 'promote':
-        this.knock(t, { f: 330, decay: 0.08, gain: 0.4, click: 0.3 });
-        return [659, 831, 988, 1319].forEach((f, i) => this.tone(t + 0.05 + i * 0.06, f, 0.22, 0.14, 'triangle'));
+        this.knock(t, { f: 225, decay: 0.055, gain: 0.65, click: 0.45 });
+        return [523, 659, 784, 1046].forEach((f, i) => this.tone(t + 0.025 + i * 0.055, f, 0.14, 0.2, 'triangle'));
       case 'premove':
-        return this.knock(t, { f: 520, decay: 0.045, gain: 0.26, click: 0.16 });
+        return this.knock(t, { f: 295, decay: 0.028, gain: 0.36, click: 0.25 });
       case 'illegal':
-        this.tone(t, 165, 0.11, 0.22, 'triangle', 140);
-        return this.tone(t + 0.09, 139, 0.13, 0.2, 'triangle', 120);
+        this.knock(t, { f: 145, decay: 0.045, gain: 0.48, click: 0.1 });
+        return this.knock(t, { f: 120, decay: 0.055, gain: 0.44, click: 0.08, at: 0.072 });
       case 'gameStart':
-        this.knock(t, { f: 300, decay: 0.09, gain: 0.4, click: 0.3 });
-        return [523, 784].forEach((f, i) => this.tone(t + 0.07 + i * 0.1, f, 0.3, 0.14, 'triangle'));
+        this.knock(t, { f: 215, decay: 0.055, gain: 0.65, click: 0.45 });
+        return [523, 784].forEach((f, i) => this.tone(t + 0.04 + i * 0.09, f, 0.2, 0.2, 'triangle'));
       case 'gameEnd':
-        return [784, 659, 523].forEach((f, i) => this.tone(t + i * 0.13, f, 0.42, 0.15, 'triangle'));
+        this.tone(t, 659, 0.2, 0.18, 'triangle');
+        this.tone(t + 0.1, 523, 0.3, 0.22, 'triangle');
+        return this.tone(t + 0.1, 392, 0.3, 0.14, 'sine');
       case 'lowTimeTick':
-        return this.knock(t, { f: 900, decay: 0.03, gain: 0.2, click: 0.14 });
+        return this.knock(t, { f: 440, decay: 0.02, gain: 0.28, click: 0.55 });
       case 'blunderAlert':
-        this.tone(t, 440, 0.18, 0.2, 'triangle', 415);
-        return this.tone(t + 0.16, 311, 0.3, 0.22, 'triangle', 294);
+        this.tone(t, 349, 0.14, 0.22, 'triangle', 330);
+        return this.tone(t + 0.12, 262, 0.2, 0.24, 'triangle', 233);
       case 'puzzleCorrect':
-        this.tone(t, 784, 0.16, 0.15, 'triangle');
-        return this.tone(t + 0.09, 1175, 0.3, 0.16, 'triangle');
+        this.tone(t, 784, 0.14, 0.2, 'triangle');
+        return this.tone(t + 0.085, 1046, 0.2, 0.24, 'triangle');
       case 'puzzleWrong':
-        this.tone(t, 262, 0.18, 0.2, 'triangle', 233);
-        return this.tone(t + 0.13, 196, 0.26, 0.2, 'triangle', 175);
+        this.knock(t, { f: 165, decay: 0.048, gain: 0.45, click: 0.18 });
+        this.tone(t + 0.01, 247, 0.12, 0.18, 'triangle', 220);
+        return this.tone(t + 0.105, 196, 0.14, 0.2, 'triangle', 175);
     }
   }
 }

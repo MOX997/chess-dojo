@@ -12,11 +12,12 @@ import { motifsFromThemes, parseCsvRow, parseJsonPuzzles, pickPuzzle, type Puzzl
 describe('puzzles.json', () => {
   const { puzzles } = puzzleFile;
 
-  it('has something for everyone, from 400 to 2400, in every motif', () => {
-    expect(puzzles.length).toBeGreaterThanOrEqual(900);
+  it('has something for everyone, from 400 to 2560, in every motif', () => {
+    expect(puzzles.length).toBeGreaterThanOrEqual(950);
     expect(Math.min(...puzzles.map((p) => p.rating))).toBeGreaterThanOrEqual(400);
     expect(puzzles.filter((p) => p.rating < 1000).length).toBeGreaterThanOrEqual(200);
-    expect(Math.max(...puzzles.map((p) => p.rating))).toBeLessThanOrEqual(2400);
+    expect(Math.max(...puzzles.map((p) => p.rating))).toBeGreaterThanOrEqual(2500);
+    expect(Math.max(...puzzles.map((p) => p.rating))).toBeLessThanOrEqual(2600);
     for (const motif of TACTIC_MOTIFS) expect(puzzles.filter((p) => p.motifs.includes(motif)).length, motif).toBeGreaterThanOrEqual(20);
     expect(new Set(puzzles.map((p) => p.id)).size).toBe(puzzles.length);
   });

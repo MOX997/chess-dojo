@@ -1,0 +1,607 @@
+import { ArrowLeft, Brain, Check, CircleCheck, CircleX, Eye, Flame, Play, RefreshCw, RotateCcw, Timer } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { BoardLayout } from '@/components/board/BoardLayout';
+import { ChessBoard, type SquareMark } from '@/components/board/ChessBoard';
+import { MoveNav } from '@/components/board/MoveList';
+import { Solver, type SolverResult, type SolverTask } from '@/components/tactics/Solver';
+import { Button, Card, Chip, cx, PageTitle, ProgressBar, Segmented, Spinner, Stat } from '@/components/ui';
+import { logProgress } from '@/db/dojoDb';
+import {
+  createWoodpeckerSet,
+  pickVisualizationTask,
+  readWoodpecker,
+  saveWoodpecker,
+  type VisualizationTask,
+  type WoodpeckerState,
+} from '@/lib/calculation';
+import { sideOf, type Square } from '@/lib/chessUtils';
+import { haptic } from '@/lib/deviceUtils';
+import { loadPuzzles, pickPuzzle, type Puzzle } from '@/lib/puzzles';
+import { formatMinutes, useTrainingTimer } from '@/lib/session';
+import { useProfile } from '@/lib/settings';
+import { playSound, soundForSan } from '@/lib/soundManager';
+
+type Tab = 'visual' | 'candidates' | 'woodpecker';
+
+export default function CalculationPage() {
+  const [tab, setTab] = useState<Tab>('visual');
+  const [puzzles, setPuzzles] = useState<Puzzle[] | null>(null);
+  useTrainingTimer('tactics');
+
+  useEffect(() => {
+    let live = true;
+    void loadPuzzles().then((list) => live && setPuzzles(list));
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  if (!puzzles) return <Spinner label="نجهّز تدريبات الحساب والتصوّر" />;
+
+  return (
+    <div className="mx-auto w-full max-w-6xl">
+      <div className="p-4 pb-2 lg:px-6 lg:pt-6">
+        <PageTitle title="مدرّب الحساب والتصوّر" subtitle="ابنِ عضلة الحساب من 1000 حتى 2500: تصوّر ذهني، نقلات مرشّحة، ودورة نقّار الخشب" />
+        <Segmented<Tab>
+          label="نوع تدريب الحساب"
+          value={tab}
+          onChange={setTab}
+          options={[
+            { value: 'visual', label: 'التصوّر الذهني' },
+            { value: 'candidates', label: 'النقلات المرشّحة' },
+            { value: 'woodpecker', label: 'نقّار الخشب' },
+          ]}
+        />
+      </div>
+      {tab === 'visual' && <VisualizationDrill puzzles={puzzles} />}
+      {tab === 'candidates' && <CandidateCalculation puzzles={puzzles} />}
+      {tab === 'woodpecker' && <WoodpeckerDrill puzzles={puzzles} />}
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* 1. Blind-Ahead Visualization Drill                                 */
+/* ------------------------------------------------------------------ */
+
+function VisualizationDrill({ puzzles }: { puzzles: readonly Puzzle[] }) {
+  const { tacticsRating, rating } = useProfile();
+  const [depth, setDepth] = useState<2 | 4>(() => (rating >= 1800 ? 4 : 2));
+  const [inputMode, setInputMode] = useState<'choices' | 'board'>('choices');
+  const seen = useRef(new Set<string>());
+  const [task, setTask] = useState<VisualizationTask | null>(() => pickVisualizationTask(puzzles, tacticsRating, seen.current, depth));
+  const [pickedFrom, setPickedFrom] = useState<Square | null>(null);
+  const [answered, setAnswered] = useState<{ ok: boolean; pickedUci: string } | null>(null);
+  const [viewStep, setViewStep] = useState(0);
+  const [stats, setStats] = useState({ total: 0, right: 0 });
+
+  const nextTask = useCallback(
+    (nextDepth: 2 | 4 = depth) => {
+      const t = pickVisualizationTask(puzzles, tacticsRating, seen.current, nextDepth);
+      if (t) seen.current.add(t.puzzle.id);
+      setTask(t);
+      setPickedFrom(null);
+      setAnswered(null);
+      setViewStep(0);
+    },
+    [depth, puzzles, tacticsRating],
+  );
+
+  const changeDepth = (d: 2 | 4) => {
+    setDepth(d);
+    nextTask(d);
+  };
+
+  const submitUci = (uci: string) => {
+    if (!task || answered) return;
+    const ok = uci.slice(0, 4) === task.answerUci.slice(0, 4);
+    setAnswered({ ok, pickedUci: uci });
+    setViewStep(task.fens.length - 1);
+    setStats((s) => ({ total: s.total + 1, right: s.right + (ok ? 1 : 0) }));
+    playSound(ok ? 'puzzleCorrect' : 'puzzleWrong');
+    haptic(ok ? 'success' : 'error');
+    void logProgress({ kind: 'calculation', ref: task.puzzle.id, score: ok ? 1 : 0, data: { mode: 'visual', depth } });
+  };
+
+  const onSquareTap = (sq: Square) => {
+    if (!task || answered || inputMode !== 'board') return;
+    if (!pickedFrom) {
+      setPickedFrom(sq);
+      playSound('premove');
+      return;
+    }
+    if (pickedFrom === sq) {
+      setPickedFrom(null);
+      return;
+    }
+    const uci = `${pickedFrom}${sq}`;
+    setPickedFrom(null);
+    submitUci(uci);
+  };
+
+  const marks = useMemo<Record<string, SquareMark>>(() => {
+    const out: Record<string, SquareMark> = {};
+    if (pickedFrom && !answered) out[pickedFrom] = 'gold';
+    if (answered && task) {
+      out[task.answerUci.slice(2, 4)] = 'good';
+      if (!answered.ok) out[answered.pickedUci.slice(2, 4)] = 'bad';
+    }
+    return out;
+  }, [pickedFrom, answered, task]);
+
+  if (!task) {
+    return (
+      <div className="p-4">
+        <Card>
+          <p className="text-soft">لم نعثر على لغز مناسب لهذا العمق. جرّب عمق «نقلة ورد».</p>
+        </Card>
+      </div>
+    );
+  }
+
+  const shownFen = answered ? task.fens[Math.min(viewStep, task.fens.length - 1)] : task.shownFen;
+
+  return (
+    <BoardLayout
+      header
+      board={
+        <ChessBoard
+          fen={shownFen}
+          orientation={sideOf(task.side)}
+          onSquareTap={inputMode === 'board' && !answered ? onSquareTap : undefined}
+          marks={marks}
+          arrows={
+            answered && viewStep === task.fens.length - 1
+              ? [{ from: task.answerUci.slice(0, 2), to: task.answerUci.slice(2, 4), color: 'green' }]
+              : []
+          }
+          label="رقعة التصوّر الذهني"
+        />
+      }
+      toolbar={
+        answered ? (
+          <div className="flex items-center justify-between">
+            <MoveNav
+              current={viewStep}
+              total={task.fens.length - 1}
+              onSelect={(n) => {
+                setViewStep(n);
+                if (n > 0 && n <= task.visualMoves.length) playSound(soundForSan(task.visualMoves[n - 1].san));
+              }}
+            />
+            <span className="text-xs font-bold text-mute">تصفّح التسلسل الفعلي</span>
+          </div>
+        ) : (
+          <div className="flex items-center justify-between px-2 py-1 text-sm font-bold text-soft">
+            <span>الرقعة مجمّدة عن قصد — تخيّل النقلات في عقلك!</span>
+            <Chip tone="gold">
+              <bdi dir="ltr" className="num">
+                {task.puzzle.rating}
+              </bdi>
+            </Chip>
+          </div>
+        )
+      }
+      side={
+        <div className="space-y-3">
+          <Card>
+            <div className="mb-3 flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-2 font-extrabold">
+                <Brain size={20} className="text-brand-hi" aria-hidden />
+                احسب في عقلك بدون تحريك
+              </span>
+            </div>
+
+            <Segmented<2 | 4>
+              label="عمق التصوّر"
+              value={depth}
+              onChange={changeDepth}
+              options={[
+                { value: 2, label: 'نقلة ورد (1000–1800)' },
+                { value: 4, label: 'نقلتان وردان (1800+)' },
+              ]}
+            />
+
+            <div className="mt-3 rounded-xl bg-black/30 p-3">
+              <p className="mb-1.5 text-xs font-bold text-mute">تخيّل أن النقلات التالية لُعبت الآن من هذا الوضع:</p>
+              <div dir="ltr" className="flex flex-wrap items-center gap-2 text-lg font-black">
+                {task.visualMoves.map((m, i) => (
+                  <span
+                    key={i}
+                    className={cx(
+                      'san rounded-lg px-2.5 py-1',
+                      i % 2 === 0 ? 'bg-brand/22 text-brand-hi' : 'bg-white/10 text-ink',
+                    )}
+                  >
+                    {i % 2 === 0 ? `${Math.floor(i / 2) + 1}.` : '...'} {m.san}
+                  </span>
+                ))}
+                <span className="rounded-lg border-2 border-dashed border-gold/60 px-2.5 py-1 text-gold">؟</span>
+              </div>
+              <p className="mt-2 text-sm text-soft">
+                ما هي <b>نقلتك الحاسمة</b> ({task.side === 'w' ? 'للأبيض' : 'للأسود'}) بعد هذا التسلسل؟
+              </p>
+            </div>
+
+            {!answered && (
+              <div className="mt-3 space-y-3">
+                <Segmented<'choices' | 'board'>
+                  label="طريقة الإجابة"
+                  value={inputMode}
+                  onChange={(m) => {
+                    setInputMode(m);
+                    setPickedFrom(null);
+                  }}
+                  options={[
+                    { value: 'choices', label: 'اختيار من 4 نقلات' },
+                    { value: 'board', label: 'اضغط (من ← إلى) على الرقعة' },
+                  ]}
+                />
+
+                {inputMode === 'choices' ? (
+                  <div dir="ltr" className="grid grid-cols-2 gap-2">
+                    {task.choices.map((c) => (
+                      <Button key={c.uci} size="lg" className="san text-lg!" onClick={() => submitUci(c.uci)}>
+                        {c.san}
+                      </Button>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="rounded-lg bg-gold/14 px-3 py-2 text-center text-sm font-semibold">
+                    {pickedFrom ? (
+                      <>
+                        اخترت المربع <bdi dir="ltr" className="san text-gold">{pickedFrom}</bdi>. الآن اضغط على المربع الهدف!
+                      </>
+                    ) : (
+                      'اضغط على مربع القطعة (كما تتخيل مكانها الجديد)، ثم اضغط على المربع الهدف.'
+                    )}
+                  </p>
+                )}
+              </div>
+            )}
+
+            {answered && (
+              <div className="mt-3 space-y-3">
+                <div className={cx('flex items-center gap-3 rounded-xl p-3', answered.ok ? 'bg-brand/18' : 'bg-danger/18')}>
+                  {answered.ok ? <CircleCheck size={28} className="shrink-0 text-brand-hi" /> : <CircleX size={28} className="shrink-0 text-danger-hi" />}
+                  <div className="min-w-0 flex-1">
+                    <div className="font-extrabold">{answered.ok ? 'تصوّر ذهني دقيق!' : 'قريب — راجع الصورة الذهنية'}</div>
+                    <div className="text-sm text-soft">
+                      النقلة الحاسمة كانت <bdi dir="ltr" className="san font-extrabold text-ink">{task.answerSan}</bdi>. استخدم الأسهم أسفل الرقعة لرؤية التسلسل كاملًا.
+                    </div>
+                  </div>
+                </div>
+                <Button variant="primary" size="lg" block icon={ArrowLeft} onClick={() => nextTask()}>
+                  الموقف التالي
+                </Button>
+              </div>
+            )}
+          </Card>
+
+          <Card>
+            <div className="grid grid-cols-2 gap-2">
+              <Stat label="محاولات الجلسة" value={stats.total} />
+              <Stat label="دقة التصوّر" value={stats.total ? `${Math.round((stats.right / stats.total) * 100)}%` : '—'} tone="brand" />
+            </div>
+          </Card>
+        </div>
+      }
+    />
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* 2. Strict Candidate-Move & Opponent-Reply Calculation              */
+/* ------------------------------------------------------------------ */
+
+function CandidateCalculation({ puzzles }: { puzzles: readonly Puzzle[] }) {
+  const { tacticsRating } = useProfile();
+  const seen = useRef(new Set<string>());
+  const [puzzle, setPuzzle] = useState<Puzzle | null>(() => {
+    const multi = puzzles.filter((p) => p.moves.length >= 4);
+    const p = pickPuzzle(multi, { target: tacticsRating + 40, exclude: seen.current, weights: {} });
+    if (p) seen.current.add(p.id);
+    return p;
+  });
+  const [checks, setChecks] = useState({ threat: false, candidates: false, reply: false });
+  const [stats, setStats] = useState({ total: 0, clean: 0, foresawTotal: 0, foresawRight: 0 });
+
+  const serveNext = () => {
+    const multi = puzzles.filter((p) => p.moves.length >= 4);
+    const p = pickPuzzle(multi, { target: tacticsRating + 40, exclude: seen.current, weights: {} });
+    if (p) seen.current.add(p.id);
+    setPuzzle(p);
+    setChecks({ threat: false, candidates: false, reply: false });
+  };
+
+  if (!puzzle) return null;
+
+  const task: SolverTask = {
+    key: `calc:${puzzle.id}:${stats.total}`,
+    fen: puzzle.fen,
+    setup: puzzle.moves[0],
+    solution: puzzle.moves.slice(1),
+    motifs: puzzle.motifs,
+    heading: (
+      <>
+        <Eye size={16} className="text-gold" aria-hidden />
+        <span>حساب صارم (توقّع الرد إجباري)</span>
+        <bdi dir="ltr" className="num font-bold">
+          {puzzle.rating}
+        </bdi>
+      </>
+    ),
+    prompt: 'استخرج 2–3 نقلات مرشّحة، ثم احسب أقوى رد للخصم قبل أن تلمس القطعة.',
+  };
+
+  const onResult = (r: SolverResult) => {
+    setStats((s) => ({
+      total: s.total + 1,
+      clean: s.clean + (r.score === 1 ? 1 : 0),
+      foresawTotal: s.foresawTotal + (r.foresaw === undefined ? 0 : 1),
+      foresawRight: s.foresawRight + (r.foresaw ? 1 : 0),
+    }));
+    void logProgress({ kind: 'calculation', ref: puzzle.id, score: r.score, data: { mode: 'candidates', foresaw: r.foresaw } });
+  };
+
+  return (
+    <Solver
+      key={task.key}
+      task={task}
+      antiGuess
+      onResult={onResult}
+      onNext={serveNext}
+      nextLabel="الموقف الحسابي التالي"
+      extra={
+        <div className="space-y-3">
+          <Card title="بروتوكول الحساب (3 خطوات)">
+            <div className="space-y-1.5">
+              {(
+                [
+                  ['threat', '1. ما تهديد الخصم الآن؟'],
+                  ['candidates', '2. استخرجت 2–3 نقلات مرشّحة (كش، أخذ، تهديد)'],
+                  ['reply', '3. حسبت أقوى رد للخصم في ذهني قبل اللعب'],
+                ] as const
+              ).map(([k, label]) => (
+                <button
+                  key={k}
+                  type="button"
+                  role="checkbox"
+                  aria-checked={checks[k]}
+                  onClick={() => setChecks((c) => ({ ...c, [k]: !c[k] }))}
+                  className="flex w-full items-center gap-2.5 rounded-lg bg-black/20 px-3 py-2 text-start text-sm font-semibold"
+                >
+                  <span className={cx('grid size-5 shrink-0 place-items-center rounded border-2', checks[k] ? 'border-brand bg-brand' : 'border-mute')}>
+                    {checks[k] && <Check size={14} aria-hidden />}
+                  </span>
+                  <span>{label}</span>
+                </button>
+              ))}
+            </div>
+          </Card>
+          <Card>
+            <div className="grid grid-cols-3 gap-2">
+              <Stat label="المواقف" value={stats.total} />
+              <Stat label="حساب كامل" value={stats.total ? `${Math.round((stats.clean / stats.total) * 100)}%` : '—'} tone="brand" />
+              <Stat label="توقّع الرد" value={stats.foresawTotal ? `${Math.round((stats.foresawRight / stats.foresawTotal) * 100)}%` : '—'} tone="gold" />
+            </div>
+          </Card>
+        </div>
+      }
+    />
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* 3. Woodpecker Method: fixed set repeated across faster cycles      */
+/* ------------------------------------------------------------------ */
+
+function WoodpeckerDrill({ puzzles }: { puzzles: readonly Puzzle[] }) {
+  const { tacticsRating } = useProfile();
+  const [wp, setWp] = useState<WoodpeckerState | null>(() => readWoodpecker());
+  const [size, setSize] = useState<12 | 20 | 30>(20);
+  const [active, setActive] = useState(false);
+  const [sec, setSec] = useState(() => wp?.elapsedSec ?? 0);
+  const byId = useMemo(() => new Map(puzzles.map((p) => [p.id, p])), [puzzles]);
+
+  useEffect(() => {
+    if (!active || !wp) return;
+    const t = setInterval(() => {
+      setSec((s) => {
+        const next = s + 1;
+        if (next % 5 === 0) saveWoodpecker({ ...wp, elapsedSec: next });
+        return next;
+      });
+    }, 1000);
+    return () => clearInterval(t);
+  }, [active, wp]);
+
+  const startFresh = () => {
+    const fresh = createWoodpeckerSet(puzzles, tacticsRating, size);
+    setWp(fresh);
+    setSec(0);
+    setActive(true);
+  };
+
+  if (!wp || !active) {
+    return (
+      <div className="mx-auto max-w-3xl space-y-4 p-4 lg:p-6">
+        <Card>
+          <div className="flex items-start gap-3">
+            <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-gold/20 text-gold">
+              <Flame size={26} aria-hidden />
+            </span>
+            <div className="min-w-0 flex-1">
+              <h2 className="text-xl font-black">طريقة نقّار الخشب (Woodpecker Method)</h2>
+              <p className="mt-1 text-sm leading-relaxed text-soft">
+                تحل <b>نفس مجموعة الألغاز</b> في دورات متتالية (الدورة 1 ← الدورة 2 ← الدورة 3…) بهدف تقليص الوقت للنصف في كل دورة. هذه الطريقة تحفر الأنماط التكتيكية في اللاوعي بسرعة مذهلة.
+              </p>
+            </div>
+          </div>
+
+          {wp && (
+            <div className="mt-4 rounded-xl bg-black/25 p-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <div className="font-extrabold">
+                    مجموعتك الحالية ({wp.puzzleIds.length} لغزًا) — الدورة <span className="num">{wp.cycle}</span>
+                  </div>
+                  <div className="text-sm text-mute">
+                    التقدم: <span className="num">{wp.index}</span> / <span className="num">{wp.puzzleIds.length}</span> · الوقت المنقضي: <bdi dir="ltr" className="num">{formatMinutes(sec)}</bdi>
+                  </div>
+                </div>
+                <Button variant="primary" icon={Play} onClick={() => setActive(true)}>
+                  أكمل الدورة {wp.cycle}
+                </Button>
+              </div>
+              <ProgressBar value={wp.index / wp.puzzleIds.length} className="mt-3" />
+            </div>
+          )}
+
+          <div className="mt-4 border-t border-white/8 pt-4">
+            <div className="mb-2 text-sm font-bold">{wp ? 'أو ابدأ مجموعة جديدة بمستواك الحالي' : 'اختر حجم المجموعة'}</div>
+            <Segmented<12 | 20 | 30>
+              label="حجم مجموعة نقار الخشب"
+              value={size}
+              onChange={setSize}
+              options={[
+                { value: 12, label: '12 لغزًا (سريعة)' },
+                { value: 20, label: '20 لغزًا (مثالية)' },
+                { value: 30, label: '30 لغزًا (عميقة)' },
+              ]}
+            />
+            <Button variant={wp ? 'soft' : 'primary'} size="lg" block icon={RefreshCw} className="mt-3" onClick={startFresh}>
+              {wp ? 'إنشاء مجموعة جديدة' : 'ابدأ الدورة الأولى الآن'}
+            </Button>
+          </div>
+        </Card>
+
+        {wp && wp.history.length > 0 && (
+          <Card title="سجل الدورات السابقة" icon={Timer}>
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="text-xs text-mute">
+                  <th className="pb-2 text-start">الدورة</th>
+                  <th className="pb-2">الدقة</th>
+                  <th className="pb-2 text-end">الزمن</th>
+                </tr>
+              </thead>
+              <tbody>
+                {wp.history.map((h) => (
+                  <tr key={h.cycle} className="border-t border-white/8">
+                    <td className="num py-2 font-bold">الدورة {h.cycle}</td>
+                    <td className="num py-2 text-center font-extrabold text-brand-hi">
+                      {h.correct}/{h.total} ({Math.round((h.correct / h.total) * 100)}%)
+                    </td>
+                    <td className="num py-2 text-end font-bold" dir="ltr">
+                      {formatMinutes(h.durationSec)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </Card>
+        )}
+      </div>
+    );
+  }
+
+  const currentPuzzle = byId.get(wp.puzzleIds[wp.index]);
+  if (!currentPuzzle) {
+    saveWoodpecker(null);
+    setWp(null);
+    return null;
+  }
+
+  const isLast = wp.index + 1 >= wp.puzzleIds.length;
+  const task: SolverTask = {
+    key: `wp:${wp.id}:${wp.cycle}:${wp.index}`,
+    fen: currentPuzzle.fen,
+    setup: currentPuzzle.moves[0],
+    solution: currentPuzzle.moves.slice(1),
+    motifs: currentPuzzle.motifs,
+    heading: (
+      <>
+        <Flame size={16} className="text-gold" aria-hidden />
+        <span>
+          نقّار الخشب · الدورة <bdi className="num">{wp.cycle}</bdi> ({wp.index + 1}/{wp.puzzleIds.length})
+        </span>
+      </>
+    ),
+    prompt: 'تعرّف على النمط بسرعة ودقة، واحسب للنهاية.',
+  };
+
+  const handleResult = (r: SolverResult) => {
+    const clean = r.score === 1 ? 1 : 0;
+    const updated: WoodpeckerState = {
+      ...wp,
+      correctInCycle: wp.correctInCycle + clean,
+      elapsedSec: sec,
+    };
+    setWp(updated);
+    saveWoodpecker(updated);
+  };
+
+  const handleNext = () => {
+    if (!isLast) {
+      const next: WoodpeckerState = { ...wp, index: wp.index + 1, elapsedSec: sec };
+      setWp(next);
+      saveWoodpecker(next);
+      return;
+    }
+    // Completed a full cycle!
+    const finished = {
+      cycle: wp.cycle,
+      correct: wp.correctInCycle,
+      total: wp.puzzleIds.length,
+      durationSec: sec,
+      finishedAt: Date.now(),
+    };
+    void logProgress({
+      kind: 'woodpecker',
+      ref: wp.id,
+      score: wp.correctInCycle / wp.puzzleIds.length,
+      data: finished,
+    });
+    const nextCycle: WoodpeckerState = {
+      ...wp,
+      cycle: wp.cycle + 1,
+      index: 0,
+      correctInCycle: 0,
+      elapsedSec: 0,
+      history: [...wp.history, finished],
+    };
+    setWp(nextCycle);
+    setSec(0);
+    saveWoodpecker(nextCycle);
+    setActive(false);
+    playSound('gameEnd');
+  };
+
+  return (
+    <Solver
+      key={task.key}
+      task={task}
+      antiGuess={false}
+      lessonLinks={false}
+      onResult={handleResult}
+      onNext={handleNext}
+      nextLabel={isLast ? `إنهاء الدورة ${wp.cycle}` : 'اللغز التالي في الدورة'}
+      extra={
+        <Card>
+          <div className="grid grid-cols-3 gap-2">
+            <Stat label="الدورة" value={wp.cycle} tone="gold" />
+            <Stat label="التقدم" value={`${wp.index + 1}/${wp.puzzleIds.length}`} />
+            <Stat label="الوقت" value={<bdi dir="ltr">{formatMinutes(sec)}</bdi>} tone="brand" />
+          </div>
+          <ProgressBar value={wp.index / wp.puzzleIds.length} className="mt-3" />
+          <div className="mt-3 flex justify-between gap-2">
+            <Button size="sm" variant="ghost" icon={RotateCcw} onClick={() => setActive(false)}>
+              إيقاف مؤقت والعودة للملخص
+            </Button>
+          </div>
+        </Card>
+      }
+    />
+  );
+}

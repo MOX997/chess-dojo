@@ -10,6 +10,7 @@ import { START_FEN, turnOf, type PieceSymbol, type Side, type Square } from '@/l
 import { haptic } from '@/lib/deviceUtils';
 import { useHotkeys } from '@/lib/hooks';
 import { useTrainingTimer } from '@/lib/session';
+import { useProfile } from '@/lib/settings';
 import { playSound } from '@/lib/soundManager';
 
 type Tab = 'coords' | 'colors' | 'hanging';
@@ -24,26 +25,27 @@ const randomSquare = (not?: string): Square => {
 export const isLightSquare = (s: string): boolean => (s.charCodeAt(0) - 97 + Number(s[1])) % 2 === 0;
 
 export default function VisionPage() {
-  const [tab, setTab] = useState<Tab>('coords');
+  const { rating } = useProfile();
+  const [tab, setTab] = useState<Tab>(() => (rating > 600 ? 'hanging' : 'coords'));
   useTrainingTimer('vision');
   return (
     <div className="mx-auto w-full max-w-6xl">
       <div className="p-4 pb-2 lg:px-6 lg:pt-6">
-        <PageTitle title="حفظ الرقعة" subtitle="دقائق في اليوم حتى تعرف كل مربع باسمه، ثم تنتقل إلى الشطرنج نفسه" />
+        <PageTitle title="رؤية الرقعة والقطع المعلّقة" subtitle="رادار سريع لاكتشاف القطع المهددة بدون حماية، مع تدريبات المربعات والألوان" />
         <Segmented
           label="نوع التمرين"
           value={tab}
           onChange={setTab}
           options={[
+            { value: 'hanging', label: 'القطع المعلّقة' },
             { value: 'coords', label: 'الإحداثيات' },
             { value: 'colors', label: 'لون المربع' },
-            { value: 'hanging', label: 'القطع المعلّقة' },
           ]}
         />
       </div>
+      {tab === 'hanging' && <HangingScanner />}
       {tab === 'coords' && <CoordinatesDrill />}
       {tab === 'colors' && <ColorDrill />}
-      {tab === 'hanging' && <HangingScanner />}
     </div>
   );
 }
@@ -318,7 +320,7 @@ interface ScanPosition {
   color: string;
 }
 
-const SCAN_SECONDS = 3;
+type ScanSpeed = 3 | 5 | 0;
 const SCAN_ROUND = 10;
 
 function HangingScanner() {
@@ -326,6 +328,7 @@ function HangingScanner() {
   const [pool, setPool] = useState<ScanPosition[]>([]);
   const [index, setIndex] = useState(-1);
   const [phase, setPhase] = useState<'idle' | 'look' | 'answer' | 'end'>('idle');
+  const [speed, setSpeed] = useState<ScanSpeed>(3);
   const [hits, setHits] = useState(0);
   const [picked, setPicked] = useState<string | null>(null);
 
@@ -349,7 +352,7 @@ function HangingScanner() {
     [phase, position],
   );
 
-  const left = useCountdown(SCAN_SECONDS, phase === 'look', () => settle(null));
+  const left = useCountdown(speed || 60, phase === 'look' && speed > 0, () => settle(null));
 
   const advance = () => {
     setPicked(null);
@@ -395,12 +398,16 @@ function HangingScanner() {
       }
       bottom={
         <div className="flex items-center gap-3 py-1">
-          <ProgressBar value={phase === 'look' ? left / SCAN_SECONDS : phase === 'answer' ? 0 : 1} tone="gold" className="flex-1" />
+          <ProgressBar value={speed === 0 ? 1 : phase === 'look' ? left / speed : phase === 'answer' ? 0 : 1} tone="gold" className="flex-1" />
           <span className="num ltr w-14 text-end font-extrabold">{index < 0 ? '' : `${Math.min(index + 1, roundSize)}/${roundSize}`}</span>
         </div>
       }
       side={
-        <DrillCard icon={ScanSearch} title="أين القطعة المعلّقة؟" text="في كل وضع قطعة واحدة مهددة وغير محمية، من أي لون. عندك 3 ثوانٍ.">
+        <DrillCard
+          icon={ScanSearch}
+          title="أين القطعة المعلّقة؟"
+          text={speed ? `في كل وضع قطعة واحدة مهددة وغير محمية، من أي لون. عندك ${speed} ثوانٍ.` : 'في كل وضع قطعة واحدة مهددة وغير محمية، من أي لون. خذ وقتك.'}
+        >
           <div className="mb-4">
             {phase === 'answer' && position && (
               <>
@@ -425,6 +432,18 @@ function HangingScanner() {
                     . {hits >= 8 ? 'رادارك يعمل بقوة.' : 'مرّ بعينك على كل قطعة واسأل: من يحميها؟'}
                   </p>
                 )}
+                <div className="mb-3">
+                  <Segmented<ScanSpeed>
+                    label="الوقت لكل وضع"
+                    value={speed}
+                    onChange={setSpeed}
+                    options={[
+                      { value: 3, label: '3 ثوانٍ' },
+                      { value: 5, label: '5 ثوانٍ' },
+                      { value: 0, label: 'بلا عدّاد' },
+                    ]}
+                  />
+                </div>
                 <Button variant="primary" size="lg" block icon={Play} disabled={!pool.length} onClick={begin}>
                   {phase === 'end' ? 'جولة أخرى' : 'ابدأ الجولة'}
                 </Button>

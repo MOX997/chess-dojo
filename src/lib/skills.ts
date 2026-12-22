@@ -28,7 +28,7 @@ export const SKILL_LINK: Record<SkillId, string> = {
   tactics: '/tactics',
   blunders: '/mistakes',
   openings: '/openings',
-  middlegame: '/review',
+  middlegame: '/strategy',
   endgames: '/endgames',
   time: '/play?mode=strict',
 };

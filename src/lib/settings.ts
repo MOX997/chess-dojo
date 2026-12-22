@@ -23,7 +23,7 @@ export const DEFAULT_SETTINGS: Settings = {
   autoQueen: false,
   blunderGuard: 'auto',
   antiTilt: true,
-  antiGuess: false,
+  antiGuess: 'auto',
   timeCoach: true,
   sessionMode: 60,
   sidebarCollapsed: false,
@@ -175,4 +175,18 @@ export function guardActive(settings: Settings, rating: number): boolean {
   if (settings.blunderGuard === 'on') return true;
   if (settings.blunderGuard === 'off') return false;
   return rating <= 1500;
+}
+
+/** Anti-guessing trains calculating the opponent's reply; 'auto' activates it from 1100 onwards. */
+export function antiGuessMode(value: Settings['antiGuess']): 'auto' | 'on' | 'off' {
+  if (value === true || value === 'on') return 'on';
+  if (value === false || value === 'off') return 'off';
+  return 'auto';
+}
+
+export function antiGuessActive(settings: Pick<Settings, 'antiGuess'>, rating: number): boolean {
+  const mode = antiGuessMode(settings.antiGuess);
+  if (mode === 'on') return true;
+  if (mode === 'off') return false;
+  return rating >= 1100;
 }

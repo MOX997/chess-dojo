@@ -1,12 +1,16 @@
 import {
   BookOpen,
+  Brain,
   Castle,
   ChartNoAxesCombined,
+  Compass,
+  Crown,
   Eye,
   GraduationCap,
   History,
   House,
   Menu,
+  Microscope,
   Puzzle,
   RotateCcw,
   Route,
@@ -15,7 +19,6 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { APP_NAME } from '@/lib/brand';
-import { needsBoardDrill } from '@/lib/rating';
 
 export interface NavItem {
   to: string;
@@ -34,10 +37,14 @@ export const PAGE_COLOR = {
   today: '#81b64c',
   play: '#81b64c',
   tactics: '#e58f2a',
+  calculation: '#f59e0b',
   lessons: '#4fa9e2',
+  strategy: '#14b8a6',
   openings: '#2fb5a3',
   endgames: '#a48be0',
+  masters: '#f7c631',
   vision: '#5b9bd5',
+  analysis: '#38bdf8',
   mistakes: '#e4605d',
   review: '#f7c631',
   stats: '#df7ba6',
@@ -54,18 +61,22 @@ export const NAV_GROUPS: NavGroup[] = [
   {
     title: 'تدريب',
     items: [
-      { to: '/play', label: 'العب', icon: Swords, hint: 'بوتات من 500 إلى 2500', color: PAGE_COLOR.play },
-      { to: '/tactics', label: 'تكتيك', icon: Puzzle, hint: 'ألغاز بدون عدّاد وقت', color: PAGE_COLOR.tactics },
+      { to: '/play', label: 'العب', icon: Swords, hint: 'بوتات من 500 إلى 2500 مع زيادة وقت', color: PAGE_COLOR.play },
+      { to: '/tactics', label: 'تكتيك', icon: Puzzle, hint: 'ألغاز بدون عدّاد وقت + منع التخمين', color: PAGE_COLOR.tactics },
+      { to: '/calculation', label: 'الحساب', title: 'مدرّب الحساب والتصوّر', icon: Brain, hint: 'تصوّر ذهني، نقلات مرشّحة، ونقّار الخشب', color: PAGE_COLOR.calculation },
       { to: '/lessons', label: 'دروس التكتيك', icon: GraduationCap, hint: '12 فكرة: افهمها، العبها، تدرّب عليها', color: PAGE_COLOR.lessons },
-      { to: '/openings', label: 'الافتتاحيات', icon: BookOpen, hint: 'خطوط بالأفكار والأسهم والخطط', color: PAGE_COLOR.openings },
-      { to: '/endgames', label: 'النهايات', title: 'معمل النهايات', icon: Castle, hint: 'ضد Stockfish بكامل قوته', color: PAGE_COLOR.endgames },
-      { to: '/vision', label: 'حفظ الرقعة', icon: Eye, hint: 'أسماء المربعات وألوانها', color: PAGE_COLOR.vision },
+      { to: '/strategy', label: 'الاستراتيجية', title: 'الاستراتيجية ووسط المباراة', icon: Compass, hint: 'الخطط، كسر البيادق، الوقاية، وتحويل الأفضلية', color: PAGE_COLOR.strategy },
+      { to: '/openings', label: 'الافتتاحيات', icon: BookOpen, hint: 'خطوط بالأفكار والأسهم والخطط والأفخاخ', color: PAGE_COLOR.openings },
+      { to: '/endgames', label: 'النهايات', title: 'معمل النهايات', icon: Castle, hint: 'ضد Stockfish مع مراجعة متباعدة SRS', color: PAGE_COLOR.endgames },
+      { to: '/masters', label: 'مباريات الأساتذة', icon: Crown, hint: 'خمّن نقلة الأستاذ في 8 مباريات خالدة', color: PAGE_COLOR.masters },
+      { to: '/vision', label: 'رؤية الرقعة', title: 'رؤية الرقعة والقطع المعلّقة', icon: Eye, hint: 'رادار القطع المعلّقة (3 ثوانٍ) والإحداثيات', color: PAGE_COLOR.vision },
     ],
   },
   {
-    title: 'مبارياتك',
+    title: 'مبارياتك وتحليلك',
     items: [
       { to: '/review', label: 'المراجعة', icon: History, hint: 'مبارياتك هنا وفي Chess.com وLichess', color: PAGE_COLOR.review },
+      { to: '/analysis', label: 'رقعة التحليل', title: 'رقعة التحليل الحرة', icon: Microscope, hint: 'تحليل Stockfish 19 حي لأي FEN أو PGN', color: PAGE_COLOR.analysis },
       { to: '/mistakes', label: 'بنك الأخطاء', icon: RotateCcw, hint: 'أخطاؤك تعود إليك حتى تتقنها', color: PAGE_COLOR.mistakes },
       { to: '/stats', label: 'تقدّمك', icon: ChartNoAxesCombined, hint: 'رتبتك، دقتك، وأين تخسر النقاط', also: ['/roadmap'], color: PAGE_COLOR.stats },
     ],
@@ -75,17 +86,17 @@ export const NAV_GROUPS: NavGroup[] = [
 
 export const NAV: NavItem[] = NAV_GROUPS.flatMap((g) => g.items);
 
-/** The menu for one player: the board drill leaves it once it has done its work. */
-export const navFor = (rating: number): NavGroup[] => (needsBoardDrill(rating) ? NAV_GROUPS : NAV_GROUPS.map((g) => ({ ...g, items: g.items.filter((i) => i.to !== '/vision') })));
+/** Every training tool stays reachable at every rating (including the Hanging Piece Radar inside /vision). */
+export const navFor = (_rating: number): NavGroup[] => NAV_GROUPS;
 export const ROADMAP_ITEM: NavItem = { to: '/roadmap', label: 'خارطة الطريق', icon: Route, hint: 'المراحل من المبتدئ إلى 2500', color: PAGE_COLOR.today };
 
 /** The five thumb-reach tabs on phones. */
 export const TABS: NavItem[] = [
   { to: '/', label: 'اليوم', icon: House, color: PAGE_COLOR.today },
   { to: '/play', label: 'العب', icon: Swords, color: PAGE_COLOR.play },
-  { to: '/tactics', label: 'تكتيك', icon: Puzzle, color: PAGE_COLOR.tactics },
-  { to: '/learn', label: 'تعلم', icon: GraduationCap, also: ['/lessons', '/openings', '/endgames', '/vision'], color: PAGE_COLOR.openings },
-  { to: '/more', label: 'المزيد', icon: Menu, also: ['/mistakes', '/review', '/stats', '/settings', '/roadmap'], color: PAGE_COLOR.settings },
+  { to: '/tactics', label: 'تكتيك', icon: Puzzle, also: ['/calculation'], color: PAGE_COLOR.tactics },
+  { to: '/learn', label: 'تعلم', icon: GraduationCap, also: ['/lessons', '/strategy', '/openings', '/endgames', '/masters', '/vision'], color: PAGE_COLOR.openings },
+  { to: '/more', label: 'المزيد', icon: Menu, also: ['/mistakes', '/review', '/analysis', '/stats', '/settings', '/roadmap'], color: PAGE_COLOR.settings },
 ];
 
 /** What the phone header shows. Pages leave out their own title when it would say the same. */

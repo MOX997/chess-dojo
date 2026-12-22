@@ -3,6 +3,7 @@ import raw from '@/data/endgames.json';
 import { materialOf } from '@/coach/motifs';
 import { db, type ProgressRecord } from '@/db/dojoDb';
 import { other, parseBoard, type Color } from './chessUtils';
+import { isDue, newCard, review, type SrsState } from './srs';
 
 export type EndgameGoal = 'mate' | 'win' | 'draw';
 
@@ -80,12 +81,13 @@ export interface EndgameStat {
   attempts: number;
   wins: number;
   scramble: boolean;
+  srs?: SrsState | null;
 }
 
-export async function recordEndgame(key: string, success: boolean, scramble: boolean): Promise<void> {
-  const now = Date.now();
+export async function recordEndgame(key: string, success: boolean, scramble: boolean, now = Date.now()): Promise<void> {
   const old = await db.progressRecords.get(key);
   const data = (old?.data ?? {}) as Partial<EndgameStat>;
+  const srs = review(data.srs ?? newCard(now), success ? (scramble ? 5 : 4) : 1, now);
   const row: ProgressRecord = {
     id: key,
     kind: 'endgame',
@@ -97,6 +99,7 @@ export async function recordEndgame(key: string, success: boolean, scramble: boo
       attempts: (data.attempts ?? 0) + 1,
       wins: (data.wins ?? 0) + (success ? 1 : 0),
       scramble: Boolean(data.scramble) || (success && scramble),
+      srs,
     },
   };
   await db.progressRecords.put(row);
@@ -107,9 +110,22 @@ export async function endgameProgress(): Promise<Map<string, EndgameStat & { sol
   return new Map(
     rows.map((r) => {
       const d = (r.data ?? {}) as Partial<EndgameStat>;
-      return [r.id, { solved: r.score === 1, attempts: d.attempts ?? 0, wins: d.wins ?? 0, scramble: Boolean(d.scramble) }];
+      return [r.id, { solved: r.score === 1, attempts: d.attempts ?? 0, wins: d.wins ?? 0, scramble: Boolean(d.scramble), srs: d.srs ?? null }];
     }),
   );
+}
+
+/** Positions that were practised before and whose spaced-repetition review is due today. */
+export function dueEndgames(progress: ReadonlyMap<string, { solved: boolean; srs?: SrsState | null }>, now = Date.now()): { drill: EndgameDrill; index: number; key: string }[] {
+  const due: { drill: EndgameDrill; index: number; key: string; dueAt: number }[] = [];
+  for (const drill of ENDGAMES) {
+    drill.positions.forEach((_, index) => {
+      const key = positionKeyOf(drill, index);
+      const stat = progress.get(key);
+      if (stat?.srs && isDue(stat.srs, now)) due.push({ drill, index, key, dueAt: stat.srs.dueAt });
+    });
+  }
+  return due.sort((a, b) => a.dueAt - b.dueAt).map(({ drill, index, key }) => ({ drill, index, key }));
 }
 
 /** Share of a tier's positions that were solved at least once, 0–1. */

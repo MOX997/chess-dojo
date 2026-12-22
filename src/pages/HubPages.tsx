@@ -8,13 +8,16 @@ import { NAV, ROADMAP_ITEM, type NavItem } from '@/components/layout/icons';
 import { Ring } from '@/components/openings/parts';
 import { PageTitle } from '@/components/ui';
 import { LESSONS } from '@/data/lessons';
+import { MASTER_GAMES } from '@/data/masterGames';
+import { STRATEGY_LESSONS } from '@/data/strategy';
 import { ENDGAMES } from '@/lib/endgames';
-import { needsBoardDrill } from '@/lib/rating';
 import { lessonsDone, useLessonProgress } from '@/lib/lessons';
+import { useMasterProgress } from '@/lib/masterGames';
 import { REPERTOIRE } from '@/lib/openings';
 import { rankFor } from '@/lib/ranks';
 import { stageOf, stageProgress } from '@/lib/roadmap';
 import { useProfile } from '@/lib/settings';
+import { strategyDoneCount, useStrategyProgress } from '@/lib/strategy';
 
 interface Row {
   item: NavItem;
@@ -81,16 +84,27 @@ export function LearnPage() {
   const passed = data ? [...data.openings.values()].filter((p) => p.passed).length : 0;
   const { solved, total } = endgameCounts(data);
   const coords = data?.bestCoordinates ?? 0;
+  const bestHanging = data ? Math.max(0, ...data.progress.filter((p) => p.kind === 'visionHanging').map((p) => p.score)) : 0;
   const lessons = lessonsDone(useLessonProgress());
+  const strat = strategyDoneCount(useStrategyProgress());
+  const masterMap = useMasterProgress();
+  const masters = MASTER_GAMES.filter((g) => (masterMap.get(g.id)?.score ?? 0) > 0).length;
   return (
     <Hub
-      title="تعلم"
-      subtitle="افهم الفكرة، ثم اختبر نفسك"
+      title="تعلم وتدرّب"
+      subtitle="منهج متكامل من 500 حتى 2500: تكتيك، حساب، استراتيجية، افتتاحيات، نهايات، ومباريات الأساتذة"
       rows={[
         { item: item('/lessons'), text: lessons ? `نجحت في ${lessons} من ${countNoun(LESSONS.length, 'درس', 'درسين', 'دروس', 'درسًا')}` : undefined, share: lessons / LESSONS.length },
+        { item: item('/calculation'), text: 'تصوّر ذهني بدون تحريك، نقلات مرشّحة، ونقّار الخشب' },
+        { item: item('/strategy'), text: strat ? `أتممت ${strat} من ${STRATEGY_LESSONS.length} مبادئ وسط مباراة` : undefined, share: strat / STRATEGY_LESSONS.length },
         { item: item('/openings'), text: data && `نجحت في ${passed} من ${countNoun(lines, 'خط', 'خطين', 'خطوط', 'خطًا')}`, share: passed / lines },
         { item: item('/endgames'), text: data && `حللت ${solved} من ${countNoun(total, 'وضع', 'وضعين', 'أوضاع', 'وضعًا')}`, share: solved / total },
-        ...(needsBoardDrill(rating) ? [{ item: item('/vision'), text: coords ? `أفضل نتيجة ${coords} إحداثيًا في الدقيقة` : undefined, share: Math.min(1, coords / 12) }] : []),
+        { item: item('/masters'), text: masters ? `درست ${masters} من ${MASTER_GAMES.length} مباريات خالدة` : undefined, share: masters / MASTER_GAMES.length },
+        {
+          item: item('/vision'),
+          text: rating > 600 ? (bestHanging ? `أفضل جولة قطع معلّقة: ${bestHanging}/10` : 'رادار القطع المعلّقة (3 ثوانٍ) والإحداثيات') : coords ? `أفضل نتيجة ${coords} إحداثيًا في الدقيقة` : undefined,
+          share: rating > 600 ? Math.min(1, bestHanging / 10) : Math.min(1, coords / 12),
+        },
       ]}
     />
   );
@@ -105,9 +119,10 @@ export function MorePage() {
   return (
     <Hub
       title="المزيد"
-      subtitle="مبارياتك وأخطاؤك وتقدّمك"
+      subtitle="مبارياتك وتحليلك وأخطاؤك وتقدّمك"
       rows={[
         { item: item('/review') },
+        { item: item('/analysis') },
         { item: item('/mistakes'), text: data?.dueCards ? `${countNoun(data.dueCards, 'خطأ واحد مستحق', 'خطآن مستحقان', 'أخطاء مستحقة', 'خطأ مستحقًا')} اليوم` : undefined },
         { item: item('/stats'), text: `رتبتك ${rank.rank.name}. دقتك، وأين تخسر النقاط`, share: rank.progress },
         { item: ROADMAP_ITEM, text: `${stage.name}: ${stage.title}`, share: stageProgress(profile.rating) },

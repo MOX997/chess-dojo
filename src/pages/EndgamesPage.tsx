@@ -11,11 +11,12 @@ import { Button, Card, Chip, cx, IconButton, Modal, PageTitle, Toggle } from '@/
 import { warmUpEngine } from '@/engine/stockfishService';
 import { sideOf, uid } from '@/lib/chessUtils';
 import { endgameDemo } from '@/lib/endgameDemo';
-import { ENDGAMES, endgameProgress, GOAL_TEXT, judgeEndgame, positionKeyOf, recordEndgame, TIER_INFO, tierCompletion, type EndgameDrill } from '@/lib/endgames';
+import { dueEndgames, ENDGAMES, endgameProgress, GOAL_TEXT, judgeEndgame, positionKeyOf, recordEndgame, TIER_INFO, tierCompletion, type EndgameDrill } from '@/lib/endgames';
 import { nextEndgame } from '@/lib/plan';
 import { useTrainingTimer } from '@/lib/session';
 import { useProfile } from '@/lib/settings';
 import { playSound } from '@/lib/soundManager';
+import { dueLabel, isDue } from '@/lib/srs';
 import { GameScreen } from './play/GameScreen';
 import type { GameConfig, GameEndState } from './play/useGame';
 
@@ -39,11 +40,12 @@ const solvedIn = (progress: typeof NO_PROGRESS, d: EndgameDrill): boolean[] => d
 function DrillList({ progress }: { progress: typeof NO_PROGRESS }) {
   const { rating } = useProfile();
   const suggested = rating < 1500 ? 1 : rating < 2000 ? 2 : 3;
-  const next = nextEndgame(progress, rating);
+  const due = dueEndgames(progress);
+  const next = due[0]?.drill ?? nextEndgame(progress, rating);
   return (
     <div className="mx-auto w-full max-w-6xl p-4 lg:p-6">
-      <PageTitle title="معمل النهايات" subtitle="العب كل وضع ضد Stockfish بكامل قوته حتى يصبح سهلًا" />
-      {next && <NextDrill drill={next} progress={progress} />}
+      <PageTitle title="معمل النهايات" subtitle="العب كل وضع ضد Stockfish بكامل قوته، وتعود النهايات للمراجعة المتباعدة حتى تثبت" />
+      {next && <NextDrill drill={next} progress={progress} dueCount={due.length} />}
       {([1, 2, 3] as const).map((tier) => {
         const share = tierCompletion(progress, tier);
         return (
@@ -79,17 +81,21 @@ function DrillList({ progress }: { progress: typeof NO_PROGRESS }) {
 }
 
 /** The drill that is worth the most now, with one button. */
-function NextDrill({ drill, progress }: { drill: EndgameDrill; progress: typeof NO_PROGRESS }) {
+function NextDrill({ drill, progress, dueCount }: { drill: EndgameDrill; progress: typeof NO_PROGRESS; dueCount: number }) {
   const navigate = useNavigate();
   const solved = solvedIn(progress, drill);
-  const at = Math.max(0, solved.indexOf(false));
+  const dueIdx = drill.positions.findIndex((_, i) => {
+    const s = progress.get(positionKeyOf(drill, i))?.srs;
+    return Boolean(s && isDue(s));
+  });
+  const at = dueIdx >= 0 ? dueIdx : Math.max(0, solved.indexOf(false));
   const left = solved.filter((s) => !s).length;
   const total = ENDGAMES.reduce((n, d) => n + d.positions.length, 0);
   const done = [...progress.values()].filter((p) => p.solved).length;
   const color = TIER_COLOR[drill.tier];
   const start = (
     <Button variant="primary" size="lg" icon={Play} className="max-sm:w-full" onClick={() => navigate(`/endgames/${drill.id}`)}>
-      {solved.some(Boolean) ? 'أكمل التمرين' : 'ابدأ التمرين'}
+      {dueIdx >= 0 ? 'راجع الآن' : solved.some(Boolean) ? 'أكمل التمرين' : 'ابدأ التمرين'}
     </Button>
   );
   return (
@@ -98,13 +104,15 @@ function NextDrill({ drill, progress }: { drill: EndgameDrill; progress: typeof 
         <MiniBoard fen={drill.positions[at].fen} orientation={sideOf(drill.positions[at].side)} className="w-28 shrink-0 self-start rounded-xl shadow-xl ring-1 ring-black/40 sm:w-44 lg:w-52" />
         <div className="flex min-w-0 flex-1 flex-col">
           <span className="inline-flex items-center gap-1.5 text-sm font-bold text-gold">
-            <Sparkles size={16} aria-hidden /> النهاية التالية
+            <Sparkles size={16} aria-hidden /> {dueCount > 0 ? `مراجعة مستحقة اليوم (${dueCount})` : 'النهاية التالية'}
           </span>
           <h2 className="mt-1 text-lg leading-snug font-extrabold text-balance sm:text-2xl">{drill.title}</h2>
-          <p className="mt-1 line-clamp-3 text-sm text-soft sm:line-clamp-none sm:text-base">{drill.idea}</p>
+          <p className="mt-1 line-clamp-3 text-sm text-soft sm:line-clamp-none sm:text-base">
+            <CoachText text={drill.idea} />
+          </p>
           <div className="mt-auto hidden items-center gap-4 pt-3 sm:flex">
             {start}
-            <span className="text-sm text-mute">باقي {countNoun(left, ...POSITIONS)}</span>
+            <span className="text-sm text-mute">{dueIdx >= 0 ? 'تثبيت بالمراجعة المتباعدة' : `باقي ${countNoun(left, ...POSITIONS)}`}</span>
           </div>
         </div>
         <div className="hidden flex-col items-center justify-center gap-2 border-s border-white/8 ps-5 lg:flex">
@@ -172,7 +180,9 @@ function Guide({ drill, note, compact }: { drill: EndgameDrill; note?: string; c
           <CoachText text={note} />
         </p>
       )}
-      <p className="text-[15px] leading-relaxed text-soft">{drill.idea}</p>
+      <p className="text-[15px] leading-relaxed text-soft">
+        <CoachText text={drill.idea} />
+      </p>
       {open ? (
         <>
           <ol className="mt-3 space-y-2">
@@ -203,7 +213,11 @@ function Guide({ drill, note, compact }: { drill: EndgameDrill; note?: string; c
 
 function DrillPage({ drill, progress }: { drill: EndgameDrill; progress: typeof NO_PROGRESS }) {
   const navigate = useNavigate();
-  const firstOpen = drill.positions.findIndex((_, i) => !progress.get(positionKeyOf(drill, i))?.solved);
+  const firstDue = drill.positions.findIndex((_, i) => {
+    const s = progress.get(positionKeyOf(drill, i))?.srs;
+    return Boolean(s && isDue(s));
+  });
+  const firstOpen = firstDue >= 0 ? firstDue : drill.positions.findIndex((_, i) => !progress.get(positionKeyOf(drill, i))?.solved);
   const [index, setIndex] = useState<number | null>(null);
   const [scramble, setScramble] = useState(false);
   const [game, setGame] = useState<GameConfig | null>(null);
@@ -343,6 +357,13 @@ function DrillPage({ drill, progress }: { drill: EndgameDrill; progress: typeof 
             <p className="mt-3 text-sm font-semibold">
               {GOAL_TEXT[position.goal]}، وأنت {position.side === 'w' ? 'الأبيض' : 'الأسود'}.
             </p>
+            {progress.get(positionKeyOf(drill, selected))?.srs && (
+              <p className={cx('mt-1 text-xs font-bold', isDue(progress.get(positionKeyOf(drill, selected))!.srs!) ? 'text-gold' : 'text-mute')}>
+                {isDue(progress.get(positionKeyOf(drill, selected))!.srs!)
+                  ? 'مراجعة هذا الوضع مستحقة اليوم'
+                  : `المراجعة القادمة: ${dueLabel(progress.get(positionKeyOf(drill, selected))!.srs!)}`}
+              </p>
+            )}
             {position.note && (
               <p className="mt-1 text-sm text-gold">
                 <CoachText text={position.note} />

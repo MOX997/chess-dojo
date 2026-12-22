@@ -12,6 +12,10 @@ const GamesPage = lazy(() => import('@/pages/GamesPage'));
 const MistakesPage = lazy(() => import('@/pages/MistakesPage'));
 const TacticsPage = lazy(() => import('@/pages/TacticsPage'));
 const LessonsPage = lazy(() => import('@/pages/LessonsPage'));
+const StrategyPage = lazy(() => import('@/pages/StrategyPage'));
+const CalculationPage = lazy(() => import('@/pages/CalculationPage'));
+const MastersPage = lazy(() => import('@/pages/MastersPage'));
+const AnalysisPage = lazy(() => import('@/pages/AnalysisPage'));
 const OpeningsPage = lazy(() => import('@/pages/OpeningsPage'));
 const VisionPage = lazy(() => import('@/pages/VisionPage'));
 const EndgamesPage = lazy(() => import('@/pages/EndgamesPage'));
@@ -58,6 +62,12 @@ export default function App() {
             <Route path="/tactics" element={<TacticsPage />} />
             <Route path="/lessons" element={<LessonsPage />} />
             <Route path="/lessons/:motif" element={<LessonsPage />} />
+            <Route path="/strategy" element={<StrategyPage />} />
+            <Route path="/strategy/:lessonId" element={<StrategyPage />} />
+            <Route path="/calculation" element={<CalculationPage />} />
+            <Route path="/masters" element={<MastersPage />} />
+            <Route path="/masters/:gameId" element={<MastersPage />} />
+            <Route path="/analysis" element={<AnalysisPage />} />
             <Route path="/openings" element={<OpeningsPage />} />
             <Route path="/openings/:lineId" element={<OpeningsPage />} />
             <Route path="/vision" element={<VisionPage />} />

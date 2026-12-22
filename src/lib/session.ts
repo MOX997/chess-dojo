@@ -12,16 +12,16 @@ import { createStore, useStore } from './store';
 export const isolate = (text: string): string => `\u2066${text}\u2069`;
 
 export const BLOCK_INFO: Record<BlockKind, { title: string; route: string; text: string }> = {
-  vision: { title: 'حفظ الرقعة', route: '/vision', text: 'أسماء المربعات وألوانها' },
-  tactics: { title: 'تكتيك بطيء + بنك الأخطاء', route: '/tactics?daily=1', text: 'احسب للنهاية قبل أن تلعب' },
+  vision: { title: 'رؤية الرقعة والقطع المعلّقة', route: '/vision', text: 'المربعات والقطع المهددة' },
+  tactics: { title: 'تكتيك وحساب + بنك الأخطاء', route: '/tactics?daily=1', text: 'احسب رد الخصم قبل أن تلعب' },
   endgames: { title: 'معمل النهايات', route: '/endgames', text: 'بديل التكتيك مرة كل أسبوع' },
   openings: { title: 'تدريب الافتتاحيات', route: '/openings', text: 'الأفكار قبل الحفظ' },
-  play: { title: `مباراتان ${isolate('10+0')}`, route: '/play?mode=strict', text: 'تركيز كامل بدون مساعدة' },
+  play: { title: `مباراتان ${isolate('10+5')}`, route: '/play?mode=strict', text: 'تركيز كامل بدون مساعدة وبزيادة وقت' },
   review: { title: 'مراجعة بعقلك أولًا', route: '/review', text: 'صحّح أخطاءك قبل أن ترى المحرك' },
 };
 
-/** "مباراة 10+0" or "مباراتان 10+0", and the plain title for every other block. */
-export const blockTitle = (b: Pick<SessionBlock, 'kind' | 'games'>): string => (b.kind === 'play' && b.games === 1 ? `مباراة ${isolate('10+0')}` : BLOCK_INFO[b.kind].title);
+/** "مباراة 10+5" or "مباراتان 10+5", and the plain title for every other block. */
+export const blockTitle = (b: Pick<SessionBlock, 'kind' | 'games'>): string => (b.kind === 'play' && b.games === 1 ? `مباراة ${isolate('10+5')}` : BLOCK_INFO[b.kind].title);
 
 type PlanRow = readonly [kind: BlockKind, minutes: number];
 
@@ -223,8 +223,19 @@ function emptyLog(mode: SessionMode, endgameDay: boolean): DailyLog {
 export function withoutBoardDrill(log: DailyLog, rating: number): DailyLog {
   if (needsBoardDrill(rating) || !log.blocks.some((b) => b.kind === 'vision' && !b.done)) return log;
   const here = log.blocks[log.current];
-  const blocks = log.blocks.filter((b) => b.kind !== 'vision' || b.done);
-  const current = blocks.includes(here) ? blocks.indexOf(here) : blocks.findIndex((b) => !b.done);
+  const droppedSec = log.blocks.filter((b) => b.kind === 'vision' && !b.done).reduce((sum, b) => sum + b.targetSec, 0);
+  const kept = log.blocks.filter((b) => b.kind !== 'vision' || b.done);
+  // Redistribute dropped vision minutes back into tactics/review so a 30m session stays 30m, not 27m.
+  const tacticsIdx = kept.findIndex((b) => b.kind === 'tactics' || b.kind === 'endgames');
+  const reviewIdx = kept.findIndex((b) => b.kind === 'review');
+  const blocks = kept.map((b, i) => {
+    if (droppedSec <= 0) return b;
+    if (i === tacticsIdx && reviewIdx >= 0) return { ...b, targetSec: b.targetSec + Math.round((droppedSec * 2) / 3) };
+    if (i === reviewIdx && tacticsIdx >= 0) return { ...b, targetSec: b.targetSec + (droppedSec - Math.round((droppedSec * 2) / 3)) };
+    if (i === tacticsIdx || (tacticsIdx < 0 && i === reviewIdx)) return { ...b, targetSec: b.targetSec + droppedSec };
+    return b;
+  });
+  const current = kept.includes(here) ? kept.indexOf(here) : blocks.findIndex((b) => !b.done);
   return { ...log, blocks, current: Math.max(0, current), completed: log.completed || blocks.every((b) => b.done) };
 }
 

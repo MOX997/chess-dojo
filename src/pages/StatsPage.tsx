@@ -15,7 +15,7 @@ import { countsForStreak } from '@/lib/session';
 import { useProfile } from '@/lib/settings';
 
 const PHASE_AR: Record<Phase, string> = { opening: 'الافتتاح', middlegame: 'وسط المباراة', endgame: 'النهاية' };
-const PHASE_LINK: Record<Phase, string> = { opening: '/openings', middlegame: '/tactics', endgame: '/endgames' };
+const PHASE_LINK: Record<Phase, string> = { opening: '/openings', middlegame: '/strategy', endgame: '/endgames' };
 const shortDate = (at: number): string => new Date(at).toLocaleDateString('ar-EG-u-nu-latn', { day: 'numeric', month: 'short' });
 
 export default function StatsPage() {

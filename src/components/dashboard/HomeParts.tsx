@@ -1,4 +1,4 @@
-import { BookOpen, Check, ChevronLeft, Download, Flame, GraduationCap, History, RotateCcw, Swords, Target, type LucideIcon } from 'lucide-react';
+import { BookOpen, Castle, Check, ChevronLeft, Download, Flame, GraduationCap, History, RotateCcw, Swords, Target, type LucideIcon } from 'lucide-react';
 import { useMemo } from 'react';
 import { Link } from 'react-router';
 import { countNoun } from '@/coach/arabic';
@@ -143,6 +143,8 @@ export function Waiting({ data, weak }: { data: TrainingData; weak: Skill | null
   if (data.dueCards) items.push({ to: '/mistakes', icon: RotateCcw, color: PAGE_COLOR.mistakes, title: countNoun(data.dueCards, 'خطأ واحد مستحق', 'خطآن مستحقان', 'أخطاء مستحقة', 'خطأ مستحقًا'), text: 'من مبارياتك. حلّها قبل أن تتكرر.' });
   const lines = badges['/openings'] ?? 0;
   if (lines) items.push({ to: '/openings/run?set=due', icon: BookOpen, color: PAGE_COLOR.openings, title: countNoun(lines, 'خط افتتاح مستحق', 'خطا افتتاح مستحقان', 'خطوط افتتاح مستحقة', 'خط افتتاح مستحقًا'), text: 'دقيقة لكل خط تكفي ليبقى في ذاكرتك.' });
+  const endDue = badges['/endgames'] ?? 0;
+  if (endDue) items.push({ to: '/endgames', icon: Castle, color: PAGE_COLOR.endgames, title: countNoun(endDue, 'نهاية مستحقة للمراجعة', 'نهايتان مستحقتان للمراجعة', 'نهايات مستحقة للمراجعة', 'نهاية مستحقة للمراجعة'), text: 'راجعها ضد Stockfish لتبقى راسخة في ذاكرتك.' });
   const games = badges['/review'] ?? 0;
   if (games) items.push({ to: '/review', icon: History, color: PAGE_COLOR.review, title: countNoun(games, 'مباراة تنتظر المراجعة', 'مباراتان تنتظران المراجعة', 'مباريات تنتظر المراجعة', 'مباراة تنتظر المراجعة'), text: 'صحّح أخطاءك بنفسك قبل أن ترى الحل.' });
   if (!settings.chesscomUser && !settings.lichessUser) items.push({ to: '/review', icon: Download, color: PAGE_COLOR.stats, title: 'هات مبارياتك', text: 'اكتب اسمك في Chess.com أو Lichess، ونحلل آخر مبارياتك.' });

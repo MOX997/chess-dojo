@@ -45,7 +45,8 @@ export interface Settings {
   /** 'auto' follows the 1100–1500 rule from the training plan. */
   blunderGuard: 'auto' | 'on' | 'off';
   antiTilt: boolean;
-  antiGuess: boolean;
+  /** 'auto' enables anti-guessing from 1100+; boolean values from older saves remain supported. */
+  antiGuess: 'auto' | 'on' | 'off' | boolean;
   timeCoach: boolean;
   sessionMode: SessionMode;
   sidebarCollapsed: boolean;
@@ -210,6 +211,10 @@ export type ProgressKind =
   | 'opening'
   | 'lesson'
   | 'trap'
+  | 'strategy'
+  | 'calculation'
+  | 'masterGame'
+  | 'woodpecker'
   | 'guard'
   | 'rating';
 

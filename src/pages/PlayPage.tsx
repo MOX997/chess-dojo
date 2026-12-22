@@ -10,7 +10,7 @@ import { uid, type Color } from '@/lib/chessUtils';
 import { pendingReview, saveFinishedGame, type SavedGame } from '@/lib/games';
 import { LEVELS } from '@/lib/rating';
 import { useTrainingTimer } from '@/lib/session';
-import { clampRating, contentRating, guardActive, openContent, updateSettings, useProfile } from '@/lib/settings';
+import { clampRating, guardActive, updateSettings, useProfile } from '@/lib/settings';
 import { playSound } from '@/lib/soundManager';
 import { GameScreen } from './play/GameScreen';
 import { clearLiveGame, readLiveGame, type LiveGame } from './play/liveGame';
@@ -30,12 +30,14 @@ export interface PlayPreset {
 }
 
 type Mode = 'strict' | 'sparring';
-type TimeChoice = 'none' | '10' | '15';
+type TimeChoice = 'none' | '10' | '10+5' | '15' | '30';
 type ColorChoice = 'random' | 'w' | 'b';
 
 const TIME: Record<Exclude<TimeChoice, 'none'>, { initialMs: number; incrementMs: number }> = {
   '10': { initialMs: 600_000, incrementMs: 0 },
+  '10+5': { initialMs: 600_000, incrementMs: 5_000 },
   '15': { initialMs: 900_000, incrementMs: 10_000 },
+  '30': { initialMs: 1_800_000, incrementMs: 0 },
 };
 
 const roundTo = (n: number, step: number) => Math.round(n / step) * step;
@@ -201,14 +203,14 @@ function Lobby({
   const [elo, setElo] = useState(roundTo(clampRating(rating), 50));
   const [full, setFull] = useState(Boolean(preset?.fullStrength));
   const [color, setColor] = useState<ColorChoice>(preset?.playerColor ?? 'random');
-  const [time, setTime] = useState<TimeChoice>(preset || initialMode === 'sparring' ? 'none' : '10');
+  const defaultStrictTime: TimeChoice = rating >= 1500 ? '15' : '10+5';
+  const [time, setTime] = useState<TimeChoice>(preset || initialMode === 'sparring' ? 'none' : defaultStrictTime);
   const [guard, setGuard] = useState(guardDefault);
   const locked = useLiveQuery(async () => (settings.antiTilt ? pendingReview() : null), [settings.antiTilt]);
-  const allow15 = contentRating({ rating, settings }) >= 2000 || elo >= 2000;
 
   const pickMode = (next: Mode) => {
     setMode(next);
-    if (next === 'strict' && time === 'none') setTime('10');
+    if (next === 'strict' && time === 'none') setTime(defaultStrictTime);
     if (next === 'sparring') setTime('none');
   };
 
@@ -267,7 +269,7 @@ function Lobby({
             icon={Target}
             title="اختبار صارم"
             text="كأنها مباراة حقيقية. النتيجة تغيّر تقييمك."
-            points={['10+0', 'بدون تلميحات', 'نقلات مسبقة']}
+            points={['10+5 / 15+10', 'بدون تلميحات', 'نقلات مسبقة']}
             onClick={() => pickMode('strict')}
           />
           <ModeCard
@@ -366,19 +368,14 @@ function Lobby({
                 options={[
                   ...(mode === 'sparring' ? [{ value: 'none' as const, label: 'بدون وقت' }] : []),
                   { value: '10' as const, label: <bdi dir="ltr">10+0</bdi> },
-                  { value: '15' as const, label: <bdi dir="ltr">15+10</bdi>, disabled: !allow15 },
+                  { value: '10+5' as const, label: <bdi dir="ltr">10+5</bdi> },
+                  { value: '15' as const, label: <bdi dir="ltr">15+10</bdi> },
+                  { value: '30' as const, label: <bdi dir="ltr">30+0</bdi> },
                 ]}
               />
-              {!allow15 && (
-                <p className="mt-1.5 flex flex-wrap items-center gap-x-2 text-sm text-mute">
-                  <span>
-                    نظام <bdi dir="ltr">15+10</bdi> يُفتح عند 2000.
-                  </span>
-                  <button type="button" onClick={() => void openContent(2000)} className="min-h-8 font-bold text-brand-hi underline underline-offset-4">
-                    افتحه الآن
-                  </button>
-                </p>
-              )}
+              <p className="mt-1.5 text-sm text-mute">
+                الزيادة (<bdi dir="ltr">10+5</bdi> أو <bdi dir="ltr">15+10</bdi>) تمنحك وقتًا لتطبيق فحص <bdi dir="ltr">CCA</bdi> والحساب بدون استعجال في النهايات.
+              </p>
             </div>
 
             {mode === 'sparring' && (

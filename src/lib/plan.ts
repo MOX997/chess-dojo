@@ -7,7 +7,7 @@ import { countNoun, isolated } from '@/coach/arabic';
 import { MOTIF_AR } from '@/coach/motifs';
 import { db, type BlockKind, type GameRecord, type SessionMode } from '@/db/dojoDb';
 import { fenAfter, sideOf, START_FEN, turnOf, type Side } from './chessUtils';
-import { ENDGAMES, endgameProgress, positionKeyOf, type EndgameDrill } from './endgames';
+import { dueEndgames, ENDGAMES, endgameProgress, positionKeyOf, type EndgameDrill } from './endgames';
 import { pendingReview } from './games';
 import { hasFullAnalysis, shelfDate } from './gameShelf';
 import { demoOf, lessonOfTheDay } from './lessons';
@@ -82,6 +82,16 @@ export async function blockTarget(kind: BlockKind): Promise<BlockTarget> {
     }
     if (kind === 'endgames') {
       const progress = await endgameProgress();
+      const due = dueEndgames(progress);
+      if (due.length) {
+        const first = due[0];
+        const pos = first.drill.positions[first.index];
+        return {
+          route: `/endgames/${first.drill.id}`,
+          detail: `مراجعة نهاية مستحقة: ${first.drill.title}`,
+          board: { fen: pos.fen, side: sideOf(pos.side) },
+        };
+      }
       const drill = nextEndgame(progress, profile.rating);
       if (!drill) return fallback;
       const position = drill.positions.find((_, i) => !progress.get(positionKeyOf(drill, i))?.solved) ?? drill.positions[0];

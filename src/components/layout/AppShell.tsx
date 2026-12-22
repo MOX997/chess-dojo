@@ -81,8 +81,8 @@ function Sidebar({ collapsed, fixed, path }: { collapsed: boolean; /** No room t
       <nav className="flex-1 overflow-y-auto px-2">
         {navFor(profile.rating).map((group, g) => (
           <Fragment key={g}>
-            {group.title && (collapsed ? <hr className="mx-3 my-2 border-white/8" /> : <div className="px-3 pt-3 pb-1 text-xs font-bold text-mute">{group.title}</div>)}
-            {!group.title && g > 0 && <hr className="mx-3 my-2 border-white/8" />}
+            {group.title && (collapsed ? <hr className="mx-3 my-1.5 border-white/8" /> : <div className="px-3 pt-2 pb-0.5 text-xs font-bold text-mute">{group.title}</div>)}
+            {!group.title && g > 0 && <hr className="mx-3 my-1.5 border-white/8" />}
             {group.items.map((item) => {
               const active = isActive(item, path);
               const count = badges[item.to] ?? 0;
@@ -92,7 +92,7 @@ function Sidebar({ collapsed, fixed, path }: { collapsed: boolean; /** No room t
                   to={item.to}
                   title={collapsed ? item.label : undefined}
                   className={cx(
-                    'relative flex min-h-10.5 items-center gap-3 rounded-lg px-3 font-bold transition-colors',
+                    'relative flex min-h-9 items-center gap-2.5 rounded-lg px-3 text-[15px] font-bold transition-colors',
                     collapsed && 'justify-center px-0!',
                     active ? 'bg-white/10 text-ink' : 'text-soft hover:bg-white/6 hover:text-ink',
                   )}

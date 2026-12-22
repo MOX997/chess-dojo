@@ -1,4 +1,4 @@
-import { Check, ChevronRight, Copy, FlipVertical2, Play, Sparkles, Undo2 } from 'lucide-react';
+import { Check, ChevronRight, Copy, FlipVertical2, Microscope, Play, Sparkles, Undo2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { BADGES, BadgeIcon } from '@/components/board/BadgeIcon';
@@ -184,7 +184,10 @@ export function Explorer({ game, analysis, initialPly }: { game: GameRecord; ana
                 العب من هنا
               </Button>
             </div>
-            <div className="flex items-center gap-1">
+            <div className="flex flex-wrap items-center gap-1">
+              <Button size="sm" variant="ghost" icon={Microscope} title="افتح الوضع في رقعة التحليل الحرة" onClick={() => navigate(`/analysis?fen=${encodeURIComponent(fen)}`)}>
+                تحليل حر
+              </Button>
               <Button size="sm" variant="ghost" icon={copied === 'fen' ? Check : Copy} title="نسخ FEN للوضع الحالي" onClick={() => copyText('fen', fen)}>
                 {copied === 'fen' ? 'تم نسخ FEN' : 'نسخ FEN'}
               </Button>

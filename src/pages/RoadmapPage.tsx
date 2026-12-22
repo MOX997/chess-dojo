@@ -71,7 +71,7 @@ export default function RoadmapPage() {
                     </li>
                   ))}
                 </ul>
-                {ahead && s.id >= 3 && (
+                {ahead && s.id >= 2 && (
                   opened ? (
                     <p className="mt-3 text-sm font-semibold text-brand-hi">محتوى هذه المرحلة مفتوح عندك.</p>
                   ) : (

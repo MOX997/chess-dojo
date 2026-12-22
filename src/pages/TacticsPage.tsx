@@ -2,7 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { FileUp, SlidersHorizontal } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
-import { Button, Card, Chip, IconButton, Modal, Spinner, Stat, Toggle } from '@/components/ui';
+import { Button, Card, Chip, IconButton, Modal, Segmented, Spinner, Stat } from '@/components/ui';
 import { Solver, type SolverResult, type SolverTask } from '@/components/tactics/Solver';
 import { isTacticMotif, MOTIF_AR, TACTIC_MOTIFS, type TacticMotif } from '@/coach/motifs';
 import { countNoun } from '@/coach/arabic';
@@ -11,7 +11,7 @@ import { dueCards, gradeCard, taskFromCard } from '@/lib/mistakes';
 import { importPuzzleFile, loadPuzzles, pickPuzzle, puzzlesComingBack, weaknessWeights, type MotifWeights, type Puzzle } from '@/lib/puzzles';
 import { nextRating, PUZZLE_K } from '@/lib/rating';
 import { useTrainingTimer } from '@/lib/session';
-import { getProfile, updateProfile, updateSettings, useProfile } from '@/lib/settings';
+import { antiGuessActive, antiGuessMode, getProfile, updateProfile, updateSettings, useProfile } from '@/lib/settings';
 import { startOfDay } from '@/lib/srs';
 
 type Current = { kind: 'puzzle'; puzzle: Puzzle; again: boolean; task: SolverTask } | { kind: 'card'; card: MistakeCard; task: SolverTask };
@@ -133,7 +133,7 @@ export default function TacticsPage() {
       <Solver
         key={current.task.key}
         task={current.task}
-        antiGuess={settings.antiGuess && current.kind === 'puzzle'}
+        antiGuess={antiGuessActive(settings, profile.rating) && current.kind === 'puzzle'}
         onResult={onResult}
         onNext={() => void serve(puzzles, motif)}
         extra={
@@ -170,7 +170,7 @@ export default function TacticsPage() {
         onClose={() => setPanel(false)}
         motif={motif}
         total={puzzles.length}
-        antiGuess={settings.antiGuess}
+        antiGuess={antiGuessMode(settings.antiGuess)}
         onMotif={(m) => {
           setMotif(m);
           setPanel(false);
@@ -197,7 +197,7 @@ function OptionsModal({
   onClose: () => void;
   motif: TacticMotif | null;
   total: number;
-  antiGuess: boolean;
+  antiGuess: 'auto' | 'on' | 'off';
   onMotif: (motif: TacticMotif | null) => void;
   onImported: () => Promise<void>;
 }) {
@@ -227,12 +227,20 @@ function OptionsModal({
   return (
     <Modal open={open} onClose={onClose} title="خيارات التكتيك">
       <div className="space-y-5">
-        <Toggle
-          checked={antiGuess}
-          onChange={(value) => void updateSettings({ antiGuess: value })}
-          label="منع التخمين"
-          hint="قبل أن تُلعب نقلتك الأولى، تلعب أنت رد الخصم الذي تتوقعه."
-        />
+        <div>
+          <div className="mb-1.5 font-bold">منع التخمين (توقّع رد الخصم)</div>
+          <Segmented<'auto' | 'on' | 'off'>
+            label="منع التخمين"
+            value={antiGuess}
+            onChange={(value) => void updateSettings({ antiGuess: value })}
+            options={[
+              { value: 'auto', label: 'تلقائي من 1100' },
+              { value: 'on', label: 'دائمًا' },
+              { value: 'off', label: 'مغلق' },
+            ]}
+          />
+          <p className="mt-1 text-sm text-mute">قبل أن تُلعب نقلتك الأولى، تلعب أنت رد الخصم الذي تتوقعه.</p>
+        </div>
         <div>
           <h3 className="mb-2 font-bold">الموضوع</h3>
           <div className="flex flex-wrap gap-2">
