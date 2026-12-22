@@ -1,8 +1,8 @@
 import { Check, CircleAlert, Download, LoaderCircle, RefreshCw } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { countNoun } from '@/coach/arabic';
 import { Button, Card, cx, Segmented } from '@/components/ui';
-import { ACCOUNT_FIELD, cleanUsername, fetchLatest, FetchGamesError, SITE_NAME, type Site } from '@/lib/onlineGames';
+import { ACCOUNT_FIELD, cleanUsername, fetchLatest, FetchGamesError, SITE_NAME, trimFetchedWaiting, type Site } from '@/lib/onlineGames';
 import { markChecked } from '@/lib/newGames';
 import { updateSettings, useSettings } from '@/lib/settings';
 
@@ -13,6 +13,17 @@ const TINT: Record<Site, string> = { chesscom: '#81b64c', lichess: '#d7d2c9' };
 /** One box per site: type the name, confirm, and the latest games land in the list below. */
 export function AccountBoxes() {
   const settings = useSettings();
+  const [refreshTick, setRefreshTick] = useState(0);
+
+  const changeCount = (fetchCount: number) => {
+    const prev = settings.fetchCount;
+    void (async () => {
+      await updateSettings({ fetchCount });
+      if (fetchCount < prev) await trimFetchedWaiting(fetchCount);
+      else if (fetchCount > prev && (settings.chesscomUser || settings.lichessUser)) setRefreshTick((n) => n + 1);
+    })();
+  };
+
   return (
     <Card
       title="هات مبارياتك"
@@ -21,7 +32,7 @@ export function AccountBoxes() {
         <Segmented<number>
           label="كم مباراة"
           value={settings.fetchCount}
-          onChange={(fetchCount) => void updateSettings({ fetchCount })}
+          onChange={changeCount}
           className="w-32"
           options={[
             { value: 3, label: '3' },
@@ -32,20 +43,23 @@ export function AccountBoxes() {
       }
     >
       <div className="grid gap-3 sm:grid-cols-2">
-        <AccountBox site="chesscom" />
-        <AccountBox site="lichess" />
+        <AccountBox site="chesscom" refreshTick={refreshTick} />
+        <AccountBox site="lichess" refreshTick={refreshTick} />
       </div>
-      <p className="mt-3 text-sm text-mute">يكفي اسم المستخدم، بدون كلمة مرور. تصل آخر {countNoun(settings.fetchCount, 'مباراة', 'مباراتين', 'مباريات', 'مباراة')} وتُحلَّل وحدها، والجديد يصل كلما فتحت التطبيق.</p>
+      <p className="mt-3 text-sm text-mute">
+        يكفي اسم المستخدم، بدون كلمة مرور. تصل آخر {countNoun(settings.fetchCount, 'مباراة', 'مباراتين', 'مباريات', 'مباراة')} وتُحلَّل وحدها. (مباريات البوتات في Chess.com لا ينشرها الموقع تلقائيًا — يمكنك لصقها عبر <bdi dir="ltr">PGN</bdi>.)
+      </p>
     </Card>
   );
 }
 
-function AccountBox({ site }: { site: Site }) {
+function AccountBox({ site, refreshTick }: { site: Site; refreshTick: number }) {
   const settings = useSettings();
   const saved = settings[ACCOUNT_FIELD[site]];
   const [name, setName] = useState(saved);
   const [status, setStatus] = useState<Status>({ kind: 'idle' });
   const abort = useRef<AbortController | null>(null);
+  const lastTick = useRef(refreshTick);
 
   useEffect(() => setName(saved), [saved]);
   useEffect(() => () => abort.current?.abort(), []);
@@ -54,33 +68,47 @@ function AccountBox({ site }: { site: Site }) {
   const changed = user.toLowerCase() !== saved.toLowerCase();
   const busy = status.kind === 'busy';
 
-  const run = async () => {
-    if (!user || busy) return;
-    const control = new AbortController();
-    abort.current = control;
-    setStatus({ kind: 'busy' });
-    try {
-      const { found, added } = await fetchLatest(site, user, settings.fetchCount, control.signal);
-      if (user !== saved) await updateSettings({ [ACCOUNT_FIELD[site]]: user });
-      markChecked(site, user);
-      setStatus({
-        kind: 'ok',
-        text: added
-          ? `${added === 1 ? 'وصلت مباراة جديدة' : `وصلت ${countNoun(added, '', 'مباراتان جديدتان', 'مباريات جديدة', 'مباراة جديدة')}`}، والتحليل بدأ.`
-          : `لا جديد: آخر ${countNoun(found, 'مباراة', 'مباراتين', 'مباريات', 'مباراة')} عندك بالفعل.`,
-      });
-    } catch (error) {
-      if (control.signal.aborted) return;
-      setStatus({ kind: 'bad', text: error instanceof FetchGamesError ? error.message : 'حدث خطأ غير متوقع. حاول مرة أخرى.' });
-    }
-  };
+  const run = useCallback(
+    async (countOverride?: number) => {
+      if (!user) return;
+      abort.current?.abort();
+      const control = new AbortController();
+      abort.current = control;
+      setStatus({ kind: 'busy' });
+      const count = countOverride ?? settings.fetchCount;
+      try {
+        const { found, added } = await fetchLatest(site, user, count, control.signal);
+        if (user !== saved) await updateSettings({ [ACCOUNT_FIELD[site]]: user });
+        markChecked(site, user);
+        setStatus({
+          kind: 'ok',
+          text: added
+            ? `${added === 1 ? 'وصلت مباراة جديدة' : `وصلت ${countNoun(added, '', 'مباراتان جديدتان', 'مباريات جديدة', 'مباراة جديدة')}`}، والتحليل بدأ.`
+            : site === 'chesscom'
+              ? `لا جديد الآن: آخر ${countNoun(found, 'مباراة', 'مباراتين', 'مباريات', 'مباراة')} عندك. (قد يتأخر Chess.com دقيقة بعد نهاية المباراة، ولا ينشر مباريات البوتات)`
+              : `لا جديد: آخر ${countNoun(found, 'مباراة', 'مباراتين', 'مباريات', 'مباراة')} عندك بالفعل.`,
+        });
+      } catch (error) {
+        if (control.signal.aborted) return;
+        setStatus({ kind: 'bad', text: error instanceof FetchGamesError ? error.message : 'حدث خطأ غير متوقع. حاول مرة أخرى.' });
+      }
+    },
+    [saved, settings.fetchCount, site, user],
+  );
+
+  // When the user increases fetchCount (e.g. 3 → 5), fetch the saved account right away.
+  useEffect(() => {
+    if (refreshTick === lastTick.current) return;
+    lastTick.current = refreshTick;
+    if (saved && !changed) void run(settings.fetchCount);
+  }, [refreshTick, saved, changed, run, settings.fetchCount]);
 
   return (
     <form
       className="flex flex-col gap-2 rounded-xl bg-black/20 p-3"
       onSubmit={(e) => {
         e.preventDefault();
-        void run();
+        if (!busy) void run();
       }}
     >
       <label htmlFor={`user-${site}`} className="flex items-center gap-2 font-extrabold">

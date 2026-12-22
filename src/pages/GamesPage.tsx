@@ -10,6 +10,7 @@ import { warmUpEngine } from '@/engine/stockfishService';
 import type { Color } from '@/lib/chessUtils';
 import { queueGames, useAnalysisQueue } from '@/lib/analysisQueue';
 import { KEEP_ANALYSED, setKeep, shelfDate } from '@/lib/gameShelf';
+import { checkNewGames } from '@/lib/newGames';
 import { SITE_NAME } from '@/lib/onlineGames';
 import { detectSide, parseMany, toGameRecord } from '@/lib/pgn';
 import { knownNames, updateSettings, useSettings } from '@/lib/settings';
@@ -30,6 +31,9 @@ export default function GamesPage() {
   const [shown, setShown] = useState(25);
   const games = useLiveQuery(async () => (await db.games.toArray()).filter((g) => !g.deletedAt && !g.archived), []);
   useEffect(warmUpEngine, []);
+  useEffect(() => {
+    void checkNewGames();
+  }, []);
 
   const { waiting, reviewed, idle } = useMemo(() => {
     const newest = (a: GameRecord, b: GameRecord) => shelfDate(b) - shelfDate(a);

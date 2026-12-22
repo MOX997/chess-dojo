@@ -23,7 +23,7 @@ async function get(url: string, accept: string, signal?: AbortSignal): Promise<R
   const timeout = AbortSignal.timeout(25_000);
   let response: Response;
   try {
-    response = await fetch(url, { headers: { accept }, cache: 'no-cache', signal: signal ? AbortSignal.any([signal, timeout]) : timeout });
+    response = await fetch(url, { headers: { accept }, cache: 'no-store', signal: signal ? AbortSignal.any([signal, timeout]) : timeout });
   } catch (error) {
     if (signal?.aborted) throw error;
     throw new FetchGamesError(timeout.aborted ? 'تأخر رد الموقع. حاول مرة أخرى.' : 'لم أصل إلى الموقع. تأكد من اتصال الإنترنت.');
@@ -103,7 +103,31 @@ export async function fetchLatest(site: Site, user: string, count: number, signa
   if (!games.length) throw new FetchGamesError('الاسم صحيح، لكن لا توجد مباريات شطرنج عادية منتهية.');
   const records = toRecords(games, user, site);
   const known = await db.games.bulkGet(records.map((r) => r.id));
-  const fresh = records.filter((_, i) => !known[i] || (known[i].deletedAt && !quiet));
+  const fresh = records.filter((_, i) => !known[i] || ((known[i].deletedAt || known[i].archived) && !quiet));
   if (fresh.length) await db.games.bulkPut(fresh);
-  return { found: games.length, added: fresh.length };
+  return { found: records.length, added: fresh.length };
+}
+
+/**
+ * When the player lowers fetchCount (e.g. from 5 back to 3), trims excess unreviewed, unpinned
+ * online games beyond the newest `limit` so the waiting list matches what they asked for.
+ * Analysed games are archived (keeping stats & mistake cards); unanalysed ones are soft-deleted
+ * so they leave the queue cleanly and can be fetched again if the player raises the count later.
+ */
+export async function trimFetchedWaiting(limit: number): Promise<number> {
+  const all = await db.games.toArray();
+  const waitingOnline = all
+    .filter((g) => !g.deletedAt && !g.archived && !g.keep && Boolean(g.site) && g.reviewStatus !== 'done')
+    .sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0));
+  const excess = waitingOnline.slice(Math.max(0, limit));
+  if (!excess.length) return 0;
+  const now = Date.now();
+  await Promise.all(
+    excess.map((g) =>
+      g.analysis?.moves.length
+        ? db.games.update(g.id, { archived: true, queuedAt: undefined, updatedAt: now })
+        : db.games.update(g.id, { deletedAt: now, queuedAt: undefined, updatedAt: now }),
+    ),
+  );
+  return excess.length;
 }

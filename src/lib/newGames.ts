@@ -6,7 +6,7 @@ import { ACCOUNT_FIELD, fetchLatest, type Site } from './onlineGames';
 import { scoped } from './players';
 import { getSettings } from './settings';
 
-const PAUSE = 15 * 60_000;
+const PAUSE = 2 * 60_000;
 const key = (site: Site): string => scoped(`dojo-checked-${site}`);
 
 export function markChecked(site: Site, user: string, now = Date.now()): void {

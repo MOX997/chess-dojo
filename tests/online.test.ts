@@ -5,7 +5,7 @@ import type { GameAnalysis } from '@/engine/gameAnalyzer';
 import { queuedGames, queueGames, engineIsNeeded } from '@/lib/analysisQueue';
 import { hasFullAnalysis, KEEP_ANALYSED, needsAnalysis, setKeep, tidyGames, toArchive } from '@/lib/gameShelf';
 import { checkNewGames } from '@/lib/newGames';
-import { cleanUsername, fetchLatest, FetchGamesError } from '@/lib/onlineGames';
+import { cleanUsername, fetchLatest, FetchGamesError, trimFetchedWaiting } from '@/lib/onlineGames';
 import { blockTarget } from '@/lib/plan';
 import { DEFAULT_SETTINGS, profileStore } from '@/lib/settings';
 
@@ -64,6 +64,15 @@ describe('games from Chess.com', () => {
     await db.games.update(first.id, { deletedAt: Date.now() });
     expect((await fetchLatest('chesscom', 'SampleHero', 3, undefined, true)).added).toBe(0);
     expect((await fetchLatest('chesscom', 'SampleHero', 3)).added).toBe(1);
+  });
+
+  it('trims excess unreviewed fetched games when the player lowers the count (e.g. 5 to 3)', async () => {
+    answer({ '/games/archives': months, '/games/2026/12': { games: [1, 2, 3, 4, 5].map((n) => chessCom(n, 1_766_000_000 + n * 100)) } });
+    expect(await fetchLatest('chesscom', 'SampleHero', 5)).toEqual({ found: 5, added: 5 });
+    expect(await trimFetchedWaiting(3)).toBe(2);
+    const remaining = (await db.games.toArray()).filter((g) => !g.deletedAt && !g.archived);
+    expect(remaining).toHaveLength(3);
+    expect(remaining.map((g) => g.createdAt / 1000).sort((a, b) => b - a)).toEqual([1_766_000_500, 1_766_000_400, 1_766_000_300]);
   });
 
   it('leaves out other chess variants and games without moves', async () => {
@@ -212,7 +221,7 @@ describe('analysis queue', () => {
     expect((await queuedGames()).map((g) => g.id)).toEqual(['b', 'a']);
   });
   it('leaves the engine to the pages where the player needs it', () => {
-    expect(['/play', '/tactics', '/mistakes', '/review/abc', '/endgames/lucena', '/lessons/fork', '/openings/traps'].every(engineIsNeeded)).toBe(true);
-    expect(['/', '/review', '/openings', '/openings/italian', '/lessons', '/endgames', '/stats', '/settings', '/more'].some(engineIsNeeded)).toBe(false);
+    expect(['/play', '/tactics', '/mistakes', '/analysis', '/calculation', '/review/abc', '/endgames/lucena', '/lessons/fork', '/strategy/pawn-breaks', '/openings/traps'].every(engineIsNeeded)).toBe(true);
+    expect(['/', '/review', '/openings', '/openings/italian', '/lessons', '/strategy', '/endgames', '/stats', '/settings', '/more'].some(engineIsNeeded)).toBe(false);
   });
 });
