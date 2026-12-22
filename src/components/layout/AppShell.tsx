@@ -2,8 +2,8 @@ import { ChevronsLeft, ChevronsRight, Flame, RefreshCw } from 'lucide-react';
 import { Fragment, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 import { NavLink, useLocation } from 'react-router';
 import { useRegisterSW } from 'virtual:pwa-register/react';
-import { Button, cx, IconButton, Spinner } from '@/components/ui';
-import { APK_URL, openUpdate, useUpdatePhase, watchForUpdates } from '@/lib/appUpdate';
+import { Button, cx, IconButton, ProgressBar, Spinner } from '@/components/ui';
+import { APK_URL, openUpdate, useUpdateState, watchForUpdates } from '@/lib/appUpdate';
 import { APP_NAME, APP_TAGLINE } from '@/lib/brand';
 import { useStreak } from '@/lib/hooks';
 import { isNative } from '@/lib/native';
@@ -184,42 +184,76 @@ function BottomNav({ path }: { path: string }) {
   );
 }
 
-/** In a browser. A new version opens when the player says so, or with the next start, never in the middle of a game. */
+/** In a browser. Checks for new SW builds on focus/reconnect; never interrupts a game. */
 function SiteUpdate() {
+  const regRef = useRef<ServiceWorkerRegistration | null>(null);
+  const lastCheck = useRef(0);
   const {
     needRefresh: [needRefresh, setNeedRefresh],
     updateServiceWorker,
-  } = useRegisterSW();
+  } = useRegisterSW({
+    onRegisteredSW(_url, reg) {
+      regRef.current = reg ?? null;
+    },
+  });
+
+  useEffect(() => {
+    const check = () => {
+      const now = Date.now();
+      if (!regRef.current || now - lastCheck.current < 120_000) return;
+      lastCheck.current = now;
+      void regRef.current.update().catch(() => undefined);
+    };
+    const onVis = () => document.visibilityState === 'visible' && check();
+    document.addEventListener('visibilitychange', onVis);
+    window.addEventListener('online', check);
+    return () => {
+      document.removeEventListener('visibilitychange', onVis);
+      window.removeEventListener('online', check);
+    };
+  }, []);
+
   if (!needRefresh) return null;
   return (
-    <UpdateBar text="نسخة جديدة من التطبيق جاهزة." onLater={() => setNeedRefresh(false)}>
+    <UpdateBar text="تحديث جديد جاهز." onLater={() => setNeedRefresh(false)}>
       <Button size="sm" variant="primary" onClick={() => void updateServiceWorker(true)}>
-        تحديث
+        تحديث الآن
       </Button>
     </UpdateBar>
   );
 }
 
-/** In the Android app, which brings its own updates (lib/appUpdate). */
+/** In the Android app, which brings its own OTA updates without reinstalling the APK (lib/appUpdate). */
 function PhoneUpdate() {
-  const phase = useUpdatePhase();
+  const { phase, version, progress } = useUpdateState();
   const immersive = useIsImmersive();
   const busy = useRef(immersive);
-  const [later, setLater] = useState(false);
+  const [hiddenDownload, setHiddenDownload] = useState<string | null>(null);
+  const [hiddenReady, setHiddenReady] = useState<string | null>(null);
   useEffect(() => void (busy.current = immersive), [immersive]);
   useEffect(() => watchForUpdates(() => busy.current), []);
-  if (later) return null;
-  if (phase === 'ready')
+
+  if (phase === 'downloading' && hiddenDownload !== version) {
+    const pct = Math.round(progress * 100);
     return (
-      <UpdateBar text="نسخة جديدة من التطبيق جاهزة." onLater={() => setLater(true)}>
+      <UpdateBar
+        text={`جارٍ تنزيل التحديث ${version} تلقائيًا… ${pct}%`}
+        sub={<ProgressBar value={progress} className="mt-1.5" />}
+        onLater={() => setHiddenDownload(version)}
+      />
+    );
+  }
+  if (phase === 'ready' && hiddenReady !== version)
+    return (
+      <UpdateBar text={`التحديث ${version} جاهز — بدون إعادة تثبيت.`} onLater={() => setHiddenReady(version)}>
         <Button size="sm" variant="primary" onClick={() => void openUpdate()}>
-          تحديث
+          تحديث الآن
         </Button>
       </UpdateBar>
     );
-  if (phase === 'install')
+  if (phase === 'install' && hiddenReady !== version)
     return (
-      <UpdateBar text="نسخة جديدة تحتاج تثبيتًا. بياناتك تبقى." onLater={() => setLater(true)}>
+      <UpdateBar text="نسخة جديدة تحتاج تثبيتًا مرة واحدة. بياناتك تبقى." onLater={() => setHiddenReady(version)}>
         <a href={APK_URL} target="_blank" rel="noreferrer" className="btn btn-primary min-h-9! px-3! py-1! text-sm">
           نزّلها
         </a>
@@ -228,12 +262,15 @@ function PhoneUpdate() {
   return null;
 }
 
-function UpdateBar({ text, onLater, children }: { text: string; onLater: () => void; children: ReactNode }) {
+function UpdateBar({ text, sub, onLater, children }: { text: string; sub?: ReactNode; onLater: () => void; children?: ReactNode }) {
   if (useIsImmersive()) return null;
   return (
     <div className="fixed inset-x-3 bottom-[calc(var(--nav-h)+var(--safe-b)+0.75rem)] sheet z-40 mx-auto flex max-w-md animate-rise items-center gap-3 rounded-xl bg-raised p-3 shadow-2xl lg:bottom-5">
       <RefreshCw size={20} className="shrink-0 text-brand" aria-hidden />
-      <span className="flex-1 text-sm font-semibold">{text}</span>
+      <div className="min-w-0 flex-1">
+        <span className="block text-sm font-semibold">{text}</span>
+        {sub}
+      </div>
       {children}
       <Button size="sm" variant="ghost" onClick={onLater}>
         لاحقًا

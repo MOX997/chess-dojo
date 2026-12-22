@@ -205,6 +205,23 @@ describe('the Android app updates itself', () => {
     expect(updateStore.get().phase).toBe('ready');
   });
 
+  it('recovers from a one-time remote fetch glitch without failing the update', async () => {
+    publish(200, V2);
+    let droppedOnce = false;
+    const origFetch = globalThis.fetch;
+    vi.stubGlobal('fetch', async (url: string) => {
+      if (url.includes('assets/a-2.js') && url.startsWith('https://') && !droppedOnce) {
+        droppedOnce = true;
+        throw new TypeError('temporary drop');
+      }
+      return origFetch(url);
+    });
+    await checkForUpdate();
+    expect(droppedOnce).toBe(true);
+    expect(updateStore.get()).toEqual({ phase: 'ready', version: '1.2.200', progress: 1 });
+    expect(text('updates/200/assets/a-2.js')).toBe('a2');
+  });
+
   it('knows which installed app it needs', () => {
     // When this fails, the Android side changed: phones need the new APK once. Copy the versions into
     // scripts/app-shell.json and set "since" to the version that is about to be published.

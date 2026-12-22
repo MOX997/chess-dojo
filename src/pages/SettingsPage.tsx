@@ -954,23 +954,24 @@ function SyncCard() {
 function UpdateCard() {
   const { phase, version, progress } = useStore(updateStore, (s) => s);
   const name = <bdi className="num font-bold text-ink">{version}</bdi>;
+  const pct = Math.round(progress * 100);
   const text: Record<UpdatePhase, ReactNode> = {
-    current: <>عندك آخر نسخة: {name}. أي تحديث ينزل وحده، ويعمل عند فتح التطبيق في المرة التالية.</>,
+    current: <>عندك آخر نسخة: {name}. أي تحديث جديد ينزل ويشتغل تلقائيًا داخل التطبيق بدون إعادة تثبيت APK.</>,
     checking: 'أبحث عن نسخة أحدث…',
-    downloading: <>تنزل الآن النسخة {name}. أكمل تدريبك عادي.</>,
-    ready: <>النسخة {name} جاهزة، وستعمل وحدها عند فتح التطبيق في المرة التالية.</>,
-    install: <>النسخة {name} تحتاج تثبيتًا من جديد. بياناتك تبقى كما هي.</>,
-    offline: 'تعذر الاتصال. سأحاول وحدي عند فتح التطبيق في المرة التالية.',
+    downloading: <>تنزل الآن النسخة {name} ({pct}%). أكمل تدريبك عادي.</>,
+    ready: <>النسخة {name} جاهزة، وستعمل وحدها تلقائيًا بدون إعادة تثبيت.</>,
+    install: <>النسخة {name} تحتاج تثبيتًا مرة واحدة. بياناتك تبقى كما هي.</>,
+    offline: 'تعذر الاتصال. سأحاول وحدي تلقائيًا عند عودة الإنترنت.',
   };
   return (
-    <Card title="تحديث التطبيق" icon={RefreshCw}>
+    <Card title="التحديث التلقائي" icon={RefreshCw}>
       <p className="leading-relaxed text-soft" aria-live="polite">
         {text[phase]}
       </p>
       {phase === 'downloading' && <ProgressBar value={progress} className="mt-3" />}
       {phase === 'ready' && (
         <Button variant="primary" block className="mt-3" onClick={() => void openUpdate()}>
-          شغّلها الآن
+          شغّل النسخة {name} الآن
         </Button>
       )}
       {phase === 'install' && (

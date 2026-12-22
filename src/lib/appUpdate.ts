@@ -18,9 +18,14 @@ const KEY = 'app-update';
 const FOLDER = 'updates';
 /** Two starts, because closing the app in its first second looks the same as a failure. */
 const MAX_TRIES = 2;
-const FIRST_CHECK_MS = 4_000;
-/** After this long away the screen may change under the player without losing anything. */
-const AWAY_MS = 30 * 60_000;
+const FIRST_CHECK_MS = 2_000;
+/** Minimum gap between background re-checks when returning to the app. */
+const RECHECK_MS = 2 * 60_000;
+/** After this long away, a ready update opens automatically when the player isn't mid-game. */
+const AUTO_APPLY_MS = 2 * 60_000;
+/** Bounded parallel file transfers keep mobile OTA updates fast without spiking memory. */
+const CONCURRENCY = 6;
+const RETRY_DELAY_MS = 300;
 
 export interface UpdateList {
   build: number;
@@ -48,6 +53,7 @@ export type UpdatePhase = 'current' | 'checking' | 'downloading' | 'ready' | 'in
 
 export const updateStore = createStore<{ phase: UpdatePhase; version: string; progress: number }>({ phase: 'current', version: APP_VERSION, progress: 0 });
 export const useUpdatePhase = (): UpdatePhase => useStore(updateStore, (s) => s.phase);
+export const useUpdateState = () => useStore(updateStore, (s) => s);
 
 function read(): Saved {
   try {
@@ -96,15 +102,18 @@ function toBase64(data: ArrayBuffer): string {
   return btoa(text);
 }
 
-/** Most files stay the same between versions, so the running app is asked first and the website second. */
+/** Most files stay the same between versions, so the running app is asked first and the website second (with 1 retry on transient mobile drops). */
 async function bring(name: string, hash: string): Promise<ArrayBuffer> {
-  for (const url of [`/${name}`, `${SOURCE}${name}?${hash.slice(0, 12)}`]) {
+  const remote = `${SOURCE}${name}?${hash.slice(0, 12)}`;
+  const attempts = [`/${name}`, remote, remote];
+  for (let i = 0; i < attempts.length; i++) {
+    if (i === 2) await new Promise((r) => setTimeout(r, RETRY_DELAY_MS));
     try {
-      const response = await fetch(url, { signal: AbortSignal.timeout(60_000) });
+      const response = await fetch(attempts[i], { signal: AbortSignal.timeout(60_000) });
       const data = response.ok ? await response.arrayBuffer() : null;
       if (data && (await sha256(data)) === hash) return data;
     } catch {
-      /* not in this version, or no connection */
+      /* not in this version, or transient network drop */
     }
   }
   throw new Error(`update file not available: ${name}`);
@@ -126,10 +135,32 @@ async function download(list: UpdateList): Promise<string> {
   const root = `${FOLDER}/${list.build}`;
   const files = Object.entries(list.files);
   const there = await alreadyThere(root, files.map(([name]) => name));
-  for (const [i, [name, [size, hash]]] of files.entries()) {
-    if (there.get(name) !== size) await Filesystem.writeFile({ path: `${root}/${name}`, data: toBase64(await bring(name, hash)), directory, recursive: true });
-    updateStore.set({ progress: (i + 1) / files.length });
-  }
+  let next = 0;
+  let done = 0;
+  let failed: unknown = null;
+
+  const worker = async (): Promise<void> => {
+    while (!failed) {
+      const idx = next++;
+      if (idx >= files.length) return;
+      const [name, [size, hash]] = files[idx];
+      try {
+        if (there.get(name) !== size) {
+          const data = await bring(name, hash);
+          if (failed) return;
+          await Filesystem.writeFile({ path: `${root}/${name}`, data: toBase64(data), directory, recursive: true });
+        }
+        done++;
+        updateStore.set({ progress: done / files.length });
+      } catch (error) {
+        failed ??= error;
+        return;
+      }
+    }
+  };
+
+  await Promise.all(Array.from({ length: Math.min(CONCURRENCY, Math.max(1, files.length)) }, worker));
+  if (failed) throw failed;
   const { uri } = await Filesystem.getUri({ path: root, directory });
   return uri.replace(/^file:\/\//, '').replace(/\/$/, '');
 }
@@ -186,11 +217,13 @@ export async function confirmStart(): Promise<void> {
 /* ------------------------------------------------------------------ */
 
 let running: Promise<void> | null = null;
+let lastCheckedAt = 0;
 
 async function look(): Promise<void> {
+  lastCheckedAt = Date.now();
   updateStore.set({ phase: 'checking' });
   try {
-    const response = await fetch(`${SOURCE}update.json`, { cache: 'no-store', signal: AbortSignal.timeout(20_000) });
+    const response = await fetch(`${SOURCE}update.json?t=${Date.now()}`, { cache: 'no-store', signal: AbortSignal.timeout(20_000) });
     if (!response.ok) throw new Error(`update list: ${response.status}`);
     const list = (await response.json()) as UpdateList;
     const { App } = await import('@capacitor/app');
@@ -218,22 +251,30 @@ async function look(): Promise<void> {
 
 export const checkForUpdate = (): Promise<void> => (running ??= look().finally(() => (running = null)));
 
-/** Checks at start and after a long break. `busy` is true in the middle of a game or an exercise. */
+/** Checks at start, on reconnect, and whenever returning to the app. `busy` is true in the middle of a game. */
 export function watchForUpdates(busy: () => boolean): () => void {
   if (!appBuild()) return () => undefined;
   let left = 0;
   let stop = (): void => undefined;
   let stopped = false;
   const first = setTimeout(() => void checkForUpdate(), FIRST_CHECK_MS);
+  const onOnline = () => {
+    const phase = updateStore.get().phase;
+    if (phase === 'offline' || Date.now() - lastCheckedAt >= RECHECK_MS) void checkForUpdate();
+  };
+  globalThis.addEventListener?.('online', onOnline);
   void import('@capacitor/app').then(async ({ App }) => {
     const handle = await App.addListener('appStateChange', ({ isActive }) => {
       if (!isActive) {
         left = Date.now();
         return;
       }
-      if (!left || Date.now() - left < AWAY_MS) return;
-      if (updateStore.get().phase === 'ready' && !busy()) void openUpdate();
-      else void checkForUpdate();
+      const away = left ? Date.now() - left : 0;
+      if (updateStore.get().phase === 'ready' && !busy() && away >= AUTO_APPLY_MS) {
+        void openUpdate();
+        return;
+      }
+      if (Date.now() - lastCheckedAt >= RECHECK_MS) void checkForUpdate();
     });
     stop = () => void handle.remove();
     if (stopped) stop();
@@ -241,6 +282,7 @@ export function watchForUpdates(busy: () => boolean): () => void {
   return () => {
     stopped = true;
     clearTimeout(first);
+    globalThis.removeEventListener?.('online', onOnline);
     stop();
   };
 }
