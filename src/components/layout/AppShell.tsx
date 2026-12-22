@@ -99,7 +99,7 @@ function Sidebar({ collapsed, fixed, path }: { collapsed: boolean; /** No room t
                   <item.icon size={22} className={cx('shrink-0', active && 'text-brand')} aria-hidden />
                   {!collapsed && <span className="flex-1">{item.label}</span>}
                   {count > 0 && (
-                    <span className={cx('num grid h-5 min-w-5 place-items-center rounded-full bg-gold px-1 text-xs font-black text-[#302e2b]', collapsed && 'absolute top-0.5 end-1.5')} aria-label={`${count} في انتظارك`}>
+                    <span className={cx('num grid h-5 min-w-5 place-items-center rounded-full bg-gold px-1 text-xs font-black text-[#302e2b]', collapsed && 'absolute -top-1 end-0')} aria-label={`${count} في انتظارك`}>
                       {Math.min(count, 99)}
                     </span>
                   )}

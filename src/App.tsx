@@ -38,7 +38,10 @@ export default function App() {
       </>
     );
 
-  const basename = import.meta.env.BASE_URL === '/' ? undefined : import.meta.env.BASE_URL.replace(/\/+$/, '');
+  // With its last slash: "/chess-dojo" without it lies outside the installed app, so the home
+  // page would show the browser's address bar and could not be opened again offline.
+  const basename = import.meta.env.BASE_URL;
+  if (`${location.pathname}/` === basename) history.replaceState(history.state, '', `${basename}${location.search}${location.hash}`);
 
   return (
     <>
