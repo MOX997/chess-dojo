@@ -29,7 +29,7 @@ export const blockTitle = (b: Pick<SessionBlock, 'kind' | 'games'>): string => (
 
 type PlanRow = readonly [kind: BlockKind, minutes: number];
 
-/** Default balanced plans (30 / 60 / 90m): every length covers multiple pillars without needing 3 hours. */
+/** Default balanced plans (30 / 60 / 90m): natural game flow (opening → tactics → middlegame/endgame → play → review). */
 const PLANS: Record<SessionMode, PlanRow[]> = {
   30: [
     ['tactics', 8],
@@ -38,15 +38,15 @@ const PLANS: Record<SessionMode, PlanRow[]> = {
     ['review', 5],
   ],
   60: [
-    ['tactics', 14],
     ['openings', 8],
+    ['tactics', 14],
     ['endgames', 10],
     ['play', 18],
     ['review', 10],
   ],
   90: [
-    ['tactics', 18],
     ['openings', 12],
+    ['tactics', 18],
     ['strategy', 14],
     ['endgames', 14],
     ['play', 20],

@@ -12,8 +12,8 @@ const log = (id: string, patch: Partial<DailyLog> = {}): DailyLog => ({ id, mode
 describe('daily session', () => {
   it('has realistic 30, 60 and 90-minute routines covering all core pillars', () => {
     expect(minutes(30)).toEqual([['tactics', 8], ['openings', 7], ['play', 10], ['review', 5]]);
-    expect(minutes(60)).toEqual([['tactics', 14], ['openings', 8], ['endgames', 10], ['play', 18], ['review', 10]]);
-    expect(minutes(90)).toEqual([['tactics', 18], ['openings', 12], ['strategy', 14], ['endgames', 14], ['play', 20], ['review', 12]]);
+    expect(minutes(60)).toEqual([['openings', 8], ['tactics', 14], ['endgames', 10], ['play', 18], ['review', 10]]);
+    expect(minutes(90)).toEqual([['openings', 12], ['tactics', 18], ['strategy', 14], ['endgames', 14], ['play', 20], ['review', 12]]);
     expect(minutes(60, false, 600)).toEqual([['vision', 5], ['tactics', 17], ['endgames', 8], ['play', 20], ['review', 10]]);
     for (const mode of [30, 60, 90] as const) {
       for (const rating of [500, 600, 601, 2000]) {
