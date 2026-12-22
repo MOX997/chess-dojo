@@ -3,11 +3,12 @@ import { createStore, useStore } from './store';
 
 export const DEFAULT_SETTINGS: Settings = {
   boardTheme: 'wood',
-  pieceSet: 'classic',
+  pieceSet: 'maestro',
+  glowColor: 'auto',
   interactiveBoard: true,
   interactivePieces: true,
   wallpaper: 'none',
-  wallpaperOpacity: 0.52,
+  wallpaperOpacity: 0.62,
   wallpaperBlur: 0,
   sound: true,
   volume: 0.8,

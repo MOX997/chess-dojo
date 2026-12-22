@@ -2,7 +2,7 @@ import type { PieceSymbol } from 'chess.js';
 import { useEffect, useMemo, useState } from 'react';
 import { parseBoard, type Side } from '@/lib/chessUtils';
 import { useSettings } from '@/lib/settings';
-import { BOARD_THEMES, flatTextureUrl, resolveBoardTexture, type BoardThemeId } from './boardTheme';
+import { flatTextureUrl, resolveBoardTheme, resolveBoardTexture, type BoardThemeId } from './boardTheme';
 import { installPieceSet, type Role } from './pieceSet';
 
 const ROLE: Record<PieceSymbol, Role> = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' };
@@ -10,7 +10,7 @@ const ROLE: Record<PieceSymbol, Role> = { p: 'pawn', n: 'knight', b: 'bishop', r
 /** Static thumbnail of a position, cheap enough for long lists. */
 export function MiniBoard({ fen, orientation = 'white', themeId, className }: { fen: string; orientation?: Side; themeId?: BoardThemeId; className?: string }) {
   const { boardTheme, pieceSet } = useSettings();
-  const theme = BOARD_THEMES[themeId ?? boardTheme] ?? BOARD_THEMES.wood;
+  const theme = resolveBoardTheme(themeId ?? boardTheme);
   const [texture, setTexture] = useState(() => flatTextureUrl(theme));
   useEffect(() => {
     installPieceSet(pieceSet);

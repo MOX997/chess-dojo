@@ -1,30 +1,32 @@
 /**
- * App wallpaper presets and custom image compression helper.
- * Built-in wallpapers live under /public/wallpapers so they work 100% offline.
+ * App wallpaper presets (real high-contrast anime & dark space imagery) plus
+ * custom local photo upload. All built-in files live in /public/wallpapers
+ * and are precached for 100% offline use in PWA and Android APK.
  */
-export type WallpaperId = 'none' | 'luffy' | 'zoro' | 'chess' | 'cosmos' | 'waves' | 'custom';
+export type WallpaperId = 'none' | 'luffy-dark' | 'luffy-haki' | 'luffy-red' | 'luffy-chess' | 'cosmos' | 'custom';
 
 export interface WallpaperPreset {
   id: Exclude<WallpaperId, 'custom'>;
   name: string;
   tag: string;
-  /** Path relative to BASE_URL, or null for the classic plain background. */
   file: string | null;
 }
 
 export const WALLPAPERS: readonly WallpaperPreset[] = [
   { id: 'none', name: 'عادية داكنة', tag: 'عادي', file: null },
-  { id: 'luffy', name: 'لوفي (قبعة القش)', tag: 'أنمي شفاف', file: 'wallpapers/luffy.svg' },
-  { id: 'zoro', name: 'زورو (السياف الأخضر)', tag: 'أنمي شفاف', file: 'wallpapers/zoro.svg' },
-  { id: 'chess', name: 'شطرنج ملكي', tag: 'فاخر', file: 'wallpapers/chess.svg' },
+  { id: 'luffy-dark', name: 'لوفي (قبعة القش)', tag: 'OLED أسود', file: 'wallpapers/luffy-dark.jpg' },
+  { id: 'luffy-haki', name: 'لوفي (برق الهاكي)', tag: 'ذهبي وناري', file: 'wallpapers/luffy-haki.jpg' },
+  { id: 'luffy-red', name: 'لوفي (عيون حمراء)', tag: 'أحمر ناري', file: 'wallpapers/luffy-red.jpg' },
+  { id: 'luffy-chess', name: 'لوفي (شطرنج)', tag: 'شطرنج', file: 'wallpapers/luffy-chess.webp' },
   { id: 'cosmos', name: 'مجرة هادئة', tag: 'فضاء', file: 'wallpapers/cosmos.jpg' },
-  { id: 'waves', name: 'تموجات الدوجو', tag: 'هادئ', file: 'wallpapers/waves.svg' },
 ];
 
-export function wallpaperUrl(id: WallpaperId, customDataUrl: string): string | null {
+export function wallpaperUrl(id: WallpaperId | string, customDataUrl: string): string | null {
   if (id === 'none') return null;
   if (id === 'custom') return customDataUrl || null;
-  const preset = WALLPAPERS.find((w) => w.id === id);
+  // Backwards-compatible mapping from earlier preset names.
+  const normalized = id === 'luffy' ? 'luffy-dark' : id;
+  const preset = WALLPAPERS.find((w) => w.id === normalized);
   return preset?.file ? `${import.meta.env.BASE_URL}${preset.file}` : null;
 }
 
@@ -47,8 +49,8 @@ export async function prepareCustomWallpaper(file: File): Promise<string> {
     canvas.height = height;
     const ctx = canvas.getContext('2d')!;
     ctx.drawImage(img, 0, 0, width, height);
-    const webp = canvas.toDataURL('image/webp', 0.82);
-    return webp.startsWith('data:image/webp') ? webp : canvas.toDataURL('image/jpeg', 0.82);
+    const webp = canvas.toDataURL('image/webp', 0.84);
+    return webp.startsWith('data:image/webp') ? webp : canvas.toDataURL('image/jpeg', 0.84);
   } finally {
     URL.revokeObjectURL(url);
   }

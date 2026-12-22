@@ -1,7 +1,7 @@
 import Dexie, { type EntityTable } from 'dexie';
 import type { GameAnalysis } from '@/engine/gameAnalyzer';
 import type { Motif } from '@/coach/motifs';
-import type { BoardThemeId } from '@/components/board/boardTheme';
+import type { BoardThemeId, GlowColorId } from '@/components/board/boardTheme';
 import type { PieceSetId } from '@/components/board/pieceSet';
 import type { Color } from '@/lib/chessUtils';
 import type { SrsState } from '@/lib/srs';
@@ -24,6 +24,7 @@ export type LlmProvider = 'none' | 'gemini' | 'openai' | 'anthropic' | 'ollama';
 export interface Settings {
   boardTheme: BoardThemeId;
   pieceSet: PieceSetId;
+  glowColor: GlowColorId;
   interactiveBoard: boolean;
   interactivePieces: boolean;
   wallpaper: WallpaperId;

@@ -21,7 +21,8 @@ import { haptic } from '@/lib/deviceUtils';
 import { useSettings } from '@/lib/settings';
 import { playSound } from '@/lib/soundManager';
 import { BadgeIcon } from './BadgeIcon';
-import { BOARD_THEMES, flatTextureUrl, resolveBoardTexture } from './boardTheme';
+import { BoardEffects } from './BoardEffects';
+import { flatTextureUrl, resolveBoardTheme, resolveBoardTexture, resolveGlow } from './boardTheme';
 import { BoardCoordinates } from './BoardCoordinates';
 import { installPieceSet } from './pieceSet';
 import { applyPremoves, type Premove } from './premoves';
@@ -128,7 +129,8 @@ export function ChessBoard({
   label = 'رقعة الشطرنج',
 }: ChessBoardProps) {
   const settings = useSettings();
-  const theme = BOARD_THEMES[settings.boardTheme] ?? BOARD_THEMES.wood;
+  const theme = resolveBoardTheme(settings.boardTheme);
+  const glow = resolveGlow(theme, settings.glowColor);
   const host = useRef<HTMLDivElement>(null);
   const root = useRef<HTMLDivElement>(null);
   const cg = useRef<Api | null>(null);
@@ -441,41 +443,29 @@ export function ChessBoard({
 
   const showCoords = coordinates ?? settings.coordinates;
 
-  const moveSpotlight = (e: ReactPointerEvent<HTMLDivElement>) => {
-    if (!boardFx || !root.current) return;
-    const box = root.current.getBoundingClientRect();
-    if (!box.width || !box.height) return;
-    const x = ((e.clientX - box.left) / box.width) * 100;
-    const y = ((e.clientY - box.top) / box.height) * 100;
-    root.current.style.setProperty('--mx', `${x.toFixed(1)}%`);
-    root.current.style.setProperty('--my', `${y.toFixed(1)}%`);
-    root.current.style.setProperty('--spot', '1');
-  };
-
-  const clearSpotlight = () => {
-    if (root.current) root.current.style.setProperty('--spot', '0');
-  };
-
   return (
     <div
       ref={root}
       role="group"
       aria-label={label}
-      className={`dojo-board ${interactive || pen || onSquareTap ? '' : 'passive'} ${settings.legalDots ? '' : 'no-dots'} ${boardFx ? 'interactive-board' : ''} ${pieceFx ? 'interactive-pieces' : ''} ${theme.id === 'obsidian' ? 'board-obsidian' : ''} ${className ?? ''}`}
-      style={{ ['--last-move' as string]: theme.lastMove, ['--board-glow' as string]: theme.glow }}
-      onPointerMove={boardFx ? moveSpotlight : undefined}
-      onPointerDown={boardFx ? moveSpotlight : undefined}
-      onPointerLeave={boardFx ? clearSpotlight : undefined}
-      onPointerUp={boardFx ? () => setTimeout(clearSpotlight, 260) : undefined}
+      className={`dojo-board ${interactive || pen || onSquareTap ? '' : 'passive'} ${settings.legalDots ? '' : 'no-dots'} ${boardFx ? 'interactive-board' : ''} ${pieceFx ? 'interactive-pieces' : ''} ${theme.interactive ? 'board-themed-glow' : ''} ${className ?? ''}`}
+      style={{
+        ['--last-move' as string]: theme.lastMove,
+        ['--board-glow' as string]: glow.rgba,
+        ['--glow-hex' as string]: glow.hex,
+        ['--glow-accent' as string]: glow.accent,
+      }}
       onContextMenu={(e) => {
         e.preventDefault();
         if (queueRef.current.length) setPremoveQueue([]);
       }}
     >
       <div className="texture" style={{ backgroundImage: texture ? `url("${texture}")` : `url("${flatTextureUrl(theme)}")` }} />
-      {boardFx && <div className="board-spotlight" aria-hidden />}
       {showCoords && <BoardCoordinates orientation={orientation} theme={theme} opacity={coordinatesOpacity} />}
       <div ref={host} className="cg-wrap" />
+      {boardFx && !hidePieces && (
+        <BoardEffects containerRef={root} fen={fen} orientation={orientation} lastMove={lastMove} glow={glow} showCheck={showCheck} />
+      )}
       {badge && <BoardBadge {...badge} orientation={orientation} />}
       {pen && <div className="absolute inset-0 z-20 cursor-crosshair touch-none" {...penHandlers} />}
       {onSquareTap && !pen && (

@@ -26,11 +26,11 @@ export function ThemeRuntime() {
   if (!src) return null;
 
   return (
-    <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden bg-[#141311]" aria-hidden>
+    <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden bg-[#0e0d0c]" aria-hidden>
       <img
         src={src}
         alt=""
-        className="h-full w-full object-cover object-center transition-[opacity,filter] duration-300"
+        className="h-full w-full object-cover object-top transition-[opacity,filter] duration-300"
         style={{
           opacity: wallpaperOpacity,
           filter: wallpaperBlur > 0 ? `blur(${wallpaperBlur}px)` : undefined,
@@ -40,7 +40,7 @@ export function ThemeRuntime() {
       <div
         className="absolute inset-0"
         style={{
-          background: 'radial-gradient(circle at 50% 35%, rgb(20 19 17 / 0.05), rgb(16 15 14 / 0.36) 100%)',
+          background: 'radial-gradient(circle at 50% 35%, rgb(14 13 12 / 0.04), rgb(10 9 9 / 0.34) 100%)',
         }}
       />
     </div>

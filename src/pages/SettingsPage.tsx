@@ -21,9 +21,9 @@ import {
   Volume2,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { BOARD_THEMES, flatTextureUrl, type BoardThemeId } from '@/components/board/boardTheme';
+import { BOARD_THEMES, flatTextureUrl, GLOW_PALETTES, resolveBoardTheme, type BoardThemeId, type GlowColorId } from '@/components/board/boardTheme';
 import { MiniBoard } from '@/components/board/MiniBoard';
-import { PIECE_SETS, pieceDataUrl, type PieceSetId } from '@/components/board/pieceSet';
+import { PIECE_SETS, pieceDataUrl, resolvePieceSet, type PieceSetId } from '@/components/board/pieceSet';
 import { Button, Card, Chip, cx, IconButton, Modal, PageTitle, Segmented, Toggle } from '@/components/ui';
 import { PROVIDERS, testCoach, type ActiveProvider } from '@/coach/llmCoach';
 import { SCHEMA_SQL, signIn, signOut, syncConfigured, syncNow, uploadAllNext, useSyncInfo } from '@/db/cloudSync';
@@ -150,7 +150,7 @@ function WallpaperCard() {
 
   return (
     <Card title="خلفية التطبيق" icon={ImageIcon} action={<Chip>{s.wallpaper === 'none' ? 'عادية' : 'شفافة'}</Chip>}>
-      <p className="mb-3 text-sm text-soft">اختر خلفية شفافة مثل لوفي أو زورو، أو الخلفية العادية، أو ارفع أي صورة من جهازك.</p>
+      <p className="mb-3 text-sm text-soft">اختر خلفية لوفي أو المجرة أو الخلفية العادية، أو ارفع أي صورة من جهازك.</p>
       <div role="radiogroup" aria-label="خلفية التطبيق" className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
         {WALLPAPERS.map((w) => {
           const active = s.wallpaper === w.id;
@@ -167,9 +167,9 @@ function WallpaperCard() {
                 active ? 'border-brand' : 'border-white/8 hover:border-white/25',
               )}
             >
-              <div className="relative aspect-[16/10] w-full overflow-hidden bg-[#302e2b]">
+              <div className="relative aspect-[4/3] w-full overflow-hidden bg-[#1e1d1b]">
                 {src ? (
-                  <img src={src} alt="" className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105" />
+                  <img src={src} alt="" className="h-full w-full object-cover object-top transition-transform duration-300 group-hover:scale-105" />
                 ) : (
                   <div className="grid h-full w-full place-items-center bg-gradient-to-br from-[#302e2b] to-[#21201d] text-xs font-bold text-mute">
                     بدون صورة
@@ -269,6 +269,7 @@ function WallpaperCard() {
 
 function PiecesCard() {
   const s = useSettings();
+  const activeSet = resolvePieceSet(s.pieceSet);
   const previews = useMemo(
     () =>
       (Object.keys(PIECE_SETS) as PieceSetId[]).map((id) => ({
@@ -283,10 +284,10 @@ function PiecesCard() {
 
   return (
     <Card title="ثيم القطع" icon={Crown} action={<Chip tone="brand">بدون صليب</Chip>}>
-      <p className="mb-3 text-sm text-soft">كل الأطقم بتاج ملكي بدون صليب. اختر طقمًا عاديًا، فاخرًا، أو نيون تفاعلي.</p>
+      <p className="mb-3 text-sm text-soft">أطقم احترافية عالمية مُعدّلة بالكامل بدون أي صليب في الملك أو الفيل.</p>
       <div role="radiogroup" aria-label="ثيم القطع" className="mb-3 grid grid-cols-2 gap-2.5 sm:grid-cols-3">
         {previews.map(({ meta, wk, bk, wn, bq }) => {
-          const active = s.pieceSet === meta.id;
+          const active = activeSet === meta.id;
           return (
             <button
               key={meta.id}
@@ -295,15 +296,24 @@ function PiecesCard() {
               aria-checked={active}
               onClick={() => set({ pieceSet: meta.id })}
               className={cx(
-                'rounded-xl border-2 bg-black/22 p-2.5 text-start transition-colors',
-                active ? 'border-brand bg-brand/10' : 'border-white/8 hover:border-white/25',
+                'rounded-xl border-2 bg-black/25 p-2 text-start transition-colors',
+                active ? 'border-brand bg-brand/12' : 'border-white/8 hover:border-white/25',
               )}
             >
-              <div className="mb-2 flex items-center justify-around rounded-lg bg-gradient-to-br from-[#cfb68a]/30 to-[#262421] p-1.5" aria-hidden>
-                <img src={wk} alt="" className="size-9 object-contain" />
-                <img src={bk} alt="" className="size-9 object-contain" />
-                <img src={wn} alt="" className="size-8 object-contain" />
-                <img src={bq} alt="" className="size-8 object-contain" />
+              <div
+                className="mb-2 grid grid-cols-4 items-center justify-items-center overflow-hidden rounded-lg p-1.5"
+                style={{
+                  background:
+                    meta.id === 'neon'
+                      ? 'linear-gradient(135deg, #2b3545 0%, #151922 100%)'
+                      : 'repeating-conic-gradient(#7e5d3b 0% 25%, #cfb68a 0% 50%) 50% / 50% 100%',
+                }}
+                aria-hidden
+              >
+                <img src={wk} alt="" className="size-10 object-contain drop-shadow" />
+                <img src={bk} alt="" className="size-10 object-contain drop-shadow" />
+                <img src={wn} alt="" className="size-9 object-contain drop-shadow" />
+                <img src={bq} alt="" className="size-9 object-contain drop-shadow" />
               </div>
               <div className="flex items-center justify-between gap-1">
                 <span className="truncate text-sm font-bold">{meta.name}</span>
@@ -319,20 +329,29 @@ function PiecesCard() {
         checked={s.interactivePieces}
         onChange={(v) => set({ interactivePieces: v })}
         label="قطع تفاعلية"
-        hint="توهج وارتفاع ناعم للقطع عند التحديد والتحريك."
+        hint="هالة إضاءة وارتفاع ناعم للقطع عند التحديد والتحريك."
       />
     </Card>
   );
 }
 
+const GLOW_CHOICES: readonly { id: GlowColorId; label: string; swatch: string }[] = [
+  { id: 'auto', label: 'تلقائي', swatch: 'linear-gradient(135deg,#facc15,#ff3b3b,#22d3ee)' },
+  { id: 'gold', label: GLOW_PALETTES.gold.name, swatch: GLOW_PALETTES.gold.hex },
+  { id: 'haki', label: GLOW_PALETTES.haki.name, swatch: GLOW_PALETTES.haki.hex },
+  { id: 'cyan', label: GLOW_PALETTES.cyan.name, swatch: GLOW_PALETTES.cyan.hex },
+  { id: 'emerald', label: GLOW_PALETTES.emerald.name, swatch: GLOW_PALETTES.emerald.hex },
+];
+
 function BoardCard() {
   const s = useSettings();
+  const activeBoard = resolveBoardTheme(s.boardTheme).id;
   return (
-    <Card title="ثيم الرقعة" icon={Grid3x3}>
+    <Card title="ثيم الرقعة والإضاءة التفاعلية" icon={Grid3x3}>
       <div role="radiogroup" aria-label="شكل الرقعة" className="mb-3 grid grid-cols-2 gap-2.5 sm:grid-cols-3">
         {(Object.keys(BOARD_THEMES) as BoardThemeId[]).map((id) => {
           const theme = BOARD_THEMES[id];
-          const active = s.boardTheme === id;
+          const active = activeBoard === id;
           return (
             <button
               key={id}
@@ -359,9 +378,35 @@ function BoardCard() {
       <Toggle
         checked={s.interactiveBoard}
         onChange={(v) => set({ interactiveBoard: v })}
-        label="رقعة تفاعلية"
-        hint="إضاءة تتبع اللمس والمؤشر، ونبض عند الكش وتحديد المربعات."
+        label="إضاءة ومؤثرات تفاعلية على الرقعة"
+        hint="شعاع يتبع النقلة، شرر وانفجار ضوئي عند الأكل، نبض للكش وإضاءة للمربع تحت لمسك."
       />
+      {(s.interactiveBoard || resolveBoardTheme(s.boardTheme).interactive) && (
+        <div className="my-2.5 border-t border-white/8 pt-2.5">
+          <div className="mb-2 text-sm font-semibold">لون الإضاءة والشرر</div>
+          <div role="radiogroup" aria-label="لون الإضاءة" className="flex flex-wrap gap-2">
+            {GLOW_CHOICES.map((g) => {
+              const active = (s.glowColor ?? 'auto') === g.id;
+              return (
+                <button
+                  key={g.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  onClick={() => set({ glowColor: g.id })}
+                  className={cx(
+                    'flex min-h-9 items-center gap-2 rounded-full border-2 px-3 text-sm font-bold transition-colors',
+                    active ? 'border-brand bg-white/10 text-ink' : 'border-white/10 bg-black/25 text-soft hover:border-white/25',
+                  )}
+                >
+                  <span className="size-3.5 shrink-0 rounded-full" style={{ background: g.swatch }} aria-hidden />
+                  {g.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
       <Toggle checked={s.coordinates} onChange={(v) => set({ coordinates: v })} label="إظهار الإحداثيات" />
       <Toggle checked={s.legalDots} onChange={(v) => set({ legalDots: v })} label="إظهار النقلات الممكنة" />
       <Toggle checked={s.autoQueen} onChange={(v) => set({ autoQueen: v })} label="ترقية تلقائية إلى وزير" />
@@ -782,7 +827,7 @@ function AboutCard() {
   return (
     <Card title="عن التطبيق" icon={Info}>
       <p className="text-sm leading-relaxed text-mute">
-        الإصدار <bdi dir="ltr">1.0.0</bdi>. المحرك <bdi dir="ltr">Stockfish 19</bdi> والرقعة <bdi dir="ltr">Chessground</bdi> برخصة <bdi dir="ltr">GPL-3.0</bdi>. الألغاز وأسماء الافتتاحيات من بيانات <bdi dir="ltr">Lichess</bdi> المفتوحة <bdi dir="ltr">(CC0)</bdi>. القطع والرقعة والأصوات رُسمت خصيصًا لهذا التطبيق.
+        الإصدار <bdi dir="ltr">1.0.0</bdi>. المحرك <bdi dir="ltr">Stockfish 19</bdi> والرقعة <bdi dir="ltr">Chessground</bdi> وأطقم القطع الأساسية (<bdi dir="ltr">Dubrovny, Maestro, Staunty, Kosal</bdi>) برخصة <bdi dir="ltr">GPL-3.0</bdi> ومعدّلة بالكامل بدون صليب. الألغاز وأسماء الافتتاحيات من بيانات <bdi dir="ltr">Lichess</bdi> المفتوحة <bdi dir="ltr">(CC0)</bdi>.
       </p>
       <Button variant="ghost" size="sm" icon={Trash2} className="mt-3 -ms-3 text-danger-hi!" onClick={() => setConfirm(true)}>
         امسح كل بياناتي من هذا الجهاز

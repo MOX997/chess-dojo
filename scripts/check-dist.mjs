@@ -9,11 +9,14 @@ const need = [
   'icons/icon-192.png',
   'icons/icon-512.png',
   'icons/maskable-512.png',
-  'wallpapers/luffy.svg',
-  'wallpapers/zoro.svg',
-  'wallpapers/chess.svg',
+  'wallpapers/luffy-dark.jpg',
+  'wallpapers/luffy-haki.jpg',
+  'wallpapers/luffy-red.jpg',
+  'wallpapers/luffy-chess.webp',
   'wallpapers/cosmos.jpg',
-  'wallpapers/waves.svg',
+  ...['dubrovny', 'maestro', 'staunty', 'kosal', 'royal', 'neon'].flatMap((set) =>
+    ['wK', 'wQ', 'wR', 'wB', 'wN', 'wP', 'bK', 'bQ', 'bR', 'bB', 'bN', 'bP'].map((p) => `pieces/${set}/${p}.svg`),
+  ),
   ...['move', 'capture', 'check', 'castle', 'promote', 'premove', 'illegal', 'gameStart', 'gameEnd', 'lowTimeTick', 'blunderAlert', 'puzzleCorrect', 'puzzleWrong'].map((s) => `sounds/${s}.mp3`),
 ];
 const problems = [];
