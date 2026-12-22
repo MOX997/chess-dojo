@@ -137,7 +137,7 @@ function GameStudy({ game }: { game: MasterGame }) {
   const [wrongMsg, setWrongMsg] = useState('');
   const [flash, setFlash] = useState<Record<string, SquareMark>>({});
   const total = parsed.moves.length;
-  useTrainingTimer('review');
+  useTrainingTimer('masters');
 
   const questionHere = useMemo(() => game.questions.find((q) => q.ply === ply + 1) ?? null, [game.questions, ply]);
   const waitingForGuess = mode === 'guess' && questionHere !== null && !solved[questionHere.ply];

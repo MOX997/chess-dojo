@@ -43,10 +43,10 @@ export async function analyseAndStore(game: GameRecord, signal: AbortSignal, onP
   await storeCards(cardsFromAnalysis(game, analysis));
   await db.games.update(game.id, {
     analysis,
-    // A game that was reviewed before and is analysed again stays reviewed.
+    // A game that was reviewed before or fetched for background profile diagnosis stays done/archived.
     reviewStatus: game.reviewStatus !== 'done' && analysis.critical.length ? 'blind' : 'done',
     queuedAt: undefined,
-    archived: undefined,
+    archived: opened ? undefined : game.archived,
     ...(opened ? { addedAt: Date.now() } : {}),
     updatedAt: Date.now(),
   });

@@ -59,10 +59,10 @@ describe('training goes on after the daily session', () => {
   });
 
   it('keeps the length the player asked for', () => {
-    for (const mode of [30, 60, 180] as const)
+    for (const mode of [30, 60, 90] as const)
       for (const round of [2, 3, 4, 5]) {
         const minutes = planForRound(mode, round, false, 1200).reduce((n, b) => n + b.targetSec, 0) / 60;
-        expect(Math.abs(minutes - { 30: 30, 60: 60, 180: 120 }[mode]), `${mode}/${round}`).toBeLessThanOrEqual(2);
+        expect(Math.abs(minutes - mode), `${mode}/${round}`).toBeLessThanOrEqual(2);
       }
     expect(kinds(planForRound(60, 5, false, 1200))).toEqual(kinds(planForRound(60, 2, false, 1200)));
   });

@@ -109,6 +109,49 @@ export async function fetchLatest(site: Site, user: string, count: number, signa
 }
 
 /**
+ * Deep background scan for coach diagnosis: fetches up to `total` (default 15) recent standard games.
+ * The newest `visibleLimit` remain in the manual review queue; older games are archived right away
+ * with `reviewStatus: 'done'` while still queued for Stockfish analysis so they power Skills,
+ * Insights, Mistake Cards, and the Coach Report without cluttering the review list.
+ */
+export async function deepScanOnline(
+  site: Site,
+  user: string,
+  total = 15,
+  visibleLimit = 3,
+  signal?: AbortSignal,
+): Promise<{ found: number; added: number; queued: number }> {
+  const games = await (site === 'chesscom' ? fromChessCom : fromLichess)(user, total, signal);
+  if (!games.length) throw new FetchGamesError('الاسم صحيح، لكن لا توجد مباريات شطرنج عادية منتهية.');
+  const records = toRecords(games, user, site);
+  const known = await db.games.bulkGet(records.map((r) => r.id));
+  const toPut: GameRecord[] = [];
+  const toQueue: string[] = [];
+  let added = 0;
+
+  records.forEach((rec, i) => {
+    const existing = known[i];
+    if (!existing || existing.deletedAt) {
+      added++;
+      if (i < visibleLimit) {
+        toPut.push(rec);
+      } else {
+        toPut.push({ ...rec, archived: true, reviewStatus: 'done' });
+      }
+      toQueue.push(rec.id);
+    } else if (!existing.analysis?.moves.length && !existing.queuedAt) {
+      toQueue.push(existing.id);
+    }
+  });
+
+  if (toPut.length) await db.games.bulkPut(toPut);
+  const now = Date.now();
+  const existingToQueue = toQueue.filter((id) => !toPut.some((r) => r.id === id));
+  await Promise.all(existingToQueue.map((id, idx) => db.games.update(id, { queuedAt: now + toPut.length + idx, updatedAt: now })));
+  return { found: records.length, added, queued: toQueue.length };
+}
+
+/**
  * When the player lowers fetchCount (e.g. from 5 back to 3), trims excess unreviewed, unpinned
  * online games beyond the newest `limit` so the waiting list matches what they asked for.
  * Analysed games are archived (keeping stats & mistake cards); unanalysed ones are soft-deleted

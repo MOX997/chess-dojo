@@ -604,7 +604,7 @@ function TrainingCard() {
           options={[
             { value: 30, label: '30 دقيقة' },
             { value: 60, label: '60 دقيقة' },
-            { value: 180, label: '3 ساعات' },
+            { value: 90, label: '90 دقيقة' },
           ]}
         />
       </div>

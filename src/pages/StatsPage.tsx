@@ -5,11 +5,15 @@ import { Link, useNavigate } from 'react-router';
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { countNoun } from '@/coach/arabic';
 import { MOTIF_AR } from '@/coach/motifs';
+import { CoachReportCard } from '@/components/dashboard/CoachReportCard';
 import { Better, RankCard } from '@/components/stats/Rank';
 import { Button, Card, cx, EmptyState, PageTitle, Spinner } from '@/components/ui';
 import { db } from '@/db/dojoDb';
 import type { Phase } from '@/lib/chessUtils';
-import { buildInsights, trainingCalendar, type CalendarDay, type Insights, type Trend } from '@/lib/insights';
+import { buildCoachReport } from '@/lib/coachReport';
+import { endgameProgress } from '@/lib/endgames';
+import { trainingCalendar, type CalendarDay, type Insights, type Trend } from '@/lib/insights';
+import { openingProgress } from '@/lib/openings';
 import { stageOf } from '@/lib/roadmap';
 import { countsForStreak } from '@/lib/session';
 import { useProfile } from '@/lib/settings';
@@ -22,17 +26,34 @@ export default function StatsPage() {
   const navigate = useNavigate();
   const profile = useProfile();
   const data = useLiveQuery(async () => {
-    const [games, cards, logs] = await Promise.all([db.games.toArray(), db.mistakeCards.toArray(), db.dailyLogs.toArray()]);
-    return { insights: buildInsights(games, cards), logs: logs.filter((l) => !l.deletedAt) };
+    const [games, cards, logs, progress, endgames, openings] = await Promise.all([
+      db.games.toArray(),
+      db.mistakeCards.toArray(),
+      db.dailyLogs.toArray(),
+      db.progressRecords.toArray(),
+      endgameProgress(),
+      openingProgress(),
+    ]);
+    return {
+      games: games.filter((g) => !g.deletedAt),
+      cards: cards.filter((c) => !c.deletedAt),
+      logs: logs.filter((l) => !l.deletedAt),
+      progress,
+      endgames,
+      openings,
+    };
   }, []);
-  if (!data) return <Spinner />;
-  const { insights, logs } = data;
+  const report = useMemo(() => (data ? buildCoachReport({ profile, ...data }) : null), [data, profile]);
+  if (!data || !report) return <Spinner />;
+  const { logs } = data;
+  const { insights } = report;
   const seconds = logs.reduce((n, l) => n + l.totalSec, 0);
 
   return (
     <div className="mx-auto w-full max-w-5xl space-y-4 p-4 lg:p-6">
-      <PageTitle title="تقدّمك" subtitle="رتبتك، دقتك، وأين تخسر النقاط" />
+      <PageTitle title="تقدّمك" subtitle="رتبتك، نقاط ضعفك وقوتك، وأين تكسب وتخسر النقاط" />
       <RankCard seconds={seconds} />
+      {insights.games > 0 && <CoachReportCard report={report} showWeek={false} />}
 
       <Link to="/roadmap" className="card flex min-h-16 items-center gap-3 px-4 transition-colors hover:bg-card-hi">
         <MapIcon size={24} className="shrink-0 text-brand" aria-hidden />
@@ -208,6 +229,7 @@ function Leaks({ insights }: { insights: Insights }) {
 function Phases({ insights }: { insights: Insights }) {
   const measured = insights.phases.filter((p) => p.moves >= 8);
   const weakest = measured.length > 1 ? measured.reduce((a, b) => (b.accuracy < a.accuracy ? b : a)) : null;
+  const strongest = measured.length > 1 ? measured.reduce((a, b) => (b.accuracy > a.accuracy ? b : a)) : null;
   return (
     <Card title="دقتك في كل مرحلة">
       <ul className="space-y-3">
@@ -215,8 +237,13 @@ function Phases({ insights }: { insights: Insights }) {
           <BarRow key={p.phase} label={PHASE_AR[p.phase]} share={p.accuracy / 100} value={p.moves ? `${Math.round(p.accuracy)}%` : '—'} color="#81b64c" />
         ))}
       </ul>
+      {strongest && (!weakest || strongest.phase !== weakest.phase) && (
+        <div className="mt-3 rounded-xl bg-brand/12 px-3 py-2 text-sm text-soft">
+          الأقوى الآن: <b className="text-brand-hi">{PHASE_AR[strongest.phase]}</b> ({Math.round(strongest.accuracy)}%).
+        </div>
+      )}
       {weakest && (
-        <Link to={PHASE_LINK[weakest.phase]} className="mt-4 flex items-center gap-2 rounded-xl bg-gold/12 px-3 py-2.5 text-sm">
+        <Link to={PHASE_LINK[weakest.phase]} className="mt-2.5 flex items-center gap-2 rounded-xl bg-gold/12 px-3 py-2.5 text-sm">
           <span className="flex-1">
             الأضعف الآن: <b>{PHASE_AR[weakest.phase]}</b>. ابدأ تدريبه.
           </span>

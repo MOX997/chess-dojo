@@ -26,7 +26,7 @@ type Tab = 'visual' | 'candidates' | 'woodpecker';
 export default function CalculationPage() {
   const [tab, setTab] = useState<Tab>('visual');
   const [puzzles, setPuzzles] = useState<Puzzle[] | null>(null);
-  useTrainingTimer('tactics');
+  useTrainingTimer('calculation');
 
   useEffect(() => {
     let live = true;

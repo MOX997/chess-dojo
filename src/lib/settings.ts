@@ -1,4 +1,4 @@
-import { db, type LocalWallpaper, type Secrets, type Settings, type UserProfile } from '@/db/dojoDb';
+import { db, type LocalWallpaper, type Secrets, type SessionMode, type Settings, type UserProfile } from '@/db/dojoDb';
 import { DEFAULT_PLAYER } from './brand';
 import { rememberName } from './players';
 import { createStore, useStore } from './store';
@@ -100,6 +100,9 @@ export function splitNames(saved: Partial<Settings> | undefined): Partial<Settin
 /** The deeper lines opened at 1800 before 1.1.3. Whoever opened them early keeps them. */
 export const keepOpened = (saved: number | undefined): number => (saved && saved >= 1800 ? Math.max(2000, saved) : (saved ?? 0));
 
+/** Legacy 180-minute (3h) sessions map cleanly to the realistic 90-minute deep session. */
+export const normalizeSessionMode = (saved: number | undefined): SessionMode => (saved === 30 || saved === 60 || saved === 90 ? saved : saved && saved > 60 ? 90 : 60);
+
 function withDefaults(profile: UserProfile): UserProfile {
   return {
     ...freshProfile(),
@@ -109,6 +112,7 @@ function withDefaults(profile: UserProfile): UserProfile {
     settings: {
       ...DEFAULT_SETTINGS,
       ...splitNames(profile.settings),
+      sessionMode: normalizeSessionMode(profile.settings?.sessionMode),
       llmModel: currentModels(profile.settings?.llmModel),
       openRating: keepOpened(profile.settings?.openRating),
     },

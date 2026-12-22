@@ -1,0 +1,157 @@
+import 'fake-indexeddb/auto';
+import { describe, expect, it } from 'vitest';
+import type { GameRecord, MistakeCard } from '@/db/dojoDb';
+import type { GameAnalysis } from '@/engine/gameAnalyzer';
+import { buildCoachReport } from '@/lib/coachReport';
+import { blockTarget } from '@/lib/plan';
+import { planFor } from '@/lib/session';
+import { normalizeSessionMode } from '@/lib/settings';
+import { newCard } from '@/lib/srs';
+
+const EMPTY_BADGES = { brilliant: 0, great: 0, best: 0, excellent: 0, good: 0, book: 0, inaccuracy: 0, mistake: 0, miss: 0, blunder: 0 };
+
+function makeAnalysedGame(id: string, opts: { openingAcc: number; middleAcc: number; endAcc: number; blunders: number; outcome: 'win' | 'loss' | 'draw'; opening: string }): GameRecord {
+  const sideStats = {
+    accuracy: (opts.openingAcc + opts.middleAcc + opts.endAcc) / 3,
+    acpl: 45,
+    estimatedElo: 1200,
+    badges: { ...EMPTY_BADGES, blunder: opts.blunders },
+    phases: {
+      opening: { accuracy: opts.openingAcc, moves: 10 },
+      middlegame: { accuracy: opts.middleAcc, moves: 16 },
+      endgame: { accuracy: opts.endAcc, moves: 12 },
+    },
+  };
+  const analysis: GameAnalysis = {
+    version: 1,
+    at: Date.now(),
+    depth: 12,
+    startFen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1',
+    finalFen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1',
+    white: sideStats,
+    black: sideStats,
+    moves: [],
+    critical: [],
+    opening: { eco: 'C50', ar: opts.opening, variation: '', en: opts.opening },
+  };
+  return {
+    id,
+    createdAt: Date.now(),
+    updatedAt: Date.now(),
+    source: 'import',
+    site: 'chesscom',
+    white: 'MOX',
+    black: 'Rival',
+    playerColor: 'w',
+    timeControl: '600+5',
+    sans: Array(32).fill('e4'),
+    moveTimes: [],
+    result: opts.outcome === 'win' ? '1-0' : opts.outcome === 'loss' ? '0-1' : '1/2-1/2',
+    outcome: opts.outcome,
+    termination: 'checkmate',
+    pgn: '',
+    reviewStatus: 'done',
+    analysis,
+  };
+}
+
+function makeCard(id: string, motif: MistakeCard['motif']): MistakeCard {
+  const now = Date.now();
+  return {
+    id,
+    createdAt: now,
+    gameId: 'g1',
+    ply: 14,
+    fen: 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1',
+    playedUci: 'd1h5',
+    playedSan: 'Qh5',
+    bestUci: 'g1f3',
+    bestSan: 'Nf3',
+    alsoGood: [],
+    pv: ['g1f3'],
+    kind: 'blunder',
+    winLoss: 25,
+    motif,
+    explanation: '',
+    hint: '',
+    srs: newCard(now),
+    updatedAt: now,
+  };
+}
+
+describe('personal Chess.com coach report and adaptive 30/60/90 plans', () => {
+  it('diagnoses distinct weakness and strength from analysed Chess.com games', () => {
+    const games = [
+      makeAnalysedGame('g1', { openingAcc: 89, middleAcc: 74, endAcc: 58, blunders: 1, outcome: 'win', opening: 'الافتتاح الإيطالي' }),
+      makeAnalysedGame('g2', { openingAcc: 86, middleAcc: 72, endAcc: 55, blunders: 1, outcome: 'win', opening: 'الافتتاح الإيطالي' }),
+      makeAnalysedGame('g3', { openingAcc: 88, middleAcc: 71, endAcc: 57, blunders: 1, outcome: 'draw', opening: 'الافتتاح الإيطالي' }),
+      makeAnalysedGame('g4', { openingAcc: 60, middleAcc: 68, endAcc: 52, blunders: 2, outcome: 'loss', opening: 'الدفاع الصقلي' }),
+    ];
+    const cards = [makeCard('c1', 'fork'), makeCard('c2', 'fork'), makeCard('c3', 'fork')];
+    const report = buildCoachReport({
+      profile: { rating: 1150, tacticsRating: 1200 },
+      games,
+      cards,
+      progress: [],
+      endgames: new Map(),
+      openings: new Map(),
+      now: new Date(2026, 11, 26, 12).getTime(), // Saturday -> weakness day
+    });
+
+    expect(report.analysedGames).toBe(4);
+    expect(report.onlineGames).toBe(4);
+    expect(report.weakness).not.toBeNull();
+    expect(report.strength).not.toBeNull();
+    expect(report.weakness?.skillId).not.toBe(report.strength?.skillId);
+    expect(report.bestOpening?.name).toBe('الافتتاح الإيطالي');
+    expect(report.adaptive.tacticMotif).toBe('fork');
+    expect(report.weekSchedule).toHaveLength(7);
+    expect(report.weekSchedule.filter((d) => d.today)).toHaveLength(1);
+  });
+
+  it('routes hanging-piece blunders to the vision hanging scanner', () => {
+    const games = [
+      makeAnalysedGame('g1', { openingAcc: 80, middleAcc: 70, endAcc: 72, blunders: 5, outcome: 'loss', opening: 'الافتتاح الإيطالي' }),
+      makeAnalysedGame('g2', { openingAcc: 82, middleAcc: 71, endAcc: 74, blunders: 4, outcome: 'loss', opening: 'الافتتاح الإيطالي' }),
+      makeAnalysedGame('g3', { openingAcc: 79, middleAcc: 69, endAcc: 70, blunders: 5, outcome: 'loss', opening: 'الافتتاح الإيطالي' }),
+    ];
+    const cards = [makeCard('h1', 'hangingPiece'), makeCard('h2', 'hangingPiece'), makeCard('h3', 'hangingPiece')];
+    const report = buildCoachReport({
+      profile: { rating: 1050, tacticsRating: 1100 },
+      games,
+      cards,
+      progress: [],
+      endgames: new Map(),
+      openings: new Map(),
+    });
+    expect(report.adaptive.hangingAlert).toBe(true);
+    expect(report.weakness?.route).toBe('/vision');
+  });
+
+  it('adapts 30, 60, and 90m plans with exact minute totals and zero duplicate blocks', () => {
+    const adaptive = { focusKind: 'strategy' as const, extraKind: 'calculation' as const, hangingAlert: false, reason: 'test' };
+    for (const mode of [30, 60, 90] as const) {
+      const blocks = planFor(mode, false, 1200, adaptive);
+      expect(blocks.reduce((s, b) => s + b.targetSec, 0)).toBe(mode * 60);
+      expect(new Set(blocks.map((b) => b.kind)).size).toBe(blocks.length);
+      expect(blocks.some((b) => b.kind === 'strategy')).toBe(true);
+    }
+    expect(normalizeSessionMode(180)).toBe(90);
+    expect(normalizeSessionMode(30)).toBe(30);
+    expect(normalizeSessionMode(60)).toBe(60);
+    expect(normalizeSessionMode(90)).toBe(90);
+  });
+
+  it('resolves concrete routes and preview boards for strategy, calculation, and masters blocks', async () => {
+    const s = await blockTarget('strategy');
+    expect(s.route).toMatch(/^\/strategy\//);
+    expect(s.board?.fen).toBeTruthy();
+
+    const c = await blockTarget('calculation');
+    expect(c.route).toBe('/calculation');
+
+    const m = await blockTarget('masters');
+    expect(m.route).toMatch(/^\/masters\//);
+    expect(m.board?.fen).toBeTruthy();
+  });
+});

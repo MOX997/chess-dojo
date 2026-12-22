@@ -5,7 +5,7 @@ import type { GameAnalysis } from '@/engine/gameAnalyzer';
 import { queuedGames, queueGames, engineIsNeeded } from '@/lib/analysisQueue';
 import { hasFullAnalysis, KEEP_ANALYSED, needsAnalysis, setKeep, tidyGames, toArchive } from '@/lib/gameShelf';
 import { checkNewGames } from '@/lib/newGames';
-import { cleanUsername, fetchLatest, FetchGamesError, trimFetchedWaiting } from '@/lib/onlineGames';
+import { cleanUsername, deepScanOnline, fetchLatest, FetchGamesError, trimFetchedWaiting } from '@/lib/onlineGames';
 import { blockTarget } from '@/lib/plan';
 import { DEFAULT_SETTINGS, profileStore } from '@/lib/settings';
 
@@ -73,6 +73,19 @@ describe('games from Chess.com', () => {
     const remaining = (await db.games.toArray()).filter((g) => !g.deletedAt && !g.archived);
     expect(remaining).toHaveLength(3);
     expect(remaining.map((g) => g.createdAt / 1000).sort((a, b) => b - a)).toEqual([1_766_000_500, 1_766_000_400, 1_766_000_300]);
+  });
+
+  it('deepScanOnline queues 15 games for diagnosis while keeping only visibleLimit in the waiting review list', async () => {
+    answer({
+      '/games/archives': months,
+      '/games/2026/12': { games: Array.from({ length: 15 }, (_, i) => chessCom(i + 1, 1_766_000_000 + (i + 1) * 100)) },
+    });
+    const res = await deepScanOnline('chesscom', 'SampleHero', 15, 3);
+    expect(res).toEqual({ found: 15, added: 15, queued: 15 });
+    const all = await db.games.toArray();
+    expect(all.filter((g) => !g.archived)).toHaveLength(3);
+    expect(all.filter((g) => g.archived && g.reviewStatus === 'done')).toHaveLength(12);
+    expect(await queuedGames()).toHaveLength(15);
   });
 
   it('leaves out other chess variants and games without moves', async () => {

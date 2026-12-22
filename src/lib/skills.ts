@@ -143,3 +143,12 @@ export function weakestSkill(skills: readonly Skill[]): Skill | null {
   const measured = skills.filter((s) => s.measured);
   return measured.length ? measured.reduce((a, b) => (b.value < a.value ? b : a)) : null;
 }
+
+/** The measured skill that leads most (distinct from weakest when 2+ skills are measured). */
+export function strongestSkill(skills: readonly Skill[]): Skill | null {
+  const measured = skills.filter((s) => s.measured);
+  if (measured.length < 2) return null;
+  const weak = weakestSkill(measured);
+  const best = measured.reduce((a, b) => (b.value > a.value ? b : a));
+  return weak && best.id === weak.id ? null : best;
+}

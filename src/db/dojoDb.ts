@@ -19,7 +19,7 @@ export interface Stamped {
   deletedAt?: number;
 }
 
-export type SessionMode = 30 | 60 | 180;
+export type SessionMode = 30 | 60 | 90;
 export type LlmProvider = 'none' | 'gemini' | 'openai' | 'anthropic' | 'ollama';
 
 export interface Settings {
@@ -172,7 +172,7 @@ export interface MistakeCard extends Stamped {
   srs: SrsState;
 }
 
-export type BlockKind = 'vision' | 'tactics' | 'endgames' | 'openings' | 'play' | 'review';
+export type BlockKind = 'vision' | 'tactics' | 'calculation' | 'strategy' | 'openings' | 'endgames' | 'masters' | 'play' | 'review';
 
 export interface SessionBlock {
   kind: BlockKind;

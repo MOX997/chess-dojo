@@ -1,7 +1,8 @@
 import { useEffect } from 'react';
 import { dayId, db, type BlockKind, type DailyLog, type SessionBlock, type SessionMode } from '@/db/dojoDb';
+import type { AdaptiveHints } from './coachReport';
 import { needsBoardDrill } from './rating';
-import { getProfile, getSettings } from './settings';
+import { getProfile, getSettings, normalizeSessionMode } from './settings';
 import { createStore, useStore } from './store';
 
 /* ------------------------------------------------------------------ */
@@ -14,8 +15,11 @@ export const isolate = (text: string): string => `\u2066${text}\u2069`;
 export const BLOCK_INFO: Record<BlockKind, { title: string; route: string; text: string }> = {
   vision: { title: 'رؤية الرقعة والقطع المعلّقة', route: '/vision', text: 'المربعات والقطع المهددة' },
   tactics: { title: 'تكتيك وحساب + بنك الأخطاء', route: '/tactics?daily=1', text: 'احسب رد الخصم قبل أن تلعب' },
-  endgames: { title: 'معمل النهايات', route: '/endgames', text: 'بديل التكتيك مرة كل أسبوع' },
+  calculation: { title: 'مدرّب الحساب والتصوّر', route: '/calculation', text: 'احسب 2–4 نقلات في ذهنك بدون تحريك القطع' },
+  strategy: { title: 'الاستراتيجية ووسط المباراة', route: '/strategy', text: 'ضع خطة بعد الافتتاح وحوّل الأفضلية' },
+  endgames: { title: 'معمل النهايات', route: '/endgames', text: 'تثبيت النهايات الأساسية ضد Stockfish' },
   openings: { title: 'تدريب الافتتاحيات', route: '/openings', text: 'الأفكار قبل الحفظ' },
+  masters: { title: 'مباريات الأساتذة', route: '/masters', text: 'تعلّم التفكير العميق من أعظم المباريات' },
   play: { title: `مباراتان ${isolate('10+5')}`, route: '/play?mode=strict', text: 'تركيز كامل بدون مساعدة وبزيادة وقت' },
   review: { title: 'مراجعة بعقلك أولًا', route: '/review', text: 'صحّح أخطاءك قبل أن ترى المحرك' },
 };
@@ -25,106 +29,146 @@ export const blockTitle = (b: Pick<SessionBlock, 'kind' | 'games'>): string => (
 
 type PlanRow = readonly [kind: BlockKind, minutes: number];
 
+/** Default balanced plans (30 / 60 / 90m): every length covers multiple pillars without needing 3 hours. */
 const PLANS: Record<SessionMode, PlanRow[]> = {
   30: [
-    ['tactics', 12],
-    ['play', 12],
-    ['review', 6],
+    ['tactics', 8],
+    ['openings', 7],
+    ['play', 10],
+    ['review', 5],
   ],
   60: [
+    ['tactics', 14],
     ['openings', 8],
-    ['tactics', 20],
-    ['play', 22],
+    ['endgames', 10],
+    ['play', 18],
     ['review', 10],
   ],
-  180: [
-    ['tactics', 45],
-    ['openings', 30],
-    ['endgames', 25],
-    ['play', 50],
-    ['review', 30],
+  90: [
+    ['tactics', 18],
+    ['openings', 12],
+    ['strategy', 14],
+    ['endgames', 14],
+    ['play', 20],
+    ['review', 12],
   ],
 };
 
-/** Up to 600: a few minutes on the squares first, and no openings to remember yet. */
+/** Up to 600: starts with a focused board-vision drill and gradually adds endgames/openings. */
 const FIRST_PLANS: Record<SessionMode, PlanRow[]> = {
   30: [
-    ['vision', 3],
-    ['tactics', 10],
+    ['vision', 4],
+    ['tactics', 9],
     ['play', 12],
     ['review', 5],
   ],
   60: [
     ['vision', 5],
-    ['tactics', 20],
-    ['play', 25],
+    ['tactics', 17],
+    ['endgames', 8],
+    ['play', 20],
     ['review', 10],
   ],
-  180: [
-    ['vision', 10],
-    ['tactics', 40],
-    ['openings', 25],
-    ['endgames', 25],
-    ['play', 50],
-    ['review', 30],
+  90: [
+    ['vision', 7],
+    ['tactics', 23],
+    ['openings', 12],
+    ['endgames', 14],
+    ['play', 22],
+    ['review', 12],
   ],
 };
 
 /**
- * Sessions after the daily one. Each starts with what the last one left out, so three in a row
- * cover openings, endgames and calculation before the circle starts again.
+ * Extra sessions after the daily one. Each round focuses on different pillars so consecutive
+ * sessions cover openings, endgames, strategy, calculation, and master games.
  */
 const EXTRA_PLANS: readonly (readonly PlanRow[])[] = [
   [
-    ['openings', 20],
-    ['endgames', 20],
-    ['play', 12],
-    ['review', 8],
+    ['openings', 14],
+    ['endgames', 16],
+    ['play', 20],
+    ['review', 10],
   ],
   [
-    ['tactics', 25],
-    ['openings', 15],
-    ['play', 12],
-    ['review', 8],
+    ['strategy', 16],
+    ['calculation', 16],
+    ['play', 18],
+    ['review', 10],
   ],
   [
-    ['endgames', 20],
-    ['tactics', 20],
-    ['play', 12],
-    ['review', 8],
+    ['tactics', 16],
+    ['masters', 14],
+    ['play', 20],
+    ['review', 10],
   ],
 ];
-const EXTRA_SCALE: Record<SessionMode, number> = { 30: 0.5, 60: 1, 180: 2 };
+const EXTRA_SCALE: Record<SessionMode, number> = { 30: 0.5, 60: 1, 90: 1.5 };
 
-export const MODE_NAME: Record<SessionMode, string> = { 30: 'سريعة', 60: 'أساسية', 180: 'عميقة' };
+export const MODE_NAME: Record<SessionMode, string> = { 30: 'سريعة', 60: 'أساسية', 90: 'عميقة' };
 
 /** Games that belong to the play block of each plan. */
-export const gamesInPlan = (mode: SessionMode): number => (mode === 30 ? 1 : 2);
+export const gamesInPlan = (mode: SessionMode): number => (normalizeSessionMode(mode) === 30 ? 1 : 2);
 
-export function planFor(mode: SessionMode, endgameDay: boolean, rating: number): SessionBlock[] {
-  return (needsBoardDrill(rating) ? FIRST_PLANS : PLANS)[mode].map(([kind, minutes]) => {
-    const swapped = endgameDay && kind === 'tactics' && mode !== 180;
+function pickDistinct(preferred: BlockKind, fallback: BlockKind, used: ReadonlySet<BlockKind>): BlockKind {
+  if (!used.has(preferred) && preferred !== 'play' && preferred !== 'review') return preferred;
+  if (!used.has(fallback) && fallback !== 'play' && fallback !== 'review') return fallback;
+  const order: BlockKind[] = ['strategy', 'endgames', 'calculation', 'openings', 'masters', 'vision'];
+  return order.find((k) => !used.has(k)) ?? fallback;
+}
+
+export function planFor(mode: SessionMode, endgameDay: boolean, rating: number, adaptive?: AdaptiveHints): SessionBlock[] {
+  const safeMode = normalizeSessionMode(mode);
+  const beginner = needsBoardDrill(rating);
+  const base = (beginner ? FIRST_PLANS : PLANS)[safeMode];
+
+  // For 600+ players, adapt the rotating skill block to the Coach Report (Chess.com weaknesses/strengths)
+  // while keeping exact durations and zero duplicate blocks.
+  const rows: PlanRow[] = base.map(([kind, minutes]) => [kind, minutes]);
+  if (!beginner && adaptive) {
+    if (safeMode === 30) {
+      // Slot 1 (7m) adapts daily across openings, endgames, strategy, calculation, vision, masters!
+      const chosen = pickDistinct(endgameDay ? 'endgames' : adaptive.focusKind, 'openings', new Set<BlockKind>(['tactics']));
+      rows[1] = [chosen, rows[1][1]];
+    } else if (safeMode === 60) {
+      // Slot 2 (10m) adapts daily across endgames, strategy, calculation, vision, masters (openings already in slot 1).
+      const target = endgameDay ? 'endgames' : adaptive.focusKind === 'openings' ? adaptive.extraKind : adaptive.focusKind;
+      const chosen = pickDistinct(target, 'endgames', new Set<BlockKind>(['tactics', 'openings']));
+      rows[2] = [chosen, rows[2][1]];
+    } else {
+      // 90m already has tactics (0), openings (1), endgames (3); slot 2 (14m) adapts to strategy / calculation / masters / vision!
+      const target = adaptive.focusKind === 'endgames' || adaptive.focusKind === 'openings' ? adaptive.extraKind : adaptive.focusKind;
+      const chosen = pickDistinct(target, 'strategy', new Set<BlockKind>(['tactics', 'openings', 'endgames']));
+      rows[2] = [chosen, rows[2][1]];
+    }
+  } else if (!beginner && endgameDay && safeMode === 30) {
+    rows[1] = ['endgames', rows[1][1]];
+  }
+
+  return rows.map(([kind, minutes], idx) => {
+    const swapped = endgameDay && !adaptive && idx === 1 && safeMode === 30;
     return {
-      kind: swapped ? 'endgames' : kind,
+      kind,
       targetSec: minutes * 60,
       spentSec: 0,
       done: false,
       ...(swapped ? { swapped: true } : {}),
-      ...(kind === 'play' ? { games: gamesInPlan(mode) } : {}),
+      ...(kind === 'play' ? { games: gamesInPlan(safeMode) } : {}),
     };
   });
 }
 
 /** Blocks of session number `round` of the day. Round 1 is the daily session. */
-export function planForRound(mode: SessionMode, round: number, endgameDay: boolean, rating: number): SessionBlock[] {
-  if (round <= 1) return planFor(mode, endgameDay, rating);
+export function planForRound(mode: SessionMode, round: number, endgameDay: boolean, rating: number, adaptive?: AdaptiveHints): SessionBlock[] {
+  const safeMode = normalizeSessionMode(mode);
+  if (round <= 1) return planFor(safeMode, endgameDay, rating, adaptive);
   const plan = EXTRA_PLANS[(round - 2) % EXTRA_PLANS.length];
   return plan.map(([kind, minutes]) => ({
     kind,
-    targetSec: Math.round(minutes * EXTRA_SCALE[mode]) * 60,
+    targetSec: Math.round(minutes * EXTRA_SCALE[safeMode]) * 60,
     spentSec: 0,
     done: false,
-    ...(kind === 'play' ? { games: mode === 180 ? 2 : 1 } : {}),
+    ...(kind === 'play' ? { games: safeMode === 90 ? 2 : 1 } : {}),
   }));
 }
 
@@ -206,11 +250,12 @@ function commit(log: DailyLog, running?: boolean): void {
   void save(stamped);
 }
 
-function emptyLog(mode: SessionMode, endgameDay: boolean): DailyLog {
+function emptyLog(mode: SessionMode, endgameDay: boolean, adaptive?: AdaptiveHints): DailyLog {
+  const safeMode = normalizeSessionMode(mode);
   return {
     id: dayId(),
-    mode,
-    blocks: planFor(mode, endgameDay, getProfile().rating),
+    mode: safeMode,
+    blocks: planFor(safeMode, endgameDay, getProfile().rating, adaptive),
     current: 0,
     totalSec: 0,
     completed: false,
@@ -221,10 +266,14 @@ function emptyLog(mode: SessionMode, endgameDay: boolean): DailyLog {
 
 /** A plan made before the player outgrew the board drill, or by a version that gave it to everyone. */
 export function withoutBoardDrill(log: DailyLog, rating: number): DailyLog {
-  if (needsBoardDrill(rating) || !log.blocks.some((b) => b.kind === 'vision' && !b.done)) return log;
-  const here = log.blocks[log.current];
-  const droppedSec = log.blocks.filter((b) => b.kind === 'vision' && !b.done).reduce((sum, b) => sum + b.targetSec, 0);
-  const kept = log.blocks.filter((b) => b.kind !== 'vision' || b.done);
+  const normalizedMode = normalizeSessionMode(log.mode);
+  const baseLog = normalizedMode === log.mode ? log : { ...log, mode: normalizedMode };
+  if (needsBoardDrill(rating) || !baseLog.blocks.some((b) => b.kind === 'vision' && !b.done && b.targetSec <= 5 * 60)) return baseLog;
+  // Keep intentional 7–14m vision blocks scheduled by the Coach Report for hanging-piece weakness!
+  if (baseLog.blocks.some((b) => b.kind === 'vision' && b.targetSec >= 6 * 60)) return baseLog;
+  const here = baseLog.blocks[baseLog.current];
+  const droppedSec = baseLog.blocks.filter((b) => b.kind === 'vision' && !b.done).reduce((sum, b) => sum + b.targetSec, 0);
+  const kept = baseLog.blocks.filter((b) => b.kind !== 'vision' || b.done);
   // Redistribute dropped vision minutes back into tactics/review so a 30m session stays 30m, not 27m.
   const tacticsIdx = kept.findIndex((b) => b.kind === 'tactics' || b.kind === 'endgames');
   const reviewIdx = kept.findIndex((b) => b.kind === 'review');
@@ -236,7 +285,7 @@ export function withoutBoardDrill(log: DailyLog, rating: number): DailyLog {
     return b;
   });
   const current = kept.includes(here) ? kept.indexOf(here) : blocks.findIndex((b) => !b.done);
-  return { ...log, blocks, current: Math.max(0, current), completed: log.completed || blocks.every((b) => b.done) };
+  return { ...baseLog, blocks, current: Math.max(0, current), completed: baseLog.completed || blocks.every((b) => b.done) };
 }
 
 export async function loadToday(): Promise<void> {
@@ -250,25 +299,27 @@ async function endgameDayNow(): Promise<boolean> {
 }
 
 /** The plan that would start now: the daily session, or the next extra one once that is finished. */
-export async function previewPlan(mode: SessionMode): Promise<SessionBlock[]> {
+export async function previewPlan(mode: SessionMode, adaptive?: AdaptiveHints): Promise<SessionBlock[]> {
+  const safeMode = normalizeSessionMode(mode);
   const { log } = sessionStore.get();
   const today = log?.id === dayId() ? log : null;
-  return planForRound(mode, today?.completed ? roundOf(today) + 1 : roundOf(today), await endgameDayNow(), getProfile().rating);
+  return planForRound(safeMode, today?.completed ? roundOf(today) + 1 : roundOf(today), await endgameDayNow(), getProfile().rating, adaptive);
 }
 
-export async function startSession(mode: SessionMode): Promise<DailyLog> {
+export async function startSession(mode: SessionMode, adaptive?: AdaptiveHints): Promise<DailyLog> {
+  const safeMode = normalizeSessionMode(mode);
   const { log } = sessionStore.get();
-  if (log && log.id === dayId() && log.mode === mode && !log.completed && log.blocks.length) {
+  if (log && log.id === dayId() && normalizeSessionMode(log.mode) === safeMode && !log.completed && log.blocks.length) {
     commit(log, true);
     return log;
   }
   const endgameDay = await endgameDayNow();
-  const fresh = emptyLog(mode, endgameDay);
+  const fresh = emptyLog(safeMode, endgameDay, adaptive);
   if (log?.id === fresh.id) {
     // Finishing a session opens the next one. Switching mode half-way restarts the same one.
     const round = log.completed ? roundOf(log) + 1 : roundOf(log);
     fresh.round = round;
-    fresh.blocks = planForRound(mode, round, endgameDay, getProfile().rating);
+    fresh.blocks = planForRound(safeMode, round, endgameDay, getProfile().rating, adaptive);
     // The time already trained and the games already played today stay counted.
     fresh.totalSec = log.totalSec;
     fresh.gameIds = log.gameIds;

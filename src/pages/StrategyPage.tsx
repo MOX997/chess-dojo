@@ -139,7 +139,7 @@ function LessonView({ lesson }: { lesson: StrategyLesson }) {
   const [step, setStep] = useState(0);
   const [quizKey, setQuizKey] = useState(0);
   const demo = useMemo(() => strategyDemoOf(lesson), [lesson]);
-  useTrainingTimer('tactics');
+  useTrainingTimer('strategy');
 
   const go = (next: number) => {
     const clamped = Math.max(0, Math.min(demo.steps.length, next));

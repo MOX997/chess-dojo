@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { BookOpen, Castle, Check, CircleCheckBig, Clock, Eye, FastForward, History, Play, Puzzle, Swords, type LucideIcon } from 'lucide-react';
+import { BookOpen, Brain, Castle, Check, CircleCheckBig, Clock, Compass, Crown, Eye, FastForward, History, Play, Puzzle, Sparkles, Swords, type LucideIcon } from 'lucide-react';
 import { Fragment, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { countNoun } from '@/coach/arabic';
@@ -9,16 +9,20 @@ import { PAGE_COLOR } from '@/components/layout/icons';
 import { Button, cx } from '@/components/ui';
 import { dayId, type BlockKind, type SessionBlock, type SessionMode } from '@/db/dojoDb';
 import { START_FEN } from '@/lib/chessUtils';
+import type { AdaptiveHints } from '@/lib/coachReport';
 import { blockTarget, enterSession } from '@/lib/plan';
 import { BLOCK_INFO, blockTitle, countsForStreak, gamesInPlan, goToBlock, MODE_NAME, previewPlan, roundOf, sessionsDone, useSession } from '@/lib/session';
-import { updateSettings, useProfile } from '@/lib/settings';
+import { normalizeSessionMode, updateSettings, useProfile } from '@/lib/settings';
 import { startOfDay } from '@/lib/srs';
 
 const STEP: Record<BlockKind, { icon: LucideIcon; color: string; short: string }> = {
-  vision: { icon: Eye, color: PAGE_COLOR.vision, short: 'الرقعة' },
+  vision: { icon: Eye, color: PAGE_COLOR.vision, short: 'معلّقة' },
   tactics: { icon: Puzzle, color: PAGE_COLOR.tactics, short: 'تكتيك' },
+  calculation: { icon: Brain, color: PAGE_COLOR.calculation, short: 'حساب' },
+  strategy: { icon: Compass, color: PAGE_COLOR.strategy, short: 'استراتيجية' },
   endgames: { icon: Castle, color: PAGE_COLOR.endgames, short: 'نهايات' },
   openings: { icon: BookOpen, color: PAGE_COLOR.openings, short: 'افتتاح' },
+  masters: { icon: Crown, color: PAGE_COLOR.masters, short: 'أساتذة' },
   play: { icon: Swords, color: PAGE_COLOR.play, short: 'مباريات' },
   review: { icon: History, color: PAGE_COLOR.review, short: 'مراجعة' },
 };
@@ -28,7 +32,7 @@ const EMPTY = '8/8/8/8/8/8/8/8 w - - 0 1';
 const LENGTHS: readonly [mode: SessionMode, label: string][] = [
   [30, '30 د'],
   [60, '60 د'],
-  [180, '3 س'],
+  [90, '90 د'],
 ];
 
 export const minutesText = (sec: number): string => countNoun(Math.round(sec / 60), 'دقيقة', 'دقيقتان', 'دقائق', 'دقيقة');
@@ -55,36 +59,36 @@ function todaysWork(data: TrainingData): string[] {
  * The one thing to do now, with the very position that waits behind the button. Everything else
  * of the session is a row of steps under it.
  */
-export function SessionHero({ data }: { data: TrainingData }) {
+export function SessionHero({ data, adaptive }: { data: TrainingData; adaptive?: AdaptiveHints }) {
   const navigate = useNavigate();
   const { settings, rating, tacticsRating } = useProfile();
   const { log, running } = useSession();
-  const mode = settings.sessionMode;
+  const mode = normalizeSessionMode(settings.sessionMode);
   const [preview, setPreview] = useState<SessionBlock[]>([]);
   const today = log?.id === dayId() ? log : null;
   const done = Boolean(today?.completed);
   const round = roundOf(today) + (done ? 1 : 0);
-  const started = today !== null && !done && today.mode === mode && (today.current > 0 || today.blocks.some((b) => b.done || b.spentSec > 0) || running);
+  const started = today !== null && !done && normalizeSessionMode(today.mode) === mode && (today.current > 0 || today.blocks.some((b) => b.done || b.spentSec > 0) || running);
 
   useEffect(() => {
     let live = true;
-    void previewPlan(mode).then((p) => live && setPreview(p));
+    void previewPlan(mode, adaptive).then((p) => live && setPreview(p));
     return () => {
       live = false;
     };
-  }, [mode, done, round, rating]);
+  }, [mode, done, round, rating, adaptive]);
 
   const blocks = started ? today.blocks : preview;
   const at = started ? today.current : 0;
   const block = blocks[at];
-  const target = useLiveQuery(async () => (block ? { kind: block.kind, ...(await blockTarget(block.kind)) } : undefined), [block?.kind, rating, tacticsRating, settings.openRating]);
+  const target = useLiveQuery(async () => (block ? { kind: block.kind, ...(await blockTarget(block.kind, adaptive)) } : undefined), [block?.kind, rating, tacticsRating, settings.openRating, adaptive?.tacticMotif]);
   // While the next step loads, the last one must not stand under its title.
   const found = target?.kind === block?.kind ? target : undefined;
   const step = block && STEP[block.kind];
   const played = today ? today.gameIds.length - (today.gamesBefore ?? 0) : 0;
   const games = block?.games ?? gamesInPlan(mode);
   const detail = !block ? '' : block.kind === 'play' && played > 0 && started ? `لعبت ${Math.min(played, games)} من ${games}` : (found?.detail ?? BLOCK_INFO[block.kind].text);
-  const begin = () => void enterSession(mode).then((route) => navigate(route));
+  const begin = () => void enterSession(mode, adaptive).then((route) => navigate(route));
   const label = done ? 'كمّل في الخطة' : started ? 'أكمل من هنا' : 'ابدأ الجلسة';
 
   return (
@@ -94,7 +98,7 @@ export function SessionHero({ data }: { data: TrainingData }) {
     >
       {done && today && <SessionDone work={todaysWork(data)} sessions={sessionsDone(today)} counted={countsForStreak(today)} />}
 
-      <div className="mb-3 flex items-center gap-2">
+      <div className="mb-2 flex items-center gap-2">
         <h2 className="flex-1 text-lg font-extrabold">{round > 1 ? 'جلسة إضافية' : 'جلسة اليوم'}</h2>
         <div role="radiogroup" aria-label="مدة الجلسة" className="flex rounded-lg bg-black/25 p-0.5">
           {LENGTHS.map(([value, text]) => (
@@ -107,11 +111,18 @@ export function SessionHero({ data }: { data: TrainingData }) {
               onClick={() => void updateSettings({ sessionMode: value })}
               className={cx('num min-h-9 rounded-md px-2.5 text-sm font-bold', mode === value ? 'bg-raised-hi text-ink' : 'text-mute hover:text-ink')}
             >
-              {value === 180 && round > 1 ? '2 س' : text}
+              {text}
             </button>
           ))}
         </div>
       </div>
+
+      {adaptive?.reason && round === 1 && (
+        <p className="mb-3 inline-flex items-center gap-1.5 rounded-lg bg-black/25 px-2.5 py-1 text-xs font-bold text-soft">
+          <Sparkles size={13} className="shrink-0 text-gold" aria-hidden />
+          <span>{adaptive.reason}</span>
+        </p>
+      )}
 
       <div className="grid grid-cols-[minmax(0,1fr)_minmax(8.5rem,45%)] items-center gap-4 lg:grid-cols-[minmax(0,1fr)_19rem] lg:gap-8">
         <div className="min-w-0 lg:self-stretch lg:pt-2">
@@ -157,10 +168,13 @@ export function SessionHero({ data }: { data: TrainingData }) {
 }
 
 const HEADLINE: Record<Exclude<BlockKind, 'play'>, string> = {
-  vision: 'احفظ الرقعة',
+  vision: 'القطع المعلّقة والرقعة',
   tactics: 'احسب واكسب',
+  calculation: 'تصوّر واحسب',
+  strategy: 'ضع خطة محكمة',
   endgames: 'احسم النهاية',
   openings: 'ثبّت افتتاحك',
+  masters: 'تعلّم من الأساتذة',
   review: 'راجع مباراتك',
 };
 
@@ -174,8 +188,8 @@ function Steps({ blocks, at, started }: { blocks: SessionBlock[]; at: number; st
         const current = i === at;
         return (
           <Fragment key={`${b.kind}-${i}`}>
-            {i > 0 && <li aria-hidden className={cx('mt-5 h-1 min-w-2 flex-1 rounded-full', blocks[i - 1].done ? 'bg-brand' : 'bg-white/10')} />}
-            <li>
+            {i > 0 && <li aria-hidden className={cx('mt-[18px] h-1 min-w-1 flex-1 rounded-full sm:mt-5', blocks[i - 1].done ? 'bg-brand' : 'bg-white/10')} />}
+            <li className="shrink-0">
               <button
                 type="button"
                 disabled={!started}
@@ -184,16 +198,16 @@ function Steps({ blocks, at, started }: { blocks: SessionBlock[]; at: number; st
                   const target = goToBlock(i);
                   if (target) void blockTarget(target.kind).then((t) => navigate(t.route));
                 }}
-                className="flex w-13 flex-col items-center rounded-lg disabled:cursor-default"
+                className="flex w-[46px] flex-col items-center rounded-lg disabled:cursor-default sm:w-14"
               >
                 <span
-                  className={cx('grid size-11 place-items-center rounded-full', current && !b.done && 'ring-2 ring-current ring-offset-3 ring-offset-card')}
+                  className={cx('grid size-9 place-items-center rounded-full sm:size-11', current && !b.done && 'ring-2 ring-current ring-offset-2 ring-offset-card sm:ring-offset-3')}
                   style={b.done ? { background: 'var(--color-brand)', color: '#fff' } : { background: `color-mix(in srgb, ${color} ${current ? 34 : 20}%, transparent)`, color }}
                 >
-                  {b.done ? <Check size={22} aria-label="تم" /> : <Icon size={21} aria-hidden />}
+                  {b.done ? <Check size={18} aria-label="تم" /> : <Icon size={18} aria-hidden />}
                 </span>
-                <span className={cx('mt-1.5 text-xs font-bold whitespace-nowrap', current ? 'text-ink' : 'text-mute')}>{b.kind === 'play' && b.games === 1 ? 'مباراة' : short}</span>
-                <span className="num text-[11px] leading-4 text-mute">{Math.round(b.targetSec / 60)} د</span>
+                <span className={cx('mt-1.5 text-[10px] font-bold whitespace-nowrap sm:text-xs', current ? 'text-ink' : 'text-mute')}>{b.kind === 'play' && b.games === 1 ? 'مباراة' : short}</span>
+                <span className="num text-[10px] leading-4 text-mute sm:text-[11px]">{Math.round(b.targetSec / 60)} د</span>
               </button>
             </li>
           </Fragment>

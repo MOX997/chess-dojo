@@ -1,7 +1,7 @@
 {
   "name": "chess-dojo",
   "private": true,
-  "version": "2.0.3",
+  "version": "2.1.0",
   "description": "Luffy Chess: offline Arabic chess trainer, from beginner to 2500",
   "license": "GPL-3.0-or-later",
   "type": "module",

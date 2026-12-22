@@ -1,8 +1,8 @@
-import { Check, CircleAlert, Download, LoaderCircle, RefreshCw } from 'lucide-react';
+import { Check, CircleAlert, Download, LoaderCircle, RefreshCw, Sparkles } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { countNoun } from '@/coach/arabic';
 import { Button, Card, cx, Segmented } from '@/components/ui';
-import { ACCOUNT_FIELD, cleanUsername, fetchLatest, FetchGamesError, SITE_NAME, trimFetchedWaiting, type Site } from '@/lib/onlineGames';
+import { ACCOUNT_FIELD, cleanUsername, deepScanOnline, fetchLatest, FetchGamesError, SITE_NAME, trimFetchedWaiting, type Site } from '@/lib/onlineGames';
 import { markChecked } from '@/lib/newGames';
 import { updateSettings, useSettings } from '@/lib/settings';
 
@@ -14,14 +14,41 @@ const TINT: Record<Site, string> = { chesscom: '#81b64c', lichess: '#d7d2c9' };
 export function AccountBoxes() {
   const settings = useSettings();
   const [refreshTick, setRefreshTick] = useState(0);
+  const [scanStatus, setScanStatus] = useState<Status>({ kind: 'idle' });
+  const hasSavedAccount = Boolean(settings.chesscomUser || settings.lichessUser);
 
   const changeCount = (fetchCount: number) => {
     const prev = settings.fetchCount;
     void (async () => {
       await updateSettings({ fetchCount });
       if (fetchCount < prev) await trimFetchedWaiting(fetchCount);
-      else if (fetchCount > prev && (settings.chesscomUser || settings.lichessUser)) setRefreshTick((n) => n + 1);
+      else if (fetchCount > prev && hasSavedAccount) setRefreshTick((n) => n + 1);
     })();
+  };
+
+  const runDeepScan = async () => {
+    if (!hasSavedAccount || scanStatus.kind === 'busy') return;
+    setScanStatus({ kind: 'busy' });
+    let totalFound = 0;
+    let totalQueued = 0;
+    try {
+      for (const site of ['chesscom', 'lichess'] as const) {
+        const user = settings[ACCOUNT_FIELD[site]];
+        if (!user) continue;
+        const r = await deepScanOnline(site, user, 15, settings.fetchCount);
+        markChecked(site, user);
+        totalFound += r.found;
+        totalQueued += r.queued;
+      }
+      setScanStatus({
+        kind: 'ok',
+        text: totalQueued
+          ? `جاري تحليل ${countNoun(totalQueued, 'مباراة', 'مباراتين', 'مباريات', 'مباراة')} في الخلفية لتشخيص نقاط ضعفك وقوتك (دون زحمة قائمة المراجعة).`
+          : `آخر ${countNoun(totalFound, 'مباراة', 'مباراتين', 'مباريات', 'مباراة')} محلّلة بالفعل وتقرير المدرب محدّث!`,
+      });
+    } catch (error) {
+      setScanStatus({ kind: 'bad', text: error instanceof FetchGamesError ? error.message : 'تعذر إكمال الفحص العميق.' });
+    }
   };
 
   return (
@@ -46,6 +73,21 @@ export function AccountBoxes() {
         <AccountBox site="chesscom" refreshTick={refreshTick} />
         <AccountBox site="lichess" refreshTick={refreshTick} />
       </div>
+      {hasSavedAccount && (
+        <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl bg-brand/10 px-3 py-2.5">
+          <div className="min-w-0 flex-1 text-sm text-soft">
+            <b className="text-ink">تشخيص المدرب العميق:</b> حلّل آخر 15 مباراة في الخلفية لاكتشاف نقاط ضعفك وقوتك بدقة بدون زحمة قائمة المراجعة.
+          </div>
+          <Button size="sm" variant="soft" icon={scanStatus.kind === 'busy' ? LoaderCircle : Sparkles} disabled={scanStatus.kind === 'busy'} onClick={() => void runDeepScan()}>
+            {scanStatus.kind === 'busy' ? 'جارٍ الجلب…' : 'فحص 15 مباراة'}
+          </Button>
+          {scanStatus.kind !== 'idle' && scanStatus.kind !== 'busy' && (
+            <p role="status" className={cx('w-full text-xs font-semibold', scanStatus.kind === 'bad' ? 'text-[#ff9d98]' : 'text-brand-hi')}>
+              {scanStatus.text}
+            </p>
+          )}
+        </div>
+      )}
       <p className="mt-3 text-sm text-mute">
         يكفي اسم المستخدم، بدون كلمة مرور. تصل آخر {countNoun(settings.fetchCount, 'مباراة', 'مباراتين', 'مباريات', 'مباراة')} وتُحلَّل وحدها. (مباريات البوتات في Chess.com لا ينشرها الموقع تلقائيًا — يمكنك لصقها عبر <bdi dir="ltr">PGN</bdi>.)
       </p>

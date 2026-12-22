@@ -5,15 +5,17 @@ import { gatesFor, recentStats, stageOf, stageProgress, STAGES } from '@/lib/roa
 import { countsForStreak, gamesInPlan, isEndgameDay, planFor, streakOf, weekStart } from '@/lib/session';
 import { computeSkills, fromRating, timeScore, weakestSkill } from '@/lib/skills';
 
-const minutes = (mode: 30 | 60 | 180, day = false, rating = 1200) => planFor(mode, day, rating).map((b) => [b.kind, b.targetSec / 60]);
+const minutes = (mode: 30 | 60 | 90, day = false, rating = 1200) => planFor(mode, day, rating).map((b) => [b.kind, b.targetSec / 60]);
 const at = (y: number, m: number, d: number) => new Date(y, m - 1, d, 20).getTime();
 const log = (id: string, patch: Partial<DailyLog> = {}): DailyLog => ({ id, mode: 60, blocks: [], current: 0, totalSec: 1200, completed: false, gameIds: [], updatedAt: 0, ...patch });
 
 describe('daily session', () => {
-  it('has the exact 60-minute routine, plus 30 and 180', () => {
-    expect(minutes(60)).toEqual([['openings', 8], ['tactics', 20], ['play', 22], ['review', 10]]);
-    expect(minutes(60, false, 600)).toEqual([['vision', 5], ['tactics', 20], ['play', 25], ['review', 10]]);
-    for (const mode of [30, 60, 180] as const) {
+  it('has realistic 30, 60 and 90-minute routines covering all core pillars', () => {
+    expect(minutes(30)).toEqual([['tactics', 8], ['openings', 7], ['play', 10], ['review', 5]]);
+    expect(minutes(60)).toEqual([['tactics', 14], ['openings', 8], ['endgames', 10], ['play', 18], ['review', 10]]);
+    expect(minutes(90)).toEqual([['tactics', 18], ['openings', 12], ['strategy', 14], ['endgames', 14], ['play', 20], ['review', 12]]);
+    expect(minutes(60, false, 600)).toEqual([['vision', 5], ['tactics', 17], ['endgames', 8], ['play', 20], ['review', 10]]);
+    for (const mode of [30, 60, 90] as const) {
       for (const rating of [500, 600, 601, 2000]) {
         const plan = planFor(mode, false, rating);
         expect(plan.reduce((s, b) => s + b.targetSec, 0)).toBe(mode * 60);
@@ -23,12 +25,12 @@ describe('daily session', () => {
     expect(gamesInPlan(60)).toBe(2);
   });
 
-  it('swaps tactics for the endgame lab once a week', () => {
-    expect(minutes(60, true)[1]).toEqual(['endgames', 20]);
+  it('swaps the 30-minute skill slot to endgames on endgame day', () => {
+    expect(minutes(30, true)[1]).toEqual(['endgames', 7]);
     const wednesday = at(2026, 12, 23);
     expect(isEndgameDay(at(2026, 12, 21), [])).toBe(false); // Monday
     expect(isEndgameDay(wednesday, [])).toBe(true);
-    const done = [log('2026-12-23', { blocks: planFor(60, true, 1200) })];
+    const done = [log('2026-12-23', { blocks: planFor(30, true, 1200) })];
     expect(isEndgameDay(at(2026, 12, 24), done)).toBe(false); // already had this week's
     expect(isEndgameDay(at(2026, 12, 30), done)).toBe(true); // a new week
     expect(new Date(weekStart(wednesday)).getDay()).toBe(6); // weeks start on Saturday
