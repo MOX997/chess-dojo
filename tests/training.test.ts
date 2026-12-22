@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { DailyLog, GameRecord } from '@/db/dojoDb';
-import { gameK, nextRating } from '@/lib/rating';
+import { gameK, LEVELS, nextRating } from '@/lib/rating';
 import { gatesFor, recentStats, stageOf, stageProgress, STAGES } from '@/lib/roadmap';
 import { countsForStreak, gamesInPlan, isEndgameDay, planFor, streakOf, weekStart } from '@/lib/session';
 import { computeSkills, fromRating, timeScore, weakestSkill } from '@/lib/skills';
@@ -46,9 +46,11 @@ describe('ratings and roadmap', () => {
   });
 
   it('has joined stages from the first game to 2500', () => {
-    expect(STAGES.map((s) => [s.from, s.to])).toEqual([[400, 1100], [1100, 1500], [1500, 1800], [1800, 2100], [2100, 2500]]);
-    expect([300, 400, 1099, 1100, 1499, 1500, 1800, 2100, 2600].map((r) => stageOf(r).id)).toEqual([0, 0, 0, 1, 1, 2, 3, 4, 4]);
-    expect(stageProgress(1300)).toBe(0.5);
+    expect(STAGES.map((s) => [s.from, s.to])).toEqual(LEVELS.slice(1).map((to, i) => [LEVELS[i], to]));
+    expect(LEVELS).toEqual([500, 1000, 1500, 2000, 2500]);
+    expect([300, 500, 999, 1000, 1499, 1500, 1999, 2000, 2600].map((r) => stageOf(r).id)).toEqual([0, 0, 0, 1, 1, 2, 2, 3, 3]);
+    expect(stageProgress(1250)).toBe(0.5);
+    expect(stageProgress(400)).toBe(0); // a player who started below the first number
   });
 
   it('needs five analysed games before judging accuracy', () => {

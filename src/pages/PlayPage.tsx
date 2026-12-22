@@ -8,6 +8,7 @@ import { warmUpEngine } from '@/engine/stockfishService';
 import { BOT_MAX_ELO, BOT_MIN_ELO } from '@/engine/humanBot';
 import { uid, type Color } from '@/lib/chessUtils';
 import { pendingReview, saveFinishedGame, type SavedGame } from '@/lib/games';
+import { LEVELS } from '@/lib/rating';
 import { useTrainingTimer } from '@/lib/session';
 import { clampRating, contentRating, guardActive, openContent, updateSettings, useProfile } from '@/lib/settings';
 import { playSound } from '@/lib/soundManager';
@@ -237,7 +238,7 @@ function Lobby({
 
   return (
     <div className="mx-auto w-full max-w-3xl space-y-4 p-4 lg:p-6">
-      <PageTitle title={preset ? preset.title : 'العب'} subtitle={preset ? 'المباراة تبدأ من هذا الوضع مباشرة' : 'بوتات من 400 إلى 2500'} />
+      <PageTitle title={preset ? preset.title : 'العب'} subtitle={preset ? 'المباراة تبدأ من هذا الوضع مباشرة' : 'بوتات من 500 إلى 2500'} />
 
       {resumable && !preset && (
         <Card className="border border-gold/40">
@@ -318,6 +319,21 @@ function Lobby({
                 onChange={(e) => setElo(Number(e.target.value))}
                 className="h-8 w-full accent-brand disabled:opacity-40"
               />
+              {/* Each number sits exactly under its place on the slider. */}
+              <div dir="ltr" className="num -mx-3 mb-1 flex justify-between" role="group" aria-label="أرقام سريعة">
+                {LEVELS.map((n) => (
+                  <button
+                    key={n}
+                    type="button"
+                    disabled={full}
+                    aria-pressed={!full && elo === n}
+                    onClick={() => setElo(n)}
+                    className={cx('min-h-9 w-10 rounded-lg text-sm font-bold disabled:opacity-40', !full && elo === n ? 'text-brand-hi' : 'text-soft')}
+                  >
+                    {n}
+                  </button>
+                ))}
+              </div>
               <div className="flex justify-between text-sm text-mute">
                 <span>{full ? 'Stockfish بدون حدود' : botTitle(elo)}</span>
                 <span className="num">تقييمك {rating}</span>

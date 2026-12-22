@@ -27,8 +27,8 @@ export const ENDGAMES = raw as EndgameDrill[];
 
 export const TIER_INFO: Record<1 | 2 | 3, { title: string; range: string }> = {
   1: { title: 'الأساس', range: 'حتى 1500' },
-  2: { title: 'التقنية', range: '1500–1800' },
-  3: { title: 'الإتقان', range: '1800–2500' },
+  2: { title: 'التقنية', range: '1500–2000' },
+  3: { title: 'الإتقان', range: '2000–2500' },
 };
 
 export const GOAL_TEXT: Record<EndgameGoal, string> = {

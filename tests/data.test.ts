@@ -113,10 +113,10 @@ describe('repertoire.json', () => {
       }
   });
 
-  it('opens the deeper lines at 1800', () => {
+  it('opens the deeper lines at 2000', () => {
     const deep = REPERTOIRE.flatMap((o) => o.lines).filter((l) => l.minRating > 0);
     expect(deep.length).toBeGreaterThan(0);
-    expect(deep.every((l) => l.minRating === 1800)).toBe(true);
+    expect(deep.every((l) => l.minRating === 2000)).toBe(true);
   });
 });
 

@@ -47,7 +47,7 @@ export const DEFAULT_SETTINGS: Settings = {
 };
 
 /** The weakest and strongest bots, and where a new player starts before choosing a level. */
-export const MIN_RATING = 400;
+export const MIN_RATING = 500;
 export const START_RATING = 1000;
 export const MAX_RATING = 2500;
 
@@ -97,6 +97,9 @@ export function splitNames(saved: Partial<Settings> | undefined): Partial<Settin
   return { ...saved, chesscomUser: first, usernames: rest.join(', ') };
 }
 
+/** The deeper lines opened at 1800 before 1.1.3. Whoever opened them early keeps them. */
+export const keepOpened = (saved: number | undefined): number => (saved && saved >= 1800 ? Math.max(2000, saved) : (saved ?? 0));
+
 function withDefaults(profile: UserProfile): UserProfile {
   return {
     ...freshProfile(),
@@ -107,6 +110,7 @@ function withDefaults(profile: UserProfile): UserProfile {
       ...DEFAULT_SETTINGS,
       ...splitNames(profile.settings),
       llmModel: currentModels(profile.settings?.llmModel),
+      openRating: keepOpened(profile.settings?.openRating),
     },
   };
 }

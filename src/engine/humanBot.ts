@@ -51,7 +51,7 @@ export interface BotEngineInterface {
   chooseMove(context: BotContext): Promise<BotMove | null>;
 }
 
-export const BOT_MIN_ELO = 400;
+export const BOT_MIN_ELO = 500;
 export const BOT_MAX_ELO = 2500;
 /** Up to this rating the Human Move Selector plays; above it Stockfish limits itself. */
 export const HUMAN_SELECTOR_MAX = 1600;

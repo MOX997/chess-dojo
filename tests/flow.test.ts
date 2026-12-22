@@ -11,7 +11,7 @@ import { databaseName, readPlayers, scoped } from '@/lib/players';
 import { rankFor, RANKS, trainingTime } from '@/lib/ranks';
 import { openRatingFor, STAGES } from '@/lib/roadmap';
 import { blockTitle, loadToday, nextBlock, planForRound, previewPlan, roundOf, sessionsDone, sessionStore, startSession } from '@/lib/session';
-import { clampRating, contentRating, currentModels, DEFAULT_SETTINGS, knownNames, openContent, profileStore, splitNames } from '@/lib/settings';
+import { clampRating, contentRating, currentModels, DEFAULT_SETTINGS, keepOpened, knownNames, openContent, profileStore, splitNames } from '@/lib/settings';
 import { newCard } from '@/lib/srs';
 import { placePicture, resolveSurface } from '@/lib/wallpapers';
 
@@ -101,8 +101,8 @@ describe('where each opening line stands', () => {
     expect(lineStatus(line, p({ learned: true, runs: 1, best: 0.5 }), 400)).toBe('trying');
     expect(lineStatus(line, p({ runs: 2, best: 0.9, passed: true, srs: due }), 400)).toBe('passed');
     expect(lineStatus(line, p({ passed: true, srs: { ...due, intervalDays: 60, reps: 5 } }), 400)).toBe('mastered');
-    expect(lineStatus({ minRating: 1800 }, p({}), 1200)).toBe('locked');
-    expect(lineStatus({ minRating: 1800 }, p({}), 1800)).toBe('new');
+    expect(lineStatus({ minRating: 2000 }, p({}), 1200)).toBe('locked');
+    expect(lineStatus({ minRating: 2000 }, p({}), 2000)).toBe('new');
   });
 
   it('finishes what was begun, then gives every opening its first line before going deeper', () => {
@@ -123,7 +123,7 @@ describe('where each opening line stands', () => {
     const progress = new Map(open.map((l) => [l.id, p({ passed: true, best: 1, runs: 1, srs: due })]));
     expect(nextLine(progress, 1200)).toBeNull();
     const deeper = nextLine(progress, openRatingFor(STAGES[3]));
-    expect(deeper?.line.minRating).toBe(1800);
+    expect(deeper?.line.minRating).toBe(2000);
     expect(summarise(REPERTOIRE[0], progress, 1200).passed).toBe(REPERTOIRE[0].lines.filter((l) => l.minRating === 0).length);
     expect(dueLines(progress, 10)).toHaveLength(open.length);
     expect(knownLines(progress)).toHaveLength(open.length);
@@ -196,12 +196,13 @@ describe('an app for everyone', () => {
     expect(models.openai).toBe('my-own-model');
     expect(models.anthropic).toBe(DEFAULT_SETTINGS.llmModel.anthropic);
   });
-  it('covers 400 to 2500 and lets anyone open later content', async () => {
-    expect([100, 400, 1234.4, 9000].map(clampRating)).toEqual([400, 400, 1234, 2500]);
+  it('covers 500 to 2500 and lets anyone open later content', async () => {
+    expect([100, 500, 1234.4, 9000].map(clampRating)).toEqual([500, 500, 1234, 2500]);
     expect(contentRating({ rating: 700, settings: DEFAULT_SETTINGS })).toBe(700);
     await openContent(2000);
     await openContent(1500); // opening something easier later never closes anything
     expect(contentRating(profileStore.get().profile)).toBe(2000);
+    expect([undefined, 0, 1499, 1800, 2099].map(keepOpened)).toEqual([0, 0, 1499, 2000, 2099]); // opened before the numbers were rounded
   });
   it('gives every player a separate database', () => {
     expect(databaseName('')).toBe('chess-dojo'); // the first player keeps the existing data

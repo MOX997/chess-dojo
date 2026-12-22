@@ -794,7 +794,7 @@
    {
     "id": "italian-deep",
     "title": "العمق: كسر {{d5}} والمعركة على المركز",
-    "minRating": 1800,
+    "minRating": 2000,
     "moves": [
      {
       "san": "e4",
@@ -991,7 +991,7 @@
    {
     "id": "italian-d4",
     "title": "العمق: الهجوم المباشر {{5.d4}}",
-    "minRating": 1800,
+    "minRating": 2000,
     "moves": [
      {
       "san": "e4",
@@ -1879,7 +1879,7 @@
    {
     "id": "sicilian-najdorf-deep",
     "title": "العمق: الهجوم الإنجليزي كاملًا",
-    "minRating": 1800,
+    "minRating": 2000,
     "moves": [
      {
       "san": "e4",
@@ -2050,7 +2050,7 @@
    {
     "id": "sicilian-yugoslav",
     "title": "العمق: الهجوم اليوغسلافي ضد التنين",
-    "minRating": 1800,
+    "minRating": 2000,
     "moves": [
      {
       "san": "e4",
@@ -3630,7 +3630,7 @@
    {
     "id": "e5-ruy-deep",
     "title": "العمق: تشيجورين في الإسباني",
-    "minRating": 1800,
+    "minRating": 2000,
     "moves": [
      {
       "san": "e4"
@@ -3804,7 +3804,7 @@
    {
     "id": "e5-scotch-deep",
     "title": "العمق: الاسكتلندي {{5.Nxc6}}",
-    "minRating": 1800,
+    "minRating": 2000,
     "moves": [
      {
       "san": "e4"
@@ -4445,7 +4445,7 @@
    {
     "id": "qgd-tartakower-deep",
     "title": "العمق: تارتاكوفر حتى {{c5}}",
-    "minRating": 1800,
+    "minRating": 2000,
     "moves": [
      {
       "san": "d4"
@@ -4609,7 +4609,7 @@
    {
     "id": "qgd-catalan",
     "title": "العمق: ضد الكتالوني {{g3}}",
-    "minRating": 1800,
+    "minRating": 2000,
     "moves": [
      {
       "san": "d4"
@@ -5790,7 +5790,7 @@
    {
     "id": "principles-caro-deep",
     "title": "العمق: خط التقدم ضد كارو-كان",
-    "minRating": 1800,
+    "minRating": 2000,
     "moves": [
      {
       "san": "e4",

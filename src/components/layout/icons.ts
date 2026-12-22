@@ -52,7 +52,7 @@ export const NAV_GROUPS: NavGroup[] = [
   {
     title: 'تدريب',
     items: [
-      { to: '/play', label: 'العب', icon: Swords, hint: 'بوتات من 400 إلى 2500', color: PAGE_COLOR.play },
+      { to: '/play', label: 'العب', icon: Swords, hint: 'بوتات من 500 إلى 2500', color: PAGE_COLOR.play },
       { to: '/tactics', label: 'تكتيك', icon: Puzzle, hint: 'ألغاز بدون عدّاد وقت', color: PAGE_COLOR.tactics },
       { to: '/openings', label: 'الافتتاحيات', icon: BookOpen, hint: 'خطوط بالأفكار والأسهم والخطط', color: PAGE_COLOR.openings },
       { to: '/endgames', label: 'النهايات', title: 'معمل النهايات', icon: Castle, hint: 'ضد Stockfish بكامل قوته', color: PAGE_COLOR.endgames },

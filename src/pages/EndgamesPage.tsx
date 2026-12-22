@@ -36,7 +36,7 @@ const solvedIn = (progress: typeof NO_PROGRESS, d: EndgameDrill): boolean[] => d
 
 function DrillList({ progress }: { progress: typeof NO_PROGRESS }) {
   const { rating } = useProfile();
-  const suggested = rating < 1500 ? 1 : rating < 1800 ? 2 : 3;
+  const suggested = rating < 1500 ? 1 : rating < 2000 ? 2 : 3;
   const next = nextEndgame(progress, rating);
   return (
     <div className="mx-auto w-full max-w-6xl p-4 lg:p-6">

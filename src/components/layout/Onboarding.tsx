@@ -9,18 +9,17 @@ import { loadProfile, updateProfile } from '@/lib/settings';
 import { LogoIcon } from './Logo';
 
 const LEVELS = [
-  { rating: 400, label: 'أبدأ الآن', text: 'أعرف كيف تتحرك القطع' },
-  { rating: 800, label: 'مبتدئ', text: 'ألعب مباراة كاملة وأترك قطعًا بلا حماية' },
-  { rating: 1100, label: 'أعرف الأساس', text: 'أرى التهديد المباشر وأبيّت مبكرًا' },
-  { rating: 1400, label: 'متوسط', text: 'أرى الشوكات والتثبيتات وأحسب نقلتين' },
-  { rating: 1700, label: 'قوي', text: 'ألعب بخطة وأعرف النهايات الأساسية' },
-  { rating: 2000, label: 'متقدم', text: 'أبحث عن الدقة والعمق' },
+  { rating: 500, label: 'أبدأ الآن', text: 'أعرف كيف تتحرك القطع' },
+  { rating: 1000, label: 'مبتدئ', text: 'ألعب مباراة كاملة وأترك قطعًا بلا حماية' },
+  { rating: 1500, label: 'متوسط', text: 'أرى الشوكات والتثبيتات وأحسب نقلتين' },
+  { rating: 2000, label: 'متقدم', text: 'ألعب بخطة وأعرف النهايات الأساسية' },
+  { rating: 2500, label: 'خبير', text: 'أبحث عن الدقة والعمق' },
 ];
 
 /** First launch: one screen, one decision. */
 export function Onboarding() {
   const [name, setName] = useState(() => readPlayers().list.find((p) => p.id === activePlayer())?.name ?? '');
-  const [rating, setRating] = useState(800);
+  const [rating, setRating] = useState(1000);
   const [exact, setExact] = useState('');
   const [error, setError] = useState('');
   const file = useRef<HTMLInputElement>(null);
