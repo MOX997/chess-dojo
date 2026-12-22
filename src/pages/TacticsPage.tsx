@@ -1,0 +1,254 @@
+import { useLiveQuery } from 'dexie-react-hooks';
+import { FileUp, SlidersHorizontal } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router';
+import { Button, Card, Chip, IconButton, Modal, Spinner, Stat, Toggle } from '@/components/ui';
+import { Solver, type SolverResult, type SolverTask } from '@/components/tactics/Solver';
+import { MOTIF_AR, TACTIC_MOTIFS, type TacticMotif } from '@/coach/motifs';
+import { countNoun } from '@/coach/arabic';
+import { db, logProgress, type MistakeCard } from '@/db/dojoDb';
+import { dueCards, gradeCard, taskFromCard } from '@/lib/mistakes';
+import { importPuzzleFile, loadPuzzles, pickPuzzle, weaknessWeights, type MotifWeights, type Puzzle } from '@/lib/puzzles';
+import { nextRating, PUZZLE_K } from '@/lib/rating';
+import { useTrainingTimer } from '@/lib/session';
+import { getProfile, updateProfile, updateSettings, useProfile } from '@/lib/settings';
+import { startOfDay } from '@/lib/srs';
+
+type Current = { kind: 'puzzle'; puzzle: Puzzle; task: SolverTask } | { kind: 'card'; card: MistakeCard; task: SolverTask };
+
+/** Every third task is a mistake from the player's own games, as long as any are due. */
+const CARD_EVERY = 3;
+
+function taskFromPuzzle(puzzle: Puzzle): SolverTask {
+  return {
+    key: `${puzzle.id}:${Date.now()}`,
+    fen: puzzle.fen,
+    setup: puzzle.moves[0],
+    solution: puzzle.moves.slice(1),
+    motifs: puzzle.motifs,
+    heading: (
+      <>
+        <span>لغز</span>
+        <bdi dir="ltr" className="num font-bold">
+          {puzzle.rating}
+        </bdi>
+      </>
+    ),
+    prompt: 'ابحث عن أقوى نقلة، واحسب رد الخصم قبل أن تلعب.',
+  };
+}
+
+export default function TacticsPage() {
+  const [params] = useSearchParams();
+  const daily = params.get('daily') === '1';
+  const profile = useProfile();
+  const { settings } = profile;
+  const [puzzles, setPuzzles] = useState<Puzzle[] | null>(null);
+  const [current, setCurrent] = useState<Current | null>(null);
+  const [motif, setMotif] = useState<TacticMotif | null>(null);
+  const [panel, setPanel] = useState(false);
+  const [change, setChange] = useState<number | null>(null);
+  const weights = useRef<MotifWeights>({});
+  const served = useRef(0);
+  const seen = useRef(new Set<string>());
+
+  useTrainingTimer('tactics');
+
+  const today = useLiveQuery(async () => {
+    const since = startOfDay(Date.now());
+    const rows = await db.progressRecords.where('[kind+at]').between(['puzzle', since], ['puzzle', Infinity]).toArray();
+    return { count: rows.length, clean: rows.filter((r) => r.score === 1).length };
+  }, []);
+
+  const serve = useCallback(
+    async (list: Puzzle[], only: TacticMotif | null) => {
+      setChange(null);
+      served.current++;
+      const cardTurn = daily ? served.current === 1 || served.current % CARD_EVERY === 0 : served.current % CARD_EVERY === 0;
+      if (!only && cardTurn) {
+        const [card] = await dueCards();
+        if (card) {
+          setCurrent({ kind: 'card', card, task: taskFromCard(card, served.current) });
+          return;
+        }
+      }
+      const puzzle = pickPuzzle(list, { target: getProfile().tacticsRating, exclude: seen.current, weights: weights.current, motif: only });
+      if (!puzzle) return;
+      seen.current.add(puzzle.id);
+      setCurrent({ kind: 'puzzle', puzzle, task: taskFromPuzzle(puzzle) });
+    },
+    [daily],
+  );
+
+  useEffect(() => {
+    let live = true;
+    void (async () => {
+      const [list, w, recent] = await Promise.all([loadPuzzles(), weaknessWeights(), db.progressRecords.where('kind').equals('puzzle').reverse().sortBy('at')]);
+      if (!live) return;
+      weights.current = w;
+      seen.current = new Set(recent.slice(0, 250).map((r) => r.ref ?? ''));
+      setPuzzles(list);
+      await serve(list, null);
+    })();
+    return () => {
+      live = false;
+    };
+  }, [serve]);
+
+  const onResult = (result: SolverResult) => {
+    if (!current) return;
+    if (current.kind === 'card') {
+      void gradeCard(current.card, result);
+      return;
+    }
+    const { puzzle } = current;
+    const before = getProfile().tacticsRating;
+    const after = nextRating(before, puzzle.rating, result.score, PUZZLE_K);
+    setChange(after - before);
+    void updateProfile({ tacticsRating: after });
+    void logProgress({ kind: 'puzzle', ref: puzzle.id, score: result.score, motif: puzzle.motifs[0], data: { rating: puzzle.rating, foresaw: result.foresaw } });
+  };
+
+  if (!puzzles || !current) return <Spinner label="نحضّر الألغاز المناسبة لمستواك" />;
+
+  return (
+    <>
+      <Solver
+        key={current.task.key}
+        task={current.task}
+        antiGuess={settings.antiGuess && current.kind === 'puzzle'}
+        onResult={onResult}
+        onNext={() => void serve(puzzles, motif)}
+        extra={
+          <Card>
+            <div className="grid grid-cols-3 gap-2">
+              <Stat
+                label="تقييم التكتيك"
+                value={
+                  <>
+                    {profile.tacticsRating}
+                    {change !== null && change !== 0 && (
+                      <small dir="ltr" className={`ms-1.5 inline-block rounded px-1 align-middle text-xs leading-5 ${change > 0 ? 'bg-brand/20 text-brand-hi' : 'bg-danger/25 text-[#ff9d98]'}`}>
+                        {change > 0 ? '+' : ''}
+                        {change}
+                      </small>
+                    )}
+                  </>
+                }
+              />
+              <Stat label="حللت اليوم" value={today?.count ?? 0} />
+              <Stat label="من أول مرة" value={today?.count ? `${Math.round((today.clean / today.count) * 100)}%` : '—'} />
+            </div>
+            <div className="mt-3 flex items-center gap-2">
+              <span className="min-w-0 flex-1 truncate text-sm text-mute">
+                {motif ? `موضوع واحد: ${MOTIF_AR[motif]}` : daily ? 'جلسة اليوم: أخطاؤك المستحقة أولًا ثم نقاط ضعفك' : 'كل المواضيع، والتركيز على نقاط ضعفك'}
+              </span>
+              <IconButton icon={SlidersHorizontal} label="خيارات التكتيك" onClick={() => setPanel(true)} className="bg-raised" />
+            </div>
+          </Card>
+        }
+      />
+      <OptionsModal
+        open={panel}
+        onClose={() => setPanel(false)}
+        motif={motif}
+        total={puzzles.length}
+        antiGuess={settings.antiGuess}
+        onMotif={(m) => {
+          setMotif(m);
+          setPanel(false);
+          void serve(puzzles, m);
+        }}
+        onImported={async () => setPuzzles(await loadPuzzles())}
+      />
+    </>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+
+function OptionsModal({
+  open,
+  onClose,
+  motif,
+  total,
+  antiGuess,
+  onMotif,
+  onImported,
+}: {
+  open: boolean;
+  onClose: () => void;
+  motif: TacticMotif | null;
+  total: number;
+  antiGuess: boolean;
+  onMotif: (motif: TacticMotif | null) => void;
+  onImported: () => Promise<void>;
+}) {
+  const file = useRef<HTMLInputElement>(null);
+  const [status, setStatus] = useState<{ tone: 'plain' | 'brand' | 'danger'; text: string } | null>(null);
+
+  const load = async (f: File | undefined) => {
+    if (!f) return;
+    if (/\.(zst|gz|bz2|zip)$/i.test(f.name)) {
+      setStatus({ tone: 'danger', text: 'الملف مضغوط. فك الضغط أولًا ثم اختر ملف CSV نفسه.' });
+      return;
+    }
+    setStatus({ tone: 'plain', text: 'جارٍ القراءة…' });
+    try {
+      const n = await importPuzzleFile(f, { minRating: 1000, maxRating: 2600, limit: 5000, onProgress: (k) => setStatus({ tone: 'plain', text: `تم فحص ${k} لغزًا…` }) });
+      await onImported();
+      setStatus(
+        n
+          ? { tone: 'brand', text: `أُضيف ${countNoun(n, 'لغز واحد', 'لغزان', 'ألغاز', 'لغزًا')} إلى مكتبتك.` }
+          : { tone: 'danger', text: 'لم أجد ألغازًا صالحة بين 1000 و2600 في هذا الملف.' },
+      );
+    } catch {
+      setStatus({ tone: 'danger', text: 'تعذر قراءة الملف. استخدم ملف CSV أو JSON من قاعدة ألغاز Lichess.' });
+    }
+  };
+
+  return (
+    <Modal open={open} onClose={onClose} title="خيارات التكتيك">
+      <div className="space-y-5">
+        <Toggle
+          checked={antiGuess}
+          onChange={(value) => void updateSettings({ antiGuess: value })}
+          label="منع التخمين"
+          hint="قبل أن تُلعب نقلتك الأولى، تلعب أنت رد الخصم الذي تتوقعه."
+        />
+        <div>
+          <h3 className="mb-2 font-bold">الموضوع</h3>
+          <div className="flex flex-wrap gap-2">
+            {[null, ...TACTIC_MOTIFS].map((m) => (
+              <button
+                key={m ?? 'all'}
+                type="button"
+                aria-pressed={motif === m}
+                onClick={() => onMotif(m)}
+                className={`min-h-10 rounded-full px-3.5 text-sm font-bold ${motif === m ? 'bg-brand text-white' : 'bg-raised text-soft'}`}
+              >
+                {m ? MOTIF_AR[m] : 'الكل'}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="border-t border-white/8 pt-4">
+          <div className="mb-1 flex items-center gap-2">
+            <h3 className="flex-1 font-bold">مكتبة الألغاز</h3>
+            <Chip>
+              <span className="num">{total}</span> لغز
+            </Chip>
+          </div>
+          <p className="mb-3 text-sm text-mute">
+            أضف ألغازًا من قاعدة Lichess المفتوحة (<bdi dir="ltr">database.lichess.org</bdi>) بصيغة CSV أو JSON. يُحفظ حتى 5000 لغز في كل مرة.
+          </p>
+          <Button icon={FileUp} block onClick={() => file.current?.click()}>
+            استيراد ملف ألغاز
+          </Button>
+          <input ref={file} type="file" accept=".csv,.json,.txt,text/csv,application/json" className="hidden" onChange={(e) => void load(e.target.files?.[0])} />
+          {status && <p className={`mt-2 text-sm font-semibold ${status.tone === 'brand' ? 'text-brand-hi' : status.tone === 'danger' ? 'text-danger-hi' : 'text-soft'}`}>{status.text}</p>}
+        </div>
+      </div>
+    </Modal>
+  );
+}

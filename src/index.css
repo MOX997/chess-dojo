@@ -1,0 +1,219 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/cairo/wght.css';
+@import '@lichess-org/chessground/assets/chessground.base.css';
+
+@theme {
+  --font-sans: 'Cairo Variable', 'Cairo', 'Tajawal', 'Segoe UI', system-ui, sans-serif;
+
+  --color-bg: #302e2b;
+  --color-panel: #262421;
+  --color-card: #21201d;
+  --color-raised: #3a3835;
+  --color-line: #403d39;
+  --color-ink: #f6f5f3;
+  --color-soft: #cfccc7;
+  --color-mute: #a9a59f;
+  --color-brand: #81b64c;
+  --color-brand-hi: #a3d160;
+  --color-brand-deep: #547a2f;
+  --color-danger: #ca3431;
+  --color-danger-hi: #e4605d;
+  --color-gold: #f7c631;
+
+  --color-m-brilliant: #1baca6;
+  --color-m-great: #5c8bb0;
+  --color-m-best: #96bc4b;
+  --color-m-good: #96af8b;
+  --color-m-book: #a88865;
+  --color-m-inaccuracy: #f7c631;
+  --color-m-mistake: #e58f2a;
+  --color-m-miss: #ff7769;
+  --color-m-blunder: #ca3431;
+
+  --shadow-card: 0 1px 0 rgb(255 255 255 / 0.04) inset, 0 6px 18px rgb(0 0 0 / 0.22);
+  --animate-pop: pop 180ms cubic-bezier(0.2, 0.9, 0.3, 1.25);
+  --animate-rise: rise 220ms cubic-bezier(0.2, 0.8, 0.25, 1);
+  --animate-fade: fade 160ms ease-out;
+
+  @keyframes pop {
+    from { transform: scale(0.6); opacity: 0; }
+  }
+  @keyframes rise {
+    from { transform: translateY(14px); opacity: 0; }
+  }
+  @keyframes fade {
+    from { opacity: 0; }
+  }
+}
+
+@layer base {
+  :root {
+    --sidebar: 0px;
+    --nav-h: 3.75rem;
+    --safe-t: env(safe-area-inset-top, 0px);
+    --safe-b: env(safe-area-inset-bottom, 0px);
+    color-scheme: dark;
+  }
+
+  html, body, #root { height: 100%; }
+
+  html { -webkit-text-size-adjust: 100%; }
+
+  body {
+    margin: 0;
+    background: var(--color-bg);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    line-height: 1.65;
+    overscroll-behavior: none;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* An app, not a document: only real text fields can be selected. */
+  body { -webkit-user-select: none; user-select: none; }
+  input, textarea, [data-selectable] { -webkit-user-select: text; user-select: text; }
+
+  button, a, input, select, textarea { font: inherit; }
+  button { cursor: pointer; }
+  button:disabled { cursor: not-allowed; }
+
+  :focus-visible { outline: 2px solid var(--color-brand-hi); outline-offset: 2px; }
+
+  ::selection { background: rgb(129 182 76 / 0.4); }
+
+  * { scrollbar-width: thin; scrollbar-color: #57534e transparent; }
+}
+
+@layer components {
+  /* Chunky, slightly raised buttons in the chess.com spirit. */
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem;
+    min-height: 2.75rem; padding: 0.375rem 1.1rem; border-radius: 0.625rem; border: 0;
+    font-weight: 700; line-height: 1.3; text-align: center; white-space: normal;
+    transition: background-color 120ms, transform 80ms, box-shadow 120ms, opacity 120ms;
+    touch-action: manipulation;
+  }
+  .btn:active:not(:disabled) { transform: translateY(2px); }
+  .btn:disabled { opacity: 0.45; }
+  .btn-primary { background: var(--color-brand); color: #fff; box-shadow: 0 3px 0 var(--color-brand-deep); text-shadow: 0 1px 1px rgb(0 0 0 / 0.28); }
+  .btn-primary:hover:not(:disabled) { background: var(--color-brand-hi); }
+  .btn-primary:active:not(:disabled) { box-shadow: 0 1px 0 var(--color-brand-deep); }
+  .btn-soft { background: var(--color-raised); color: var(--color-ink); box-shadow: 0 3px 0 #23211f; }
+  .btn-soft:hover:not(:disabled) { background: #48453f; }
+  .btn-soft:active:not(:disabled) { box-shadow: 0 1px 0 #23211f; }
+  .btn-danger { background: var(--color-danger); color: #fff; box-shadow: 0 3px 0 #862220; }
+  .btn-danger:hover:not(:disabled) { background: var(--color-danger-hi); }
+  .btn-ghost { background: transparent; color: var(--color-soft); }
+  .btn-ghost:hover:not(:disabled) { background: rgb(255 255 255 / 0.07); color: var(--color-ink); }
+
+  .card { background: var(--color-card); border-radius: 0.875rem; box-shadow: var(--shadow-card); }
+  .field {
+    width: 100%; min-height: 2.75rem; padding: 0.5rem 0.875rem; border-radius: 0.625rem;
+    background: #171614; color: var(--color-ink); border: 1px solid var(--color-line);
+  }
+  .field:focus { border-color: var(--color-brand); outline: none; }
+  .field::placeholder { color: #85817b; }
+
+  .ltr { direction: ltr; unicode-bidi: isolate; }
+  .san { direction: ltr; unicode-bidi: isolate; font-weight: 700; white-space: nowrap; }
+  .num { font-variant-numeric: tabular-nums; }
+}
+
+@layer utilities {
+  /* Arabic letters reach far below the line (ي، ج، ع). Clipped text needs that room, or it loses its dots. */
+  .truncate, .line-clamp-3 { padding-block: 0.25em; margin-block: -0.25em; }
+}
+
+/* ------------------------------------------------------------------ */
+/* Board                                                               */
+/* ------------------------------------------------------------------ */
+
+.dojo-board {
+  position: relative;
+  width: var(--board, min(100%, 500px));
+  aspect-ratio: 1;
+  direction: ltr;
+  touch-action: none;
+  -webkit-touch-callout: none;
+}
+.dojo-board.passive { touch-action: pan-y; }
+.dojo-board .texture { position: absolute; inset: 0; background-size: 100% 100%; border-radius: inherit; }
+.dojo-board .coords { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; transition: opacity 300ms; }
+.dojo-board .coords text { font: 700 23px var(--font-sans); }
+.dojo-board .cg-wrap { position: absolute; inset: 0; width: 100%; height: 100%; }
+.dojo-board cg-board { background: none; }
+.dojo-board.view-only .cg-wrap { pointer-events: none; }
+
+.dojo-board square.last-move { background: var(--last-move); }
+.dojo-board square.selected { background: rgb(229 175 45 / 0.62); }
+.dojo-board square.check {
+  background: radial-gradient(ellipse at center, rgb(255 32 24 / 0.95) 0%, rgb(222 22 16 / 0.72) 34%, rgb(180 10 6 / 0) 74%);
+}
+/* Legal destinations: a dot on empty squares, a ring on captures. */
+.dojo-board square.move-dest { background: radial-gradient(circle, rgb(24 20 14 / 0.34) 17%, transparent 18%); cursor: pointer; }
+.dojo-board square.oc.move-dest { background: radial-gradient(circle, transparent 57%, rgb(24 20 14 / 0.34) 58% 70%, transparent 71%); }
+.dojo-board square.premove-dest { background: radial-gradient(circle, rgb(168 32 28 / 0.42) 17%, transparent 18%); }
+.dojo-board square.oc.premove-dest { background: radial-gradient(circle, transparent 57%, rgb(168 32 28 / 0.42) 58% 70%, transparent 71%); }
+.dojo-board.no-dots square.move-dest, .dojo-board.no-dots square.premove-dest { background: none; }
+@media (hover: hover) {
+  .dojo-board square.move-dest:hover { background: rgb(255 255 255 / 0.28); box-shadow: inset 0 0 0 3px rgb(255 255 255 / 0.65); }
+}
+.dojo-board square.move-dest.hover, .dojo-board square.premove-dest.hover { background: rgb(255 255 255 / 0.3); box-shadow: inset 0 0 0 4px rgb(255 255 255 / 0.75); }
+
+.dojo-board square.premove { background: rgb(202 52 49 / 0.62) !important; }
+.dojo-board square.mark-good { background: rgb(129 182 76 / 0.72); }
+.dojo-board square.mark-bad { background: rgb(202 52 49 / 0.68); }
+.dojo-board square.mark-gold { background: rgb(247 198 49 / 0.6); }
+.dojo-board square.mark-blue { background: rgb(72 139 199 / 0.62); }
+.dojo-board square.mark-ring { box-shadow: inset 0 0 0 5px rgb(247 198 49 / 0.95); }
+
+/* While a finger drags a piece it floats above the fingertip, enlarged. */
+.dojo-board.touch-lift piece.dragging { width: 20%; height: 20%; margin: -3.75% 0 0 -3.75%; translate: 0 -46%; }
+.dojo-board .cg-wrap piece.ghost { opacity: 0.35; }
+
+/* Right-click squares are drawn as filled squares, not circles. */
+.dojo-board .cg-shapes circle, .dojo-board .cg-shapes-below circle { display: none; }
+.dojo-board .cg-shapes { opacity: 0.86; }
+
+.pc { display: inline-block; background-size: cover; }
+
+/* ------------------------------------------------------------------ */
+/* Small screens                                                       */
+/* ------------------------------------------------------------------ */
+
+.pb-safe { padding-bottom: var(--safe-b); }
+.pt-safe { padding-top: var(--safe-t); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 1ms !important; transition-duration: 1ms !important; }
+}
+
+/*
+ * Board size: as large as the viewport allows once bars and panels have their space.
+ * --used is the height taken by everything above and below the board.
+ * Using 100cqi on .board-stage avoids 100vw scrollbar overflow on narrow screens.
+ */
+.board-stage {
+  container-type: inline-size;
+}
+.board-stage > * {
+  --used: 15.25rem;
+  --size: min(100cqi, 500px, max(280px, calc(100dvh - var(--used))));
+  --board: var(--size);
+}
+.board-stage.with-header > * { --used: 23.75rem; }
+@media (min-width: 1024px) {
+  .board-stage > * { --used: 10rem; --side: 19.5rem; --size: min(calc(100dvh - var(--used)), calc(100cqi - var(--side) - 5rem), 880px); }
+  .board-stage.no-players > * { --used: 6.25rem; --size: min(calc(100dvh - var(--used)), calc(100cqi - var(--side) - 2rem), 880px); }
+  .board-stage.with-header > * { --used: 15.5rem; }
+}
+@media (min-width: 1280px) {
+  .board-stage > * { --side: 23.5rem; }
+}
+/* Whole pixels per square keep the lines between squares sharp. */
+@supports (width: round(down, 101px, 8px)) {
+  @media (min-width: 501px) {
+    .board-stage > * { --board: round(down, var(--size), 8px); }
+  }
+}

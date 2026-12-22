@@ -1,0 +1,14 @@
+/** Elo arithmetic for games against bots and for puzzles. */
+export const expectedScore = (mine: number, theirs: number): number => 1 / (1 + 10 ** ((theirs - mine) / 400));
+
+const FLOOR = 800;
+const CEILING = 2800;
+
+export function nextRating(mine: number, theirs: number, score: number, k: number): number {
+  const next = mine + k * (score - expectedScore(mine, theirs));
+  return Math.round(Math.min(CEILING, Math.max(FLOOR, next)));
+}
+
+/** New players settle quickly, then the rating steadies. */
+export const gameK = (gamesPlayed: number): number => (gamesPlayed < 15 ? 40 : 20);
+export const PUZZLE_K = 24;

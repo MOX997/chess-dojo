@@ -1,0 +1,7 @@
+node_modules
+dist
+dev-dist
+android
+*.local
+.vercel
+.DS_Store

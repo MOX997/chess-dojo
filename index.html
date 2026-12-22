@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, interactive-widget=resizes-content"
+    />
+    <title>دوجو الشطرنج</title>
+    <meta name="description" content="مدرب شطرنج شخصي يعمل بدون إنترنت: من 1100 إلى 2500" />
+    <meta name="theme-color" content="#262421" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="دوجو الشطرنج" />
+    <meta name="format-detection" content="telephone=no" />
+    <link rel="icon" href="/icons/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <style>
+      html, body { background: #302e2b; margin: 0; }
+      #boot { position: fixed; inset: 0; display: grid; place-items: center; }
+      #boot i { width: 44px; height: 44px; border-radius: 10px; background: conic-gradient(#81b64c 25%, #21201d 0 50%, #81b64c 0 75%, #21201d 0); animation: boot 1.2s ease-in-out infinite; }
+      @keyframes boot { 50% { transform: rotate(90deg) scale(.82); } }
+    </style>
+  </head>
+  <body>
+    <div id="root"><div id="boot"><i></i></div></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

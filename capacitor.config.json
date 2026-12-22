@@ -1,0 +1,11 @@
+{
+  "appId": "com.mox997.chessdojo",
+  "appName": "دوجو الشطرنج",
+  "webDir": "dist",
+  "android": {
+    "backgroundColor": "#302e2b"
+  },
+  "server": {
+    "androidScheme": "https"
+  }
+}

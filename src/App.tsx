@@ -1,0 +1,59 @@
+import { lazy, useEffect } from 'react';
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
+import { AppShell } from '@/components/layout/AppShell';
+import { Onboarding } from '@/components/layout/Onboarding';
+import { useProfile } from '@/lib/settings';
+
+const DashboardPage = lazy(() => import('@/pages/DashboardPage'));
+const PlayPage = lazy(() => import('@/pages/PlayPage'));
+const ReviewPage = lazy(() => import('@/pages/ReviewPage'));
+const GamesPage = lazy(() => import('@/pages/GamesPage'));
+const MistakesPage = lazy(() => import('@/pages/MistakesPage'));
+const TacticsPage = lazy(() => import('@/pages/TacticsPage'));
+const OpeningsPage = lazy(() => import('@/pages/OpeningsPage'));
+const VisionPage = lazy(() => import('@/pages/VisionPage'));
+const EndgamesPage = lazy(() => import('@/pages/EndgamesPage'));
+const SettingsPage = lazy(() => import('@/pages/SettingsPage'));
+const LearnPage = lazy(() => import('@/pages/HubPages').then((m) => ({ default: m.LearnPage })));
+const MorePage = lazy(() => import('@/pages/HubPages').then((m) => ({ default: m.MorePage })));
+const RoadmapPage = lazy(() => import('@/pages/RoadmapPage'));
+
+export default function App() {
+  const { onboarded } = useProfile();
+
+  // iOS ignores "user-scalable=no"; stop the pinch zoom that would break the board.
+  useEffect(() => {
+    const stop = (e: Event) => e.preventDefault();
+    document.addEventListener('gesturestart', stop);
+    return () => document.removeEventListener('gesturestart', stop);
+  }, []);
+
+  if (!onboarded) return <Onboarding />;
+
+  const basename = import.meta.env.BASE_URL === '/' ? undefined : import.meta.env.BASE_URL.replace(/\/+$/, '');
+
+  return (
+    <BrowserRouter basename={basename}>
+      <AppShell>
+        <Routes>
+          <Route path="/" element={<DashboardPage />} />
+          <Route path="/play" element={<PlayPage />} />
+          <Route path="/review" element={<GamesPage />} />
+          <Route path="/review/:id" element={<ReviewPage />} />
+          <Route path="/mistakes" element={<MistakesPage />} />
+          <Route path="/tactics" element={<TacticsPage />} />
+          <Route path="/openings" element={<OpeningsPage />} />
+          <Route path="/openings/:lineId" element={<OpeningsPage />} />
+          <Route path="/vision" element={<VisionPage />} />
+          <Route path="/endgames" element={<EndgamesPage />} />
+          <Route path="/endgames/:drillId" element={<EndgamesPage />} />
+          <Route path="/settings" element={<SettingsPage />} />
+          <Route path="/learn" element={<LearnPage />} />
+          <Route path="/more" element={<MorePage />} />
+          <Route path="/roadmap" element={<RoadmapPage />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </AppShell>
+    </BrowserRouter>
+  );
+}
