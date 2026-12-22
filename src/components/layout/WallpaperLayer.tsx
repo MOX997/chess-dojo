@@ -26,7 +26,7 @@ export function ThemeRuntime() {
   if (!src) return null;
 
   return (
-    <div className="pointer-events-none fixed inset-0 -z-10 overflow-hidden bg-[#181715]" aria-hidden>
+    <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden bg-[#141311]" aria-hidden>
       <img
         src={src}
         alt=""
@@ -40,7 +40,7 @@ export function ThemeRuntime() {
       <div
         className="absolute inset-0"
         style={{
-          background: 'radial-gradient(circle at 50% 30%, rgb(24 23 21 / 0.18), rgb(20 19 17 / 0.62) 100%)',
+          background: 'radial-gradient(circle at 50% 35%, rgb(20 19 17 / 0.05), rgb(16 15 14 / 0.36) 100%)',
         }}
       />
     </div>

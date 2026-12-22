@@ -235,9 +235,9 @@ function WallpaperCard() {
             <input
               type="range"
               dir="ltr"
-              min={0.12}
-              max={0.75}
-              step={0.02}
+              min={0.15}
+              max={0.9}
+              step={0.05}
               value={s.wallpaperOpacity}
               aria-label="شفافية الخلفية"
               onChange={(e) => set({ wallpaperOpacity: Number(e.target.value) })}

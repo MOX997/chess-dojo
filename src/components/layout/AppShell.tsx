@@ -34,7 +34,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   }, [pathname]);
 
   return (
-    <div className="flex h-dvh overflow-hidden">
+    <div className="relative z-10 flex h-dvh overflow-hidden">
       <Sidebar collapsed={collapsed} fixed={narrow} path={pathname} />
       <div className="flex min-w-0 flex-1 flex-col">
         {!immersive && <MobileHeader path={pathname} />}

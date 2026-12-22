@@ -71,17 +71,17 @@
   }
 
   /* Translucent smoked-glass surfaces when an app wallpaper is enabled. */
-  html[data-wallpaper='on'] body { background: transparent; }
+  html[data-wallpaper='on'], html[data-wallpaper='on'] body { background: #141311; }
   html[data-wallpaper='on'] .card {
-    background: rgb(33 32 29 / 0.76);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
-    border: 1px solid rgb(255 255 255 / 0.07);
+    background: rgb(28 27 24 / 0.66);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    border: 1px solid rgb(255 255 255 / 0.09);
   }
   html[data-wallpaper='on'] .bg-panel {
-    background-color: rgb(32 30 28 / 0.82);
-    backdrop-filter: blur(14px);
-    -webkit-backdrop-filter: blur(14px);
+    background-color: rgb(24 23 21 / 0.74);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
   }
 
   /* An app, not a document: only real text fields can be selected. */

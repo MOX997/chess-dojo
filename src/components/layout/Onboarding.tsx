@@ -47,7 +47,7 @@ export function Onboarding() {
   };
 
   return (
-    <div className="pt-safe pb-safe h-dvh overflow-y-auto">
+    <div className="pt-safe pb-safe relative z-10 h-dvh overflow-y-auto">
       <div className="mx-auto flex min-h-full max-w-lg flex-col justify-center gap-6 px-5 py-10">
         <header className="text-center">
           <LogoIcon size={64} className="mx-auto text-brand" aria-hidden />
