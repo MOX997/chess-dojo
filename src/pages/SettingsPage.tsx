@@ -28,11 +28,12 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { BOARD_THEMES, flatTextureUrl, GLOW_PALETTES, resolveBoardTheme, type BoardThemeId, type GlowColorId } from '@/components/board/boardTheme';
 import { MiniBoard } from '@/components/board/MiniBoard';
 import { PIECE_SETS, pieceDataUrl, resolvePieceSet, type PieceSetId } from '@/components/board/pieceSet';
-import { Button, Card, Chip, cx, IconButton, Modal, PageTitle, Segmented, Toggle } from '@/components/ui';
+import { Button, Card, Chip, cx, IconButton, Modal, PageTitle, ProgressBar, Segmented, Toggle } from '@/components/ui';
 import { PROVIDERS, testCoach, type ActiveProvider } from '@/coach/llmCoach';
 import { SCHEMA_SQL, signIn, signOut, syncConfigured, syncNow, uploadAllNext, useSyncInfo } from '@/db/cloudSync';
 import { dayId, db, exportBackup, importBackup, parseBackup, type LlmProvider, type Secrets, type SessionMode, type Settings } from '@/db/dojoDb';
 import { START_FEN } from '@/lib/chessUtils';
+import { APK_URL, checkForUpdate, openUpdate, updateStore, type UpdatePhase } from '@/lib/appUpdate';
 import { APP_NAME, APP_VERSION, DEFAULT_PLAYER } from '@/lib/brand';
 import { haptic } from '@/lib/deviceUtils';
 import { isIos, useInstall } from '@/lib/install';
@@ -42,6 +43,7 @@ import { activePlayer, addPlayer, forgetPlayer, readPlayers, switchPlayer } from
 import { loadToday } from '@/lib/session';
 import { loadProfile, updateCustomWallpaper, updateProfile, updateSecrets, updateSettings, useCustomWallpaper, useProfile, useSecrets, useSettings } from '@/lib/settings';
 import { playSound } from '@/lib/soundManager';
+import { useStore } from '@/lib/store';
 import { prepareCustomWallpaper, resolveSurface, WALLPAPERS, wallpaperUrl, type Surface, type WallpaperFit, type WallpaperId } from '@/lib/wallpapers';
 
 const set = (patch: Partial<Settings>) => void updateSettings(patch);
@@ -67,7 +69,7 @@ export default function SettingsPage() {
       <CoachCard />
       <BackupCard />
       <SyncCard />
-      <InstallCard />
+      {isNative() ? <UpdateCard /> : <InstallCard />}
       <AboutCard />
     </div>
   );
@@ -924,9 +926,46 @@ function SyncCard() {
 
 /* ------------------------------------------------------------------ */
 
+/** The Android app brings its own updates. This card only shows where that stands. */
+function UpdateCard() {
+  const { phase, version, progress } = useStore(updateStore, (s) => s);
+  const name = <bdi className="num font-bold text-ink">{version}</bdi>;
+  const text: Record<UpdatePhase, ReactNode> = {
+    current: <>عندك آخر نسخة: {name}. أي تحديث ينزل وحده، ويعمل عند فتح التطبيق في المرة التالية.</>,
+    checking: 'أبحث عن نسخة أحدث…',
+    downloading: <>تنزل الآن النسخة {name}. أكمل تدريبك عادي.</>,
+    ready: <>النسخة {name} جاهزة، وستعمل وحدها عند فتح التطبيق في المرة التالية.</>,
+    install: <>النسخة {name} تحتاج تثبيتًا من جديد. بياناتك تبقى كما هي.</>,
+    offline: 'تعذر الاتصال. سأحاول وحدي عند فتح التطبيق في المرة التالية.',
+  };
+  return (
+    <Card title="تحديث التطبيق" icon={RefreshCw}>
+      <p className="leading-relaxed text-soft" aria-live="polite">
+        {text[phase]}
+      </p>
+      {phase === 'downloading' && <ProgressBar value={progress} className="mt-3" />}
+      {phase === 'ready' && (
+        <Button variant="primary" block className="mt-3" onClick={() => void openUpdate()}>
+          شغّلها الآن
+        </Button>
+      )}
+      {phase === 'install' && (
+        <a href={APK_URL} target="_blank" rel="noreferrer" className="btn btn-primary mt-3 w-full">
+          <Download size={20} aria-hidden className="shrink-0" />
+          نزّل ملف التثبيت
+        </a>
+      )}
+      {(phase === 'current' || phase === 'offline') && (
+        <Button size="sm" icon={RefreshCw} className="mt-3" onClick={() => void checkForUpdate()}>
+          افحص الآن
+        </Button>
+      )}
+    </Card>
+  );
+}
+
 function InstallCard() {
   const { ready, installed, install } = useInstall();
-  if (isNative()) return null;
   return (
     <Card title="تثبيت التطبيق" icon={Smartphone}>
       {installed ? (

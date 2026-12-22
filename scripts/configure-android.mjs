@@ -1,5 +1,5 @@
-/** Configures the generated Capacitor Android project: icons, dark theme, Arabic name, version and permissions. */
-import { copyFileSync, existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+/** Configures the generated Capacitor Android project: icons, dark theme, Arabic name, version, permissions and backup rules. */
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const res = 'android/app/src/main/res';
@@ -87,6 +87,17 @@ const permissions = [
 ].filter((line) => !manifest.includes(line));
 manifest = manifest.replace('</manifest>', `${permissions.map((line) => `    ${line}\n`).join('')}</manifest>`);
 if (!manifest.includes('requestLegacyExternalStorage')) manifest = manifest.replace('<application', '<application\n        android:requestLegacyExternalStorage="true"');
+
+// 7. Android's own cloud backup keeps the training data. The downloaded app files stay out of it:
+//    they come again by themselves, and they would eat most of the space a backup may take.
+mkdirSync(join(res, 'xml'), { recursive: true });
+const leaveOut = '<exclude domain="file" path="updates/" />';
+writeFileSync(join(res, 'xml/backup_rules.xml'), `<?xml version="1.0" encoding="utf-8"?>\n<full-backup-content>${leaveOut}</full-backup-content>\n`);
+writeFileSync(
+  join(res, 'xml/data_extraction_rules.xml'),
+  `<?xml version="1.0" encoding="utf-8"?>\n<data-extraction-rules>\n    <cloud-backup>${leaveOut}</cloud-backup>\n    <device-transfer>${leaveOut}</device-transfer>\n</data-extraction-rules>\n`,
+);
+if (!manifest.includes('dataExtractionRules')) manifest = manifest.replace('<application', '<application\n        android:fullBackupContent="@xml/backup_rules"\n        android:dataExtractionRules="@xml/data_extraction_rules"');
 writeFileSync(manifestPath, manifest);
 
 console.log(`Android project configured: ${appName} ${version} (build ${code}).`);

@@ -1,8 +1,9 @@
 import { ChevronsLeft, ChevronsRight, Flame, RefreshCw } from 'lucide-react';
-import { Fragment, Suspense, useEffect, type ReactNode } from 'react';
+import { Fragment, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 import { NavLink, useLocation } from 'react-router';
 import { useRegisterSW } from 'virtual:pwa-register/react';
 import { Button, cx, IconButton, Spinner } from '@/components/ui';
+import { APK_URL, openUpdate, useUpdatePhase, watchForUpdates } from '@/lib/appUpdate';
 import { APP_NAME, APP_TAGLINE } from '@/lib/brand';
 import { useStreak } from '@/lib/hooks';
 import { isNative } from '@/lib/native';
@@ -51,7 +52,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </main>
         {!immersive && <BottomNav path={pathname} />}
       </div>
-      {!isNative() && <UpdateToast />}
+      {isNative() ? <PhoneUpdate /> : <SiteUpdate />}
       <AnalysisWorker path={pathname} />
     </div>
   );
@@ -182,22 +183,58 @@ function BottomNav({ path }: { path: string }) {
   );
 }
 
-/** A new version is installed only when the player says so, never in the middle of a game. The Android package updates as a whole instead. */
-function UpdateToast() {
+/** In a browser. A new version opens when the player says so, or with the next start, never in the middle of a game. */
+function SiteUpdate() {
   const {
     needRefresh: [needRefresh, setNeedRefresh],
     updateServiceWorker,
   } = useRegisterSW();
-  const immersive = useIsImmersive();
-  if (!needRefresh || immersive) return null;
+  if (!needRefresh) return null;
   return (
-    <div className="fixed inset-x-3 bottom-[calc(var(--nav-h)+var(--safe-b)+0.75rem)] sheet z-40 mx-auto flex max-w-md animate-rise items-center gap-3 rounded-xl bg-raised p-3 shadow-2xl lg:bottom-5">
-      <RefreshCw size={20} className="shrink-0 text-brand" aria-hidden />
-      <span className="flex-1 text-sm font-semibold">نسخة جديدة من التطبيق جاهزة.</span>
+    <UpdateBar text="نسخة جديدة من التطبيق جاهزة." onLater={() => setNeedRefresh(false)}>
       <Button size="sm" variant="primary" onClick={() => void updateServiceWorker(true)}>
         تحديث
       </Button>
-      <Button size="sm" variant="ghost" onClick={() => setNeedRefresh(false)}>
+    </UpdateBar>
+  );
+}
+
+/** In the Android app, which brings its own updates (lib/appUpdate). */
+function PhoneUpdate() {
+  const phase = useUpdatePhase();
+  const immersive = useIsImmersive();
+  const busy = useRef(immersive);
+  const [later, setLater] = useState(false);
+  useEffect(() => void (busy.current = immersive), [immersive]);
+  useEffect(() => watchForUpdates(() => busy.current), []);
+  if (later) return null;
+  if (phase === 'ready')
+    return (
+      <UpdateBar text="نسخة جديدة من التطبيق جاهزة." onLater={() => setLater(true)}>
+        <Button size="sm" variant="primary" onClick={() => void openUpdate()}>
+          تحديث
+        </Button>
+      </UpdateBar>
+    );
+  if (phase === 'install')
+    return (
+      <UpdateBar text="نسخة جديدة تحتاج تثبيتًا. بياناتك تبقى." onLater={() => setLater(true)}>
+        <a href={APK_URL} target="_blank" rel="noreferrer" className="btn btn-primary min-h-9! px-3! py-1! text-sm">
+          نزّلها
+        </a>
+      </UpdateBar>
+    );
+  return null;
+}
+
+function UpdateBar({ text, onLater, children }: { text: string; onLater: () => void; children: ReactNode }) {
+  if (useIsImmersive()) return null;
+  return (
+    <div className="fixed inset-x-3 bottom-[calc(var(--nav-h)+var(--safe-b)+0.75rem)] sheet z-40 mx-auto flex max-w-md animate-rise items-center gap-3 rounded-xl bg-raised p-3 shadow-2xl lg:bottom-5">
+      <RefreshCw size={20} className="shrink-0 text-brand" aria-hidden />
+      <span className="flex-1 text-sm font-semibold">{text}</span>
+      {children}
+      <Button size="sm" variant="ghost" onClick={onLater}>
         لاحقًا
       </Button>
     </div>

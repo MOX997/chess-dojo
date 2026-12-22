@@ -19,6 +19,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # scripts/build-number.mjs reads the history
       - uses: actions/setup-node@v7
         with:
           node-version: 22
@@ -36,6 +38,12 @@ jobs:
           npm run build
           cp dist/index.html dist/404.html
           touch dist/.nojekyll
+      # The Android app updates itself from these files, so nobody installs a new APK for every change.
+      - name: Add the files phones update from
+        run: |
+          export VITE_APP_BUILD="$(node scripts/build-number.mjs)"
+          VITE_BASE=/ npx vite build --outDir dist-app --emptyOutDir
+          node scripts/make-update.mjs dist-app dist/app
       - uses: actions/configure-pages@v6
         with:
           enablement: true
