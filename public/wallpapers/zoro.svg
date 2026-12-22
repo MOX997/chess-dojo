@@ -1,0 +1,84 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 1200" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <radialGradient id="zbg" cx="50%" cy="38%" r="74%">
+      <stop offset="0%" stop-color="#193428"/>
+      <stop offset="52%" stop-color="#111b16"/>
+      <stop offset="100%" stop-color="#090d0b"/>
+    </radialGradient>
+    <radialGradient id="zmoon" cx="50%" cy="34%" r="34%">
+      <stop offset="0%" stop-color="#a7f3d0" stop-opacity="0.42"/>
+      <stop offset="45%" stop-color="#10b981" stop-opacity="0.18"/>
+      <stop offset="100%" stop-color="#10b981" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="blade" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#ecfdf5"/>
+      <stop offset="50%" stop-color="#6ee7b7"/>
+      <stop offset="100%" stop-color="#065f46"/>
+    </linearGradient>
+    <linearGradient id="slash" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#81b64c" stop-opacity="0"/>
+      <stop offset="50%" stop-color="#34d399" stop-opacity="0.8"/>
+      <stop offset="100%" stop-color="#d1fae5" stop-opacity="0.15"/>
+    </linearGradient>
+    <filter id="zglow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="11" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+
+  <rect width="1200" height="1200" fill="url(#zbg)"/>
+  <circle cx="600" cy="400" r="420" fill="url(#zmoon)"/>
+  <circle cx="600" cy="395" r="215" fill="#d1fae5" opacity="0.11"/>
+
+  <!-- Emerald Energy Slash Arcs -->
+  <g fill="none" stroke="url(#slash)" stroke-linecap="round" filter="url(#zglow)">
+    <path d="M110 780 Q580 280 1090 210" stroke-width="18" opacity="0.65"/>
+    <path d="M150 960 Q620 470 1070 430" stroke-width="12" opacity="0.5"/>
+    <path d="M120 560 Q580 420 1090 730" stroke-width="14" opacity="0.55"/>
+  </g>
+
+  <!-- Three Crossed Katana Blades (Santoryu Motif) -->
+  <g filter="url(#zglow)">
+    <!-- Katana 1 -->
+    <g transform="rotate(-34 600 610)">
+      <path d="M160 604 L940 598 L985 608 L940 616 L160 612 Z" fill="url(#blade)" opacity="0.86"/>
+      <rect x="270" y="582" width="14" height="54" rx="5" fill="#eab308"/>
+      <rect x="145" y="598" width="125" height="20" rx="4" fill="#141816" stroke="#81b64c" stroke-width="2.5"/>
+    </g>
+    <!-- Katana 2 -->
+    <g transform="rotate(34 600 610)">
+      <path d="M160 604 L940 598 L985 608 L940 616 L160 612 Z" fill="url(#blade)" opacity="0.86"/>
+      <rect x="270" y="582" width="14" height="54" rx="5" fill="#eab308"/>
+      <rect x="145" y="598" width="125" height="20" rx="4" fill="#141816" stroke="#81b64c" stroke-width="2.5"/>
+    </g>
+    <!-- Katana 3 (vertical center spirit blade) -->
+    <g transform="rotate(-90 600 610)">
+      <path d="M190 604 L930 598 L975 608 L930 616 L190 612 Z" fill="url(#blade)" opacity="0.72"/>
+      <rect x="295" y="582" width="14" height="54" rx="5" fill="#facc15"/>
+      <rect x="175" y="598" width="120" height="20" rx="4" fill="#141816" stroke="#34d399" stroke-width="2.5"/>
+    </g>
+  </g>
+
+  <!-- Swordsman silhouette wearing dark bandana -->
+  <g fill="#0c120f" stroke="#34d399" stroke-opacity="0.3" stroke-width="2.5">
+    <path d="M360 1200 C385 965 445 835 535 785 L600 845 L665 785 C755 835 815 965 840 1200 Z"/>
+    <path d="M510 535 C512 455 552 418 600 418 C648 418 688 455 690 535 C685 630 650 698 600 712 C550 698 515 630 510 535 Z"/>
+    <!-- Flowing dark bandana tails -->
+    <path d="M680 480 C745 470 795 442 848 456 C800 485 752 508 688 516 Z"/>
+    <path d="M684 504 C755 516 815 514 872 544 C812 552 745 544 686 528 Z"/>
+  </g>
+  <!-- Sharp glowing eye + three gold earrings -->
+  <path d="M622 552 L666 544 L656 560 Z" fill="#6ee7b7" filter="url(#zglow)"/>
+  <path d="M548 532 L566 574" stroke="#6ee7b7" stroke-opacity="0.55" stroke-width="3" stroke-linecap="round"/>
+  <g fill="#facc15" opacity="0.85">
+    <ellipse cx="507" cy="596" rx="3" ry="8"/>
+    <ellipse cx="513" cy="603" rx="3" ry="8"/>
+    <ellipse cx="519" cy="610" rx="3" ry="8"/>
+  </g>
+
+  <!-- Floating emerald sparks -->
+  <g fill="#6ee7b7" opacity="0.65">
+    <circle cx="240" cy="270" r="4"/><circle cx="965" cy="285" r="3.5"/><circle cx="195" cy="690" r="3"/>
+    <circle cx="1010" cy="760" r="4"/><circle cx="350" cy="430" r="2.5"/><circle cx="845" cy="390" r="3"/>
+  </g>
+</svg>

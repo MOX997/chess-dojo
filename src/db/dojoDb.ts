@@ -2,8 +2,10 @@ import Dexie, { type EntityTable } from 'dexie';
 import type { GameAnalysis } from '@/engine/gameAnalyzer';
 import type { Motif } from '@/coach/motifs';
 import type { BoardThemeId } from '@/components/board/boardTheme';
+import type { PieceSetId } from '@/components/board/pieceSet';
 import type { Color } from '@/lib/chessUtils';
 import type { SrsState } from '@/lib/srs';
+import type { WallpaperId } from '@/lib/wallpapers';
 
 /* ------------------------------------------------------------------ */
 /* Records                                                             */
@@ -21,6 +23,12 @@ export type LlmProvider = 'none' | 'gemini' | 'openai' | 'anthropic' | 'ollama';
 
 export interface Settings {
   boardTheme: BoardThemeId;
+  pieceSet: PieceSetId;
+  interactiveBoard: boolean;
+  interactivePieces: boolean;
+  wallpaper: WallpaperId;
+  wallpaperOpacity: number;
+  wallpaperBlur: number;
   sound: boolean;
   volume: number;
   vibration: boolean;
@@ -51,6 +59,13 @@ export interface Secrets {
   openaiKey?: string;
   anthropicKey?: string;
   supabaseAnonKey?: string;
+  updatedAt: number;
+}
+
+/** Local-only custom wallpaper image: kept on this device and never synced. */
+export interface LocalWallpaper {
+  id: 'wallpaper';
+  dataUrl: string;
   updatedAt: number;
 }
 
@@ -188,7 +203,7 @@ export interface CustomPuzzle {
 /* ------------------------------------------------------------------ */
 
 export class DojoDb extends Dexie {
-  userProfile!: EntityTable<UserProfile | Secrets, 'id'>;
+  userProfile!: EntityTable<UserProfile | Secrets | LocalWallpaper, 'id'>;
   games!: EntityTable<GameRecord, 'id'>;
   mistakeCards!: EntityTable<MistakeCard, 'id'>;
   dailyLogs!: EntityTable<DailyLog, 'id'>;

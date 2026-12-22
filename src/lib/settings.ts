@@ -1,8 +1,14 @@
-import { db, type Secrets, type Settings, type UserProfile } from '@/db/dojoDb';
+import { db, type LocalWallpaper, type Secrets, type Settings, type UserProfile } from '@/db/dojoDb';
 import { createStore, useStore } from './store';
 
 export const DEFAULT_SETTINGS: Settings = {
   boardTheme: 'wood',
+  pieceSet: 'classic',
+  interactiveBoard: true,
+  interactivePieces: true,
+  wallpaper: 'none',
+  wallpaperOpacity: 0.34,
+  wallpaperBlur: 2,
   sound: true,
   volume: 0.8,
   vibration: true,
@@ -53,12 +59,14 @@ interface ProfileState {
   ready: boolean;
   profile: UserProfile;
   secrets: Secrets;
+  customWallpaper: string;
 }
 
 export const profileStore = createStore<ProfileState>({
   ready: false,
   profile: freshProfile(),
   secrets: { id: 'secrets', updatedAt: 0 },
+  customWallpaper: '',
 });
 
 function withDefaults(profile: UserProfile): UserProfile {
@@ -74,11 +82,16 @@ function withDefaults(profile: UserProfile): UserProfile {
 }
 
 export async function loadProfile(): Promise<void> {
-  const [profile, secrets] = await Promise.all([db.userProfile.get('me'), db.userProfile.get('secrets')]);
+  const [profile, secrets, wallpaper] = await Promise.all([
+    db.userProfile.get('me'),
+    db.userProfile.get('secrets'),
+    db.userProfile.get('wallpaper'),
+  ]);
   profileStore.set({
     ready: true,
     profile: profile ? withDefaults(profile as UserProfile) : freshProfile(),
     secrets: (secrets as Secrets | undefined) ?? { id: 'secrets', updatedAt: 0 },
+    customWallpaper: (wallpaper as LocalWallpaper | undefined)?.dataUrl ?? '',
   });
 }
 
@@ -98,9 +111,18 @@ export async function updateSecrets(patch: Partial<Omit<Secrets, 'id'>>): Promis
   await db.userProfile.put(secrets);
 }
 
+export async function updateCustomWallpaper(dataUrl: string): Promise<void> {
+  profileStore.set({ customWallpaper: dataUrl });
+  if (dataUrl) {
+    const row: LocalWallpaper = { id: 'wallpaper', dataUrl, updatedAt: Date.now() };
+    await db.userProfile.put(row);
+  } else await db.userProfile.delete('wallpaper');
+}
+
 export const useProfile = (): UserProfile => useStore(profileStore, (s) => s.profile);
 export const useSettings = (): Settings => useStore(profileStore, (s) => s.profile.settings);
 export const useSecrets = (): Secrets => useStore(profileStore, (s) => s.secrets);
+export const useCustomWallpaper = (): string => useStore(profileStore, (s) => s.customWallpaper);
 export const getSettings = (): Settings => profileStore.get().profile.settings;
 export const getProfile = (): UserProfile => profileStore.get().profile;
 

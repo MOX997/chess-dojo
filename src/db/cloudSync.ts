@@ -51,7 +51,7 @@ export async function applyRemote(database: DojoDb, records: readonly RemoteReco
   let changed = 0;
   await database.transaction('rw', SYNC_TABLES.map((t) => database.table(t)), async () => {
     for (const r of records) {
-      if (!isSyncTable(r.tbl) || !r.data?.id || r.id === 'secrets') continue;
+      if (!isSyncTable(r.tbl) || !r.data?.id || r.id === 'secrets' || r.id === 'wallpaper') continue;
       const table = database.table<Row, string>(r.tbl);
       const mine = await table.get(r.id);
       if (mine && first && r.tbl === 'userProfile') {
@@ -73,7 +73,7 @@ export async function localChanges(database: DojoDb, since: number): Promise<Rem
   for (const tbl of SYNC_TABLES) {
     const rows = (await database.table<Row, string>(tbl).toArray()) as Row[];
     for (const row of rows) {
-      if (row.id === 'secrets' || !row.updatedAt || row.updatedAt < since) continue;
+      if (row.id === 'secrets' || row.id === 'wallpaper' || !row.updatedAt || row.updatedAt < since) continue;
       out.push({ tbl, id: row.id, data: row, updated_at: row.updatedAt });
     }
   }

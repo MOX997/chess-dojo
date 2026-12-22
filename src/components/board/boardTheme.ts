@@ -1,52 +1,96 @@
 /**
- * Board themes. The default theme is a procedural vertical wood grain painted on a
- * canvas at runtime, so it needs no image files and stays sharp at any size.
+ * Board themes: classic tournament, procedural wood, procedural royal marble,
+ * deep emerald, and an interactive cyber-obsidian neon board.
  */
-export type BoardThemeId = 'wood' | 'green' | 'slate';
+export type BoardThemeId = 'wood' | 'green' | 'slate' | 'marble' | 'emerald' | 'obsidian';
 
 export interface BoardTheme {
   id: BoardThemeId;
   name: string;
+  tag: string;
   light: string;
   dark: string;
   /** Coordinate text colours: on light squares / on dark squares. */
   coordOnLight: string;
   coordOnDark: string;
   lastMove: string;
+  /** Accent colour for interactive board hover/spotlight effects. */
+  glow: string;
+  interactive?: boolean;
 }
 
 export const BOARD_THEMES: Record<BoardThemeId, BoardTheme> = {
   wood: {
     id: 'wood',
     name: 'خشب طبيعي',
+    tag: 'عادي',
     light: '#cfb68a',
     dark: '#7e5d3b',
     coordOnLight: '#6b4a2b',
     coordOnDark: '#ecd9b4',
     lastMove: 'rgba(229, 175, 45, 0.52)',
+    glow: 'rgba(247, 198, 49, 0.28)',
   },
   green: {
     id: 'green',
     name: 'أخضر كلاسيك',
+    tag: 'عادي',
     light: '#eeeed2',
     dark: '#769656',
     coordOnLight: '#6a8a4c',
     coordOnDark: '#eeeed2',
     lastMove: 'rgba(247, 236, 89, 0.55)',
+    glow: 'rgba(129, 182, 76, 0.30)',
   },
   slate: {
     id: 'slate',
     name: 'أزرق هادئ',
+    tag: 'عادي',
     light: '#dee3e6',
     dark: '#8ca2ad',
     coordOnLight: '#6d8592',
     coordOnDark: '#f2f5f6',
     lastMove: 'rgba(155, 199, 0, 0.42)',
+    glow: 'rgba(96, 165, 250, 0.28)',
+  },
+  marble: {
+    id: 'marble',
+    name: 'رخام ملكي',
+    tag: 'فاخر',
+    light: '#e8e4db',
+    dark: '#4d525c',
+    coordOnLight: '#494e58',
+    coordOnDark: '#e9e5dc',
+    lastMove: 'rgba(235, 190, 74, 0.46)',
+    glow: 'rgba(232, 196, 104, 0.30)',
+  },
+  emerald: {
+    id: 'emerald',
+    name: 'زمردي داكن',
+    tag: 'فاخر',
+    light: '#ddd6c2',
+    dark: '#2a5646',
+    coordOnLight: '#285242',
+    coordOnDark: '#e8e0cc',
+    lastMove: 'rgba(245, 200, 66, 0.48)',
+    glow: 'rgba(52, 211, 153, 0.30)',
+  },
+  obsidian: {
+    id: 'obsidian',
+    name: 'أوبسيديان نيون',
+    tag: 'تفاعلي',
+    light: '#303846',
+    dark: '#181c24',
+    coordOnLight: '#8bd8eb',
+    coordOnDark: '#69a7ba',
+    lastMove: 'rgba(34, 211, 238, 0.36)',
+    glow: 'rgba(34, 211, 238, 0.42)',
+    interactive: true,
   },
 };
 
 /* ------------------------------------------------------------------ */
-/* Procedural wood                                                     */
+/* Noise helpers                                                       */
 /* ------------------------------------------------------------------ */
 
 type RGB = readonly [number, number, number];
@@ -56,25 +100,23 @@ interface WoodSpec {
   dark: RGB;
   light: RGB;
   seed: number;
-  /** How strongly fibres pull away from the base colour. */
   contrast: number;
-  /** Multiplier applied inside pores. */
   pore: number;
 }
 
 const OAK: WoodSpec = {
-  base: [207, 182, 138], // #cfb68a
-  dark: [194, 164, 117], // #c2a475
-  light: [220, 198, 156], // #dcc69c
+  base: [207, 182, 138],
+  dark: [194, 164, 117],
+  light: [220, 198, 156],
   seed: 11,
   contrast: 1.15,
   pore: 0.9,
 };
 
 const WALNUT: WoodSpec = {
-  base: [126, 93, 59], // #7e5d3b
-  dark: [108, 77, 47], // #6c4d2f
-  light: [145, 109, 71], // #916d47
+  base: [126, 93, 59],
+  dark: [108, 77, 47],
+  light: [145, 109, 71],
   seed: 47,
   contrast: 1.2,
   pore: 0.84,
@@ -87,7 +129,6 @@ function hash(ix: number, iy: number, seed: number): number {
   return (h >>> 0) / 4294967296;
 }
 
-/** Smooth 2D value noise in 0..1. */
 function noise(x: number, y: number, seed: number): number {
   const x0 = Math.floor(x);
   const y0 = Math.floor(y);
@@ -104,7 +145,10 @@ function noise(x: number, y: number, seed: number): number {
   return top + (bottom - top) * sy;
 }
 
-/** Paints one long plank with the grain running vertically. */
+/* ------------------------------------------------------------------ */
+/* Procedural wood                                                     */
+/* ------------------------------------------------------------------ */
+
 function paintPlank(spec: WoodSpec, width: number, height: number, square: number): HTMLCanvasElement {
   const canvas = document.createElement('canvas');
   canvas.width = width;
@@ -119,7 +163,6 @@ function paintPlank(spec: WoodSpec, width: number, height: number, square: numbe
     const v = y / square;
     for (let x = 0; x < width; x++) {
       const u = x / square;
-      // Slow sideways drift makes the fibres bend the way real growth rings do.
       const drift = (noise(u * 0.8, v * 0.42, seed) - 0.5) * 0.3 + (noise(u * 2.4, v * 1.3, seed + 1) - 0.5) * 0.07;
       const g = u + drift;
       const rings = noise(g * 7.5, v * 0.18, seed + 2);
@@ -142,7 +185,6 @@ function paintPlank(spec: WoodSpec, width: number, height: number, square: numbe
       let gr = from[1] + (to[1] - from[1]) * t;
       let b = from[2] + (to[2] - from[2]) * t;
 
-      // Short dark pores, stretched along the grain.
       const pr = noise(g * 120, v * 9, seed + 6);
       if (pr > 0.74) {
         const k = 1 - (1 - pore) * Math.min(1, (pr - 0.74) * 6);
@@ -161,7 +203,6 @@ function paintPlank(spec: WoodSpec, width: number, height: number, square: numbe
   return canvas;
 }
 
-/** Cuts a different piece of plank for every square, as a real inlaid board does. */
 export function paintWoodBoard(size: number): HTMLCanvasElement {
   const square = Math.round(size / 8);
   const board = document.createElement('canvas');
@@ -190,7 +231,6 @@ export function paintWoodBoard(size: number): HTMLCanvasElement {
         ctx.drawImage(plank, ox, oy, square, square, x, y, square, square);
       }
       ctx.restore();
-      // Tiny brightness shift so neighbouring planks never look cloned.
       const shift = hash(file, rank, 8) - 0.5;
       ctx.fillStyle = shift > 0 ? `rgba(255,236,200,${shift * 0.09})` : `rgba(40,20,5,${-shift * 0.12})`;
       ctx.fillRect(x, y, square, square);
@@ -199,28 +239,108 @@ export function paintWoodBoard(size: number): HTMLCanvasElement {
   return board;
 }
 
-let woodUrl: Promise<string> | null = null;
+/* ------------------------------------------------------------------ */
+/* Procedural royal marble                                             */
+/* ------------------------------------------------------------------ */
 
-/** Painted once per app launch, then shared by every board on every page. */
-export function woodTextureUrl(): Promise<string> {
-  woodUrl ??= new Promise<string>((resolve) => {
-    const size = Math.min(1024, Math.max(640, Math.ceil((Math.min(window.innerWidth, 760) * (window.devicePixelRatio || 1)) / 8) * 8));
-    const canvas = paintWoodBoard(size);
-    canvas.toBlob(
-      (blob) => resolve(blob ? URL.createObjectURL(blob) : canvas.toDataURL('image/png')),
-      'image/webp',
-      0.94,
-    );
-  });
-  return woodUrl;
+function paintMarbleSlab(base: RGB, vein: RGB, highlight: RGB, size: number, seed: number): HTMLCanvasElement {
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  const image = ctx.createImageData(size, size);
+  const data = image.data;
+  let p = 0;
+  for (let y = 0; y < size; y++) {
+    const ny = (y / size) * 4;
+    for (let x = 0; x < size; x++) {
+      const nx = (x / size) * 4;
+      const warp = noise(nx * 1.4, ny * 1.4, seed) * 2.2 + noise(nx * 3.1, ny * 3.1, seed + 3) * 0.7;
+      const wave = Math.abs(Math.sin((nx * 1.15 + ny * 0.85 + warp) * Math.PI));
+      const streak = Math.pow(1 - wave, 5.2);
+      const cloud = noise(nx * 2.2, ny * 2.2, seed + 7);
+      let r = base[0] + (highlight[0] - base[0]) * (cloud - 0.5) * 0.45;
+      let g = base[1] + (highlight[1] - base[1]) * (cloud - 0.5) * 0.45;
+      let b = base[2] + (highlight[2] - base[2]) * (cloud - 0.5) * 0.45;
+      r = r + (vein[0] - r) * streak * 0.55;
+      g = g + (vein[1] - g) * streak * 0.55;
+      b = b + (vein[2] - b) * streak * 0.55;
+      data[p++] = Math.max(0, Math.min(255, r));
+      data[p++] = Math.max(0, Math.min(255, g));
+      data[p++] = Math.max(0, Math.min(255, b));
+      data[p++] = 255;
+    }
+  }
+  ctx.putImageData(image, 0, 0);
+  return canvas;
 }
 
-/** Two-tone SVG boards for the secondary themes. */
+function paintMarbleBoard(size: number): HTMLCanvasElement {
+  const square = Math.round(size / 8);
+  const board = document.createElement('canvas');
+  board.width = square * 8;
+  board.height = square * 8;
+  const ctx = board.getContext('2d')!;
+  const slabSize = square * 3;
+  const lightSlab = paintMarbleSlab([232, 228, 219], [166, 160, 148], [248, 246, 240], slabSize, 21);
+  const darkSlab = paintMarbleSlab([74, 80, 91], [156, 148, 128], [100, 108, 122], slabSize, 63);
+  for (let rank = 0; rank < 8; rank++) {
+    for (let file = 0; file < 8; file++) {
+      const slab = (rank + file) % 2 === 1 ? darkSlab : lightSlab;
+      const ox = Math.floor(hash(file, rank, 19) * (slabSize - square));
+      const oy = Math.floor(hash(file, rank, 23) * (slabSize - square));
+      ctx.drawImage(slab, ox, oy, square, square, file * square, rank * square, square, square);
+    }
+  }
+  return board;
+}
+
+const proceduralCache = new Map<string, Promise<string>>();
+
+function cachedCanvasTexture(key: string, paint: (size: number) => HTMLCanvasElement): Promise<string> {
+  let cached = proceduralCache.get(key);
+  if (!cached) {
+    cached = new Promise<string>((resolve) => {
+      const size = Math.min(1024, Math.max(640, Math.ceil((Math.min(window.innerWidth, 760) * (window.devicePixelRatio || 1)) / 8) * 8));
+      const canvas = paint(size);
+      canvas.toBlob(
+        (blob) => resolve(blob ? URL.createObjectURL(blob) : canvas.toDataURL('image/png')),
+        'image/webp',
+        0.92,
+      );
+    });
+    proceduralCache.set(key, cached);
+  }
+  return cached;
+}
+
+export const woodTextureUrl = (): Promise<string> => cachedCanvasTexture('wood', paintWoodBoard);
+export const marbleTextureUrl = (): Promise<string> => cachedCanvasTexture('marble', paintMarbleBoard);
+
+/** Two-tone SVG boards, with sleek neon grid accents for the Obsidian interactive theme. */
 export function flatTextureUrl(theme: BoardTheme): string {
   let dark = '';
   for (let rank = 0; rank < 8; rank++)
     for (let file = 0; file < 8; file++)
       if ((rank + file) % 2 === 1) dark += `M${file} ${rank}h1v1h-1z`;
+  if (theme.id === 'obsidian') {
+    let grid = '';
+    for (let i = 1; i < 8; i++) grid += `M${i} 0v8M0 ${i}h8`;
+    const svg =
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8">` +
+      `<path fill="${theme.light}" d="M0 0h8v8H0z"/>` +
+      `<path fill="${theme.dark}" d="${dark}"/>` +
+      `<path stroke="#22d3ee" stroke-opacity="0.18" stroke-width="0.025" fill="none" d="${grid}"/>` +
+      `</svg>`;
+    return `data:image/svg+xml,${encodeURIComponent(svg)}`;
+  }
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8" shape-rendering="crispEdges"><path fill="${theme.light}" d="M0 0h8v8H0z"/><path fill="${theme.dark}" d="${dark}"/></svg>`;
   return `data:image/svg+xml,${encodeURIComponent(svg)}`;
+}
+
+/** Resolves the final background texture for any theme id. */
+export function resolveBoardTexture(theme: BoardTheme): Promise<string> | string {
+  if (theme.id === 'wood') return woodTextureUrl();
+  if (theme.id === 'marble') return marbleTextureUrl();
+  return flatTextureUrl(theme);
 }

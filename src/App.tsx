@@ -2,6 +2,7 @@ import { lazy, useEffect } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
 import { AppShell } from '@/components/layout/AppShell';
 import { Onboarding } from '@/components/layout/Onboarding';
+import { ThemeRuntime } from '@/components/layout/WallpaperLayer';
 import { useProfile } from '@/lib/settings';
 
 const DashboardPage = lazy(() => import('@/pages/DashboardPage'));
@@ -28,32 +29,41 @@ export default function App() {
     return () => document.removeEventListener('gesturestart', stop);
   }, []);
 
-  if (!onboarded) return <Onboarding />;
+  if (!onboarded)
+    return (
+      <>
+        <ThemeRuntime />
+        <Onboarding />
+      </>
+    );
 
   const basename = import.meta.env.BASE_URL === '/' ? undefined : import.meta.env.BASE_URL.replace(/\/+$/, '');
 
   return (
-    <BrowserRouter basename={basename}>
-      <AppShell>
-        <Routes>
-          <Route path="/" element={<DashboardPage />} />
-          <Route path="/play" element={<PlayPage />} />
-          <Route path="/review" element={<GamesPage />} />
-          <Route path="/review/:id" element={<ReviewPage />} />
-          <Route path="/mistakes" element={<MistakesPage />} />
-          <Route path="/tactics" element={<TacticsPage />} />
-          <Route path="/openings" element={<OpeningsPage />} />
-          <Route path="/openings/:lineId" element={<OpeningsPage />} />
-          <Route path="/vision" element={<VisionPage />} />
-          <Route path="/endgames" element={<EndgamesPage />} />
-          <Route path="/endgames/:drillId" element={<EndgamesPage />} />
-          <Route path="/settings" element={<SettingsPage />} />
-          <Route path="/learn" element={<LearnPage />} />
-          <Route path="/more" element={<MorePage />} />
-          <Route path="/roadmap" element={<RoadmapPage />} />
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
-      </AppShell>
-    </BrowserRouter>
+    <>
+      <ThemeRuntime />
+      <BrowserRouter basename={basename}>
+        <AppShell>
+          <Routes>
+            <Route path="/" element={<DashboardPage />} />
+            <Route path="/play" element={<PlayPage />} />
+            <Route path="/review" element={<GamesPage />} />
+            <Route path="/review/:id" element={<ReviewPage />} />
+            <Route path="/mistakes" element={<MistakesPage />} />
+            <Route path="/tactics" element={<TacticsPage />} />
+            <Route path="/openings" element={<OpeningsPage />} />
+            <Route path="/openings/:lineId" element={<OpeningsPage />} />
+            <Route path="/vision" element={<VisionPage />} />
+            <Route path="/endgames" element={<EndgamesPage />} />
+            <Route path="/endgames/:drillId" element={<EndgamesPage />} />
+            <Route path="/settings" element={<SettingsPage />} />
+            <Route path="/learn" element={<LearnPage />} />
+            <Route path="/more" element={<MorePage />} />
+            <Route path="/roadmap" element={<RoadmapPage />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </AppShell>
+      </BrowserRouter>
+    </>
   );
 }

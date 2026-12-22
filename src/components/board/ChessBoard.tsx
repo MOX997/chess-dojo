@@ -21,13 +21,11 @@ import { haptic } from '@/lib/deviceUtils';
 import { useSettings } from '@/lib/settings';
 import { playSound } from '@/lib/soundManager';
 import { BadgeIcon } from './BadgeIcon';
-import { BOARD_THEMES, flatTextureUrl, woodTextureUrl } from './boardTheme';
+import { BOARD_THEMES, flatTextureUrl, resolveBoardTexture } from './boardTheme';
 import { BoardCoordinates } from './BoardCoordinates';
 import { installPieceSet } from './pieceSet';
 import { applyPremoves, type Premove } from './premoves';
 import { PromotionDialog } from './PromotionDialog';
-
-installPieceSet();
 
 export type ArrowColor = 'green' | 'red' | 'blue' | 'gold' | 'grey';
 export interface BoardArrow {
@@ -130,26 +128,34 @@ export function ChessBoard({
   label = 'رقعة الشطرنج',
 }: ChessBoardProps) {
   const settings = useSettings();
-  const theme = BOARD_THEMES[settings.boardTheme];
+  const theme = BOARD_THEMES[settings.boardTheme] ?? BOARD_THEMES.wood;
   const host = useRef<HTMLDivElement>(null);
   const root = useRef<HTMLDivElement>(null);
   const cg = useRef<Api | null>(null);
-  const [texture, setTexture] = useState<string>(() => (theme.id === 'wood' ? '' : flatTextureUrl(theme)));
+  const [texture, setTexture] = useState<string>(() => (theme.id === 'wood' || theme.id === 'marble' ? '' : flatTextureUrl(theme)));
   const [queue, setQueue] = useState<Premove[]>([]);
   const queueRef = useRef<Premove[]>([]);
   const [promotion, setPromotion] = useState<{ from: Square; to: Square; color: Side; premove: boolean } | null>(null);
   const interactive = movable !== null;
+  const boardFx = settings.interactiveBoard || Boolean(theme.interactive);
+  const pieceFx = settings.interactivePieces || settings.pieceSet === 'neon';
 
   const setPremoveQueue = useCallback((next: Premove[]) => {
     queueRef.current = next;
     setQueue(next);
   }, []);
 
+  /* Active piece set stylesheet. */
+  useEffect(() => {
+    installPieceSet(settings.pieceSet);
+  }, [settings.pieceSet]);
+
   /* Texture for the chosen theme. */
   useEffect(() => {
     let live = true;
-    if (theme.id === 'wood') void woodTextureUrl().then((url) => live && setTexture(url));
-    else setTexture(flatTextureUrl(theme));
+    const resolved = resolveBoardTexture(theme);
+    if (typeof resolved === 'string') setTexture(resolved);
+    else void resolved.then((url) => live && setTexture(url));
     return () => {
       live = false;
     };
@@ -435,19 +441,39 @@ export function ChessBoard({
 
   const showCoords = coordinates ?? settings.coordinates;
 
+  const moveSpotlight = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (!boardFx || !root.current) return;
+    const box = root.current.getBoundingClientRect();
+    if (!box.width || !box.height) return;
+    const x = ((e.clientX - box.left) / box.width) * 100;
+    const y = ((e.clientY - box.top) / box.height) * 100;
+    root.current.style.setProperty('--mx', `${x.toFixed(1)}%`);
+    root.current.style.setProperty('--my', `${y.toFixed(1)}%`);
+    root.current.style.setProperty('--spot', '1');
+  };
+
+  const clearSpotlight = () => {
+    if (root.current) root.current.style.setProperty('--spot', '0');
+  };
+
   return (
     <div
       ref={root}
       role="group"
       aria-label={label}
-      className={`dojo-board ${interactive || pen || onSquareTap ? '' : 'passive'} ${settings.legalDots ? '' : 'no-dots'} ${className ?? ''}`}
-      style={{ ['--last-move' as string]: theme.lastMove }}
+      className={`dojo-board ${interactive || pen || onSquareTap ? '' : 'passive'} ${settings.legalDots ? '' : 'no-dots'} ${boardFx ? 'interactive-board' : ''} ${pieceFx ? 'interactive-pieces' : ''} ${theme.id === 'obsidian' ? 'board-obsidian' : ''} ${className ?? ''}`}
+      style={{ ['--last-move' as string]: theme.lastMove, ['--board-glow' as string]: theme.glow }}
+      onPointerMove={boardFx ? moveSpotlight : undefined}
+      onPointerDown={boardFx ? moveSpotlight : undefined}
+      onPointerLeave={boardFx ? clearSpotlight : undefined}
+      onPointerUp={boardFx ? () => setTimeout(clearSpotlight, 260) : undefined}
       onContextMenu={(e) => {
         e.preventDefault();
         if (queueRef.current.length) setPremoveQueue([]);
       }}
     >
       <div className="texture" style={{ backgroundImage: texture ? `url("${texture}")` : `url("${flatTextureUrl(theme)}")` }} />
+      {boardFx && <div className="board-spotlight" aria-hidden />}
       {showCoords && <BoardCoordinates orientation={orientation} theme={theme} opacity={coordinatesOpacity} />}
       <div ref={host} className="cg-wrap" />
       {badge && <BoardBadge {...badge} orientation={orientation} />}

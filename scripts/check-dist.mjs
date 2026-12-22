@@ -9,6 +9,11 @@ const need = [
   'icons/icon-192.png',
   'icons/icon-512.png',
   'icons/maskable-512.png',
+  'wallpapers/luffy.svg',
+  'wallpapers/zoro.svg',
+  'wallpapers/chess.svg',
+  'wallpapers/cosmos.jpg',
+  'wallpapers/waves.svg',
   ...['move', 'capture', 'check', 'castle', 'promote', 'premove', 'illegal', 'gameStart', 'gameEnd', 'lowTimeTick', 'blunderAlert', 'puzzleCorrect', 'puzzleWrong'].map((s) => `sounds/${s}.mp3`),
 ];
 const problems = [];

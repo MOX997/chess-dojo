@@ -1,13 +1,16 @@
 import {
   Cloud,
   Copy,
+  Crown,
   Dumbbell,
   Download,
   Eye,
   EyeOff,
   Grid3x3,
+  Image as ImageIcon,
   Info,
   LogOut,
+  Palette,
   RefreshCw,
   Save,
   Smartphone,
@@ -17,9 +20,10 @@ import {
   UserRound,
   Volume2,
 } from 'lucide-react';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { BOARD_THEMES, type BoardThemeId } from '@/components/board/boardTheme';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { BOARD_THEMES, flatTextureUrl, type BoardThemeId } from '@/components/board/boardTheme';
 import { MiniBoard } from '@/components/board/MiniBoard';
+import { PIECE_SETS, pieceDataUrl, type PieceSetId } from '@/components/board/pieceSet';
 import { Button, Card, Chip, cx, IconButton, Modal, PageTitle, Segmented, Toggle } from '@/components/ui';
 import { PROVIDERS, testCoach, type ActiveProvider } from '@/coach/llmCoach';
 import { SCHEMA_SQL, signIn, signOut, syncConfigured, syncNow, uploadAllNext, useSyncInfo } from '@/db/cloudSync';
@@ -28,8 +32,9 @@ import { START_FEN } from '@/lib/chessUtils';
 import { haptic } from '@/lib/deviceUtils';
 import { isIos, useInstall } from '@/lib/install';
 import { loadToday } from '@/lib/session';
-import { loadProfile, updateProfile, updateSecrets, updateSettings, useProfile, useSecrets, useSettings } from '@/lib/settings';
+import { loadProfile, updateCustomWallpaper, updateProfile, updateSecrets, updateSettings, useCustomWallpaper, useProfile, useSecrets, useSettings } from '@/lib/settings';
 import { playSound } from '@/lib/soundManager';
+import { prepareCustomWallpaper, WALLPAPERS, wallpaperUrl, type WallpaperId } from '@/lib/wallpapers';
 
 const set = (patch: Partial<Settings>) => void updateSettings(patch);
 
@@ -38,7 +43,15 @@ export default function SettingsPage() {
     <div className="mx-auto w-full max-w-3xl space-y-4 p-4 lg:p-6">
       <PageTitle title="الإعدادات" />
       <ProfileCard />
-      <BoardCard />
+      <section className="space-y-4" aria-label="قسم المظهر والخلفيات والقطع">
+        <div className="flex items-center gap-2 px-1 pt-2">
+          <Palette size={20} className="text-brand" aria-hidden />
+          <h2 className="text-base font-extrabold text-soft">المظهر والخلفيات والقطع</h2>
+        </div>
+        <WallpaperCard />
+        <PiecesCard />
+        <BoardCard />
+      </section>
       <SoundCard />
       <TrainingCard />
       <CoachCard />
@@ -111,18 +124,244 @@ function ProfileCard() {
   );
 }
 
+function WallpaperCard() {
+  const s = useSettings();
+  const custom = useCustomWallpaper();
+  const file = useRef<HTMLInputElement>(null);
+  const [error, setError] = useState('');
+
+  const upload = async (f: File | undefined) => {
+    if (!f) return;
+    setError('');
+    try {
+      const dataUrl = await prepareCustomWallpaper(f);
+      await updateCustomWallpaper(dataUrl);
+      set({ wallpaper: 'custom' });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'تعذر قراءة الصورة.');
+    }
+    if (file.current) file.current.value = '';
+  };
+
+  const select = (id: WallpaperId) => {
+    setError('');
+    set({ wallpaper: id });
+  };
+
+  return (
+    <Card title="خلفية التطبيق" icon={ImageIcon} action={<Chip>{s.wallpaper === 'none' ? 'عادية' : 'شفافة'}</Chip>}>
+      <p className="mb-3 text-sm text-soft">اختر خلفية شفافة مثل لوفي أو زورو، أو الخلفية العادية، أو ارفع أي صورة من جهازك.</p>
+      <div role="radiogroup" aria-label="خلفية التطبيق" className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+        {WALLPAPERS.map((w) => {
+          const active = s.wallpaper === w.id;
+          const src = wallpaperUrl(w.id, '');
+          return (
+            <button
+              key={w.id}
+              type="button"
+              role="radio"
+              aria-checked={active}
+              onClick={() => select(w.id)}
+              className={cx(
+                'group overflow-hidden rounded-xl border-2 bg-black/25 text-start transition-colors',
+                active ? 'border-brand' : 'border-white/8 hover:border-white/25',
+              )}
+            >
+              <div className="relative aspect-[16/10] w-full overflow-hidden bg-[#302e2b]">
+                {src ? (
+                  <img src={src} alt="" className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105" />
+                ) : (
+                  <div className="grid h-full w-full place-items-center bg-gradient-to-br from-[#302e2b] to-[#21201d] text-xs font-bold text-mute">
+                    بدون صورة
+                  </div>
+                )}
+                <span className="absolute top-1.5 start-1.5 rounded-md bg-black/65 px-1.5 py-0.5 text-[11px] font-bold text-ink">
+                  {w.tag}
+                </span>
+              </div>
+              <span className="block truncate px-2.5 py-2 text-sm font-bold">{w.name}</span>
+            </button>
+          );
+        })}
+
+        {custom && (
+          <button
+            type="button"
+            role="radio"
+            aria-checked={s.wallpaper === 'custom'}
+            onClick={() => select('custom')}
+            className={cx(
+              'group overflow-hidden rounded-xl border-2 bg-black/25 text-start transition-colors',
+              s.wallpaper === 'custom' ? 'border-brand' : 'border-white/8 hover:border-white/25',
+            )}
+          >
+            <div className="relative aspect-[16/10] w-full overflow-hidden bg-[#21201d]">
+              <img src={custom} alt="" className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105" />
+              <span className="absolute top-1.5 start-1.5 rounded-md bg-black/65 px-1.5 py-0.5 text-[11px] font-bold text-ink">من جهازك</span>
+            </div>
+            <span className="block truncate px-2.5 py-2 text-sm font-bold">صورتك الخاصة</span>
+          </button>
+        )}
+      </div>
+
+      <div className="mt-3 flex flex-wrap gap-2">
+        <Button size="sm" icon={Upload} onClick={() => file.current?.click()}>
+          {custom ? 'غيّر صورتك الخاصة' : 'ارفع صورة خلفية من جهازك'}
+        </Button>
+        {custom && (
+          <Button
+            size="sm"
+            variant="ghost"
+            icon={Trash2}
+            onClick={() => {
+              void updateCustomWallpaper('');
+              if (s.wallpaper === 'custom') set({ wallpaper: 'none' });
+            }}
+          >
+            احذف الصورة
+          </Button>
+        )}
+        <input ref={file} type="file" accept="image/*" className="hidden" onChange={(e) => void upload(e.target.files?.[0])} />
+      </div>
+      {error && <p className="mt-2 text-sm text-danger-hi">{error}</p>}
+
+      {s.wallpaper !== 'none' && (
+        <div className="mt-4 space-y-3 border-t border-white/8 pt-3">
+          <div>
+            <div className="mb-1 flex justify-between text-sm font-semibold">
+              <span>وضوح / شفافية الخلفية</span>
+              <span className="num text-mute">{Math.round(s.wallpaperOpacity * 100)}%</span>
+            </div>
+            <input
+              type="range"
+              dir="ltr"
+              min={0.12}
+              max={0.75}
+              step={0.02}
+              value={s.wallpaperOpacity}
+              aria-label="شفافية الخلفية"
+              onChange={(e) => set({ wallpaperOpacity: Number(e.target.value) })}
+              className="h-7 w-full accent-brand"
+            />
+          </div>
+          <div>
+            <div className="mb-1 flex justify-between text-sm font-semibold">
+              <span>تعتيم وضبابية الخلفية</span>
+              <span className="num text-mute">{s.wallpaperBlur === 0 ? 'واضحة' : `${s.wallpaperBlur}px`}</span>
+            </div>
+            <input
+              type="range"
+              dir="ltr"
+              min={0}
+              max={12}
+              step={1}
+              value={s.wallpaperBlur}
+              aria-label="ضبابية الخلفية"
+              onChange={(e) => set({ wallpaperBlur: Number(e.target.value) })}
+              className="h-7 w-full accent-brand"
+            />
+          </div>
+        </div>
+      )}
+    </Card>
+  );
+}
+
+function PiecesCard() {
+  const s = useSettings();
+  const previews = useMemo(
+    () =>
+      (Object.keys(PIECE_SETS) as PieceSetId[]).map((id) => ({
+        meta: PIECE_SETS[id],
+        wk: pieceDataUrl('king', 'white', id),
+        bk: pieceDataUrl('king', 'black', id),
+        wn: pieceDataUrl('knight', 'white', id),
+        bq: pieceDataUrl('queen', 'black', id),
+      })),
+    [],
+  );
+
+  return (
+    <Card title="ثيم القطع" icon={Crown} action={<Chip tone="brand">بدون صليب</Chip>}>
+      <p className="mb-3 text-sm text-soft">كل الأطقم بتاج ملكي بدون صليب. اختر طقمًا عاديًا، فاخرًا، أو نيون تفاعلي.</p>
+      <div role="radiogroup" aria-label="ثيم القطع" className="mb-3 grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+        {previews.map(({ meta, wk, bk, wn, bq }) => {
+          const active = s.pieceSet === meta.id;
+          return (
+            <button
+              key={meta.id}
+              type="button"
+              role="radio"
+              aria-checked={active}
+              onClick={() => set({ pieceSet: meta.id })}
+              className={cx(
+                'rounded-xl border-2 bg-black/22 p-2.5 text-start transition-colors',
+                active ? 'border-brand bg-brand/10' : 'border-white/8 hover:border-white/25',
+              )}
+            >
+              <div className="mb-2 flex items-center justify-around rounded-lg bg-gradient-to-br from-[#cfb68a]/30 to-[#262421] p-1.5" aria-hidden>
+                <img src={wk} alt="" className="size-9 object-contain" />
+                <img src={bk} alt="" className="size-9 object-contain" />
+                <img src={wn} alt="" className="size-8 object-contain" />
+                <img src={bq} alt="" className="size-8 object-contain" />
+              </div>
+              <div className="flex items-center justify-between gap-1">
+                <span className="truncate text-sm font-bold">{meta.name}</span>
+                <span className={cx('shrink-0 rounded px-1.5 py-0.5 text-[11px] font-bold', meta.interactive ? 'bg-brand/22 text-brand-hi' : 'bg-white/10 text-mute')}>
+                  {meta.tag}
+                </span>
+              </div>
+            </button>
+          );
+        })}
+      </div>
+      <Toggle
+        checked={s.interactivePieces}
+        onChange={(v) => set({ interactivePieces: v })}
+        label="قطع تفاعلية"
+        hint="توهج وارتفاع ناعم للقطع عند التحديد والتحريك."
+      />
+    </Card>
+  );
+}
+
 function BoardCard() {
   const s = useSettings();
   return (
-    <Card title="الرقعة" icon={Grid3x3}>
-      <div role="radiogroup" aria-label="شكل الرقعة" className="mb-3 grid grid-cols-3 gap-3">
-        {(Object.keys(BOARD_THEMES) as BoardThemeId[]).map((id) => (
-          <button key={id} type="button" role="radio" aria-checked={s.boardTheme === id} onClick={() => set({ boardTheme: id })} className={cx('rounded-xl border-3 p-1 text-center', s.boardTheme === id ? 'border-brand' : 'border-transparent')}>
-            <ThemePreview id={id} />
-            <span className="mt-1 block text-sm font-bold">{BOARD_THEMES[id].name}</span>
-          </button>
-        ))}
+    <Card title="ثيم الرقعة" icon={Grid3x3}>
+      <div role="radiogroup" aria-label="شكل الرقعة" className="mb-3 grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+        {(Object.keys(BOARD_THEMES) as BoardThemeId[]).map((id) => {
+          const theme = BOARD_THEMES[id];
+          const active = s.boardTheme === id;
+          return (
+            <button
+              key={id}
+              type="button"
+              role="radio"
+              aria-checked={active}
+              onClick={() => set({ boardTheme: id })}
+              className={cx(
+                'rounded-xl border-2 bg-black/20 p-1.5 text-center transition-colors',
+                active ? 'border-brand bg-brand/10' : 'border-white/8 hover:border-white/25',
+              )}
+            >
+              <ThemePreview id={id} />
+              <div className="mt-1.5 flex items-center justify-between gap-1 px-0.5">
+                <span className="truncate text-sm font-bold">{theme.name}</span>
+                <span className={cx('shrink-0 rounded px-1.5 py-0.5 text-[11px] font-bold', theme.interactive ? 'bg-brand/22 text-brand-hi' : 'bg-white/10 text-mute')}>
+                  {theme.tag}
+                </span>
+              </div>
+            </button>
+          );
+        })}
       </div>
+      <Toggle
+        checked={s.interactiveBoard}
+        onChange={(v) => set({ interactiveBoard: v })}
+        label="رقعة تفاعلية"
+        hint="إضاءة تتبع اللمس والمؤشر، ونبض عند الكش وتحديد المربعات."
+      />
       <Toggle checked={s.coordinates} onChange={(v) => set({ coordinates: v })} label="إظهار الإحداثيات" />
       <Toggle checked={s.legalDots} onChange={(v) => set({ legalDots: v })} label="إظهار النقلات الممكنة" />
       <Toggle checked={s.autoQueen} onChange={(v) => set({ autoQueen: v })} label="ترقية تلقائية إلى وزير" />
@@ -133,11 +372,11 @@ function BoardCard() {
 function ThemePreview({ id }: { id: BoardThemeId }) {
   const theme = BOARD_THEMES[id];
   const active = useSettings().boardTheme === id;
-  if (active) return <MiniBoard fen={START_FEN} />;
+  if (active) return <MiniBoard fen={START_FEN} themeId={id} />;
   return (
     <span
-      className="block aspect-square rounded-md"
-      style={{ background: `repeating-conic-gradient(${theme.dark} 0% 25%, ${theme.light} 0% 50%) 50% / 25% 25%` }}
+      className="block aspect-square rounded-md bg-cover"
+      style={{ backgroundImage: `url("${flatTextureUrl(theme)}")` }}
       aria-hidden
     />
   );
