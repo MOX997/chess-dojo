@@ -256,7 +256,7 @@ describe('personal Chess.com coach report, 7-session cycle & 3-min blitz protect
     const diag = selectDiagnosticGames(games);
     expect(diag.mode).toBe('rapid_only');
     expect(diag.excludedFastCount).toBe(2);
-    expect(diag.games.map((g) => g.id)).toEqual(['r1', 'r2', 'r3']);
+    expect(diag.games.map((g) => g.id).sort()).toEqual(['r1', 'r2', 'r3']); // made in the same instant, so in any order
 
     const report = buildCoachReport({
       profile: { rating: 1200, tacticsRating: 1200 },
