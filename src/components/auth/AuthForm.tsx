@@ -104,7 +104,7 @@ export function AuthForm({ onStep, onSignedIn }: { /** How far along the player 
   };
 
   const copy = COPY[mode];
-  const text = note?.text ?? sync.message;
+  const text = note?.text ?? (working ? '' : sync.message);
   return (
     <div>
       <h1 className="text-[1.75rem] leading-tight font-black">{copy.title}</h1>

@@ -1,5 +1,6 @@
 import { db, logProgress, type GameRecord } from '@/db/dojoDb';
 import type { GameConfig, GameEndState } from '@/pages/play/useGame';
+import { worthAnalysing } from './analysisQueue';
 import { gameK, nextRating } from './rating';
 import { recordSessionGame } from './session';
 import { getProfile, updateProfile } from './settings';
@@ -24,7 +25,7 @@ export async function saveFinishedGame(record: Omit<GameRecord, 'updatedAt'>, en
     await updateProfile({ rating: after, peakRating: Math.max(profile.peakRating, after), ratedGames: profile.ratedGames + 1 });
     await logProgress({ kind: 'rating', score: after, ref: record.id });
   }
-  const full: GameRecord = { ...record, playerElo: before, ratingAfter: counts ? after : undefined, updatedAt: Date.now() };
+  const full: GameRecord = { ...record, playerElo: before, ratingAfter: counts ? after : undefined, queuedAt: worthAnalysing(record) ? Date.now() : undefined, updatedAt: Date.now() };
   await db.games.put(full);
   if (record.source === 'strict' || record.source === 'opening' || record.source === 'position') recordSessionGame(record.id);
   return { record: full, ratingBefore: before, ratingAfter: after };

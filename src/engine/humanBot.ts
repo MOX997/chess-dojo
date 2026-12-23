@@ -78,20 +78,17 @@ export interface HumanProfile {
 type ProfileRow = [elo: number, profile: HumanProfile];
 
 /**
- * Strength ladder for 500–1600, measured in bot matches (docs/bot-calibration.md): the number on
- * the bot is the strength it plays at. Smarter rules above and below this table make the bots
- * stronger than their numbers, so measure again after changing any of them.
- * Depth 4 needs milder settings than depth 3 for the same strength, hence the pair at 1290 and 1300.
+ * The ladder for 500–1600, chosen by feel: the settings of 2.0.3, brought back in 2.8.1 because milder
+ * ones that matched the number (2.7.2) left pieces hanging and were no fun to play. These bots are
+ * much stronger than their number; docs/bot-calibration.md has both measurements.
  */
 const PROFILES: ProfileRow[] = [
-  [500, { depth: 2, temperature: 27.7, maxDrop: 91, oversight: 0.643, careless: 0.563, bookPlies: 2 }],
-  [700, { depth: 2, temperature: 19.3, maxDrop: 63, oversight: 0.435, careless: 0.425, bookPlies: 3 }],
-  [900, { depth: 3, temperature: 16.7, maxDrop: 54, oversight: 0.352, careless: 0.363, bookPlies: 4 }],
-  [1100, { depth: 3, temperature: 14.0, maxDrop: 46, oversight: 0.279, careless: 0.305, bookPlies: 5 }],
-  [1290, { depth: 3, temperature: 11.6, maxDrop: 39.7, oversight: 0.21, careless: 0.255, bookPlies: 6 }],
-  [1300, { depth: 4, temperature: 10.3, maxDrop: 36, oversight: 0.176, careless: 0.208, bookPlies: 6 }],
-  [1500, { depth: 4, temperature: 8.25, maxDrop: 30.2, oversight: 0.126, careless: 0.16, bookPlies: 8 }],
-  [1600, { depth: 4, temperature: 7.4, maxDrop: 28, oversight: 0.109, careless: 0.14, bookPlies: 9 }],
+  [500, { depth: 2, temperature: 13.0, maxDrop: 40, oversight: 0.24, careless: 0.35, bookPlies: 2 }],
+  [750, { depth: 3, temperature: 8.5, maxDrop: 30, oversight: 0.13, careless: 0.18, bookPlies: 4 }],
+  [1000, { depth: 5, temperature: 5.0, maxDrop: 20, oversight: 0.05, careless: 0.06, bookPlies: 6 }],
+  [1200, { depth: 6, temperature: 3.4, maxDrop: 14, oversight: 0.025, careless: 0.02, bookPlies: 8 }],
+  [1400, { depth: 7, temperature: 2.2, maxDrop: 10, oversight: 0.012, careless: 0.0, bookPlies: 10 }],
+  [1600, { depth: 9, temperature: 1.4, maxDrop: 6, oversight: 0.004, careless: 0.0, bookPlies: 12 }],
 ];
 
 export function humanProfile(elo: number, rows: ProfileRow[] = PROFILES): HumanProfile {

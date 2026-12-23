@@ -4,11 +4,13 @@ import { useEffect, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router';
 import { MiniBoard } from '@/components/board/MiniBoard';
 import { CoachText } from '@/components/coach/CoachText';
-import { Button, Card, Chip, cx, Modal, PageTitle, Segmented, Toggle } from '@/components/ui';
+import { Button, Card, Chip, cx, Modal, PageTitle, ProgressBar, Segmented, Toggle } from '@/components/ui';
 import { countNoun, isolated } from '@/coach/arabic';
+import { db } from '@/db/dojoDb';
 import { warmUpEngine } from '@/engine/stockfishService';
 import { BOT_MAX_ELO, BOT_MIN_ELO } from '@/engine/humanBot';
 import { uid, type Color } from '@/lib/chessUtils';
+import { setEngineResting, useAnalysisQueue } from '@/lib/analysisQueue';
 import { pendingReview, saveFinishedGame, type SavedGame } from '@/lib/games';
 import { LEVELS } from '@/lib/rating';
 import { getActiveAdaptive, useTrainingTimer } from '@/lib/session';
@@ -96,6 +98,12 @@ export default function PlayPage() {
 
   useEffect(warmUpEngine, []);
   useTrainingTimer('play', Boolean(running) && !finished);
+
+  // The analysis of the finished game starts right away, and stops when a new game needs the engine.
+  useEffect(() => {
+    setEngineResting(Boolean(finished));
+    return () => setEngineResting(false);
+  }, [finished]);
 
   // The preset is used once. Without this, a refresh would restart the game instead of offering to resume it.
   useEffect(() => {
@@ -512,6 +520,31 @@ const REASON: Record<GameEndState['termination'], string> = {
   import: '',
 };
 
+/** The game that just ended is being analysed; then how it went, without giving away where. */
+function Checking({ id }: { id: string }) {
+  const queue = useAnalysisQueue();
+  const game = useLiveQuery(() => db.games.get(id), [id]);
+  const mine = game?.analysis?.[game.playerColor === 'w' ? 'white' : 'black'];
+  const serious = mine ? mine.badges.blunder + mine.badges.miss : 0;
+  const share = queue.gameId === id ? queue.progress : 0;
+  return (
+    <div className="mt-4 rounded-xl bg-black/20 px-4 py-3" aria-live="polite">
+      {mine ? (
+        <p className="font-bold">
+          دقتك <bdi dir="ltr" className="num text-brand-hi">{Math.round(mine.accuracy)}%</bdi>، {serious ? `و${countNoun(serious, 'خطأ واحد كبير', 'خطآن كبيران', 'أخطاء كبيرة', 'خطأ كبيرًا')}` : 'وبلا أخطاء كبيرة'}
+        </p>
+      ) : (
+        <>
+          <p className="mb-2 flex justify-between text-sm font-semibold text-soft">
+            أفحص المباراة… <span className="num">{Math.round(share * 100)}%</span>
+          </p>
+          <ProgressBar value={share} />
+        </>
+      )}
+    </div>
+  );
+}
+
 function ResultModal({ result, onReview, onNew }: { result: { end: GameEndState; saved: SavedGame } | null; onReview: () => void; onNew: () => void }) {
   const [hidden, setHidden] = useState(false);
   useEffect(() => setHidden(false), [result]);
@@ -552,6 +585,7 @@ function ResultModal({ result, onReview, onNew }: { result: { end: GameEndState;
           <p className="mx-auto mt-3 max-w-xs text-sm text-soft">
             {end.outcome === 'loss' ? 'الخسارة أفضل درس عندك اليوم. صحّح أهم لحظتين وستعود أقوى.' : 'راجع اللحظات المهمة وهي ما زالت حاضرة في ذهنك.'}
           </p>
+          {saved.record.queuedAt && <Checking id={saved.record.id} />}
           <div className="mt-5 space-y-2.5">
             <Button variant="primary" size="lg" block onClick={onReview} disabled={saved.record.sans.length < 2}>
               راجع المباراة

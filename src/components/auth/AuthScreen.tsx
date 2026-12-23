@@ -1,11 +1,12 @@
-import { X } from 'lucide-react';
+import { LogOut, X } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { LogoIcon } from '@/components/layout/Logo';
-import { IconButton, Modal } from '@/components/ui';
-import { syncState, useSyncInfo } from '@/db/cloudSync';
+import { Button, IconButton, Modal } from '@/components/ui';
+import { signOut, syncState, useSyncInfo } from '@/db/cloudSync';
 import { APP_NAME } from '@/lib/brand';
 import { AccountCard, NewPassword } from './AccountCard';
+import { closeAccount, openAccount, useAccountView } from './accountView';
 import { AuthForm } from './AuthForm';
 import { AuthBoard, AuthStage } from './AuthStage';
 
@@ -30,16 +31,49 @@ export function AuthScreen({ onSignedIn, footer }: { onSignedIn?: () => void; fo
   );
 }
 
-/** Opened by the account button from anywhere: the sign-in page, or the account once signed in. */
-export function AccountDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+/** Opened from anywhere with openAccount(): the sign-in page, the account once signed in, or signing out. */
+export function AccountDialog() {
   const sync = useSyncInfo();
+  const view = useAccountView();
   if (sync.recovery && syncState(sync) !== 'out')
     return (
-      <Modal open onClose={onClose} dismissible={false} title="اكتب كلمة مرور جديدة">
+      <Modal open onClose={closeAccount} dismissible={false} title="اكتب كلمة مرور جديدة">
         <NewPassword />
       </Modal>
     );
-  return open ? <OpenDialog onClose={onClose} /> : null;
+  if (view === 'signOut') return <SignOutDialog />;
+  return view ? <OpenDialog onClose={closeAccount} /> : null;
+}
+
+function SignOutDialog() {
+  const sync = useSyncInfo();
+  const [busy, setBusy] = useState(false);
+  return (
+    <Modal open onClose={closeAccount} title="تسجيل الخروج؟">
+      <p className="leading-relaxed text-soft">
+        تخرج من <bdi className="font-bold text-ink">{sync.email}</bdi> على هذا الجهاز فقط. تدريبك محفوظ في حسابك، ويرجع عندما تدخل من جديد.
+      </p>
+      <div className="mt-4 mb-2 flex gap-2">
+        <Button
+          variant="danger"
+          size="lg"
+          icon={LogOut}
+          className="flex-1"
+          disabled={busy}
+          onClick={() => {
+            setBusy(true);
+            // The sign-in page comes next, so it is plain that the account is closed.
+            void signOut().then(() => openAccount());
+          }}
+        >
+          {busy ? 'يحفظ ثم يخرج…' : 'تسجيل الخروج'}
+        </Button>
+        <Button size="lg" disabled={busy} onClick={closeAccount}>
+          إلغاء
+        </Button>
+      </div>
+    </Modal>
+  );
 }
 
 function OpenDialog({ onClose }: { onClose: () => void }) {

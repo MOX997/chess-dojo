@@ -1,8 +1,9 @@
-import { ChevronsLeft, ChevronsRight, Cloud, Flame, RefreshCw } from 'lucide-react';
-import { Fragment, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { ChevronsLeft, ChevronsRight, CloudOff, Flame, LogIn, LogOut, RefreshCw } from 'lucide-react';
+import { Fragment, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 import { NavLink, useLocation } from 'react-router';
 import { useRegisterSW } from 'virtual:pwa-register/react';
 import { AccountDialog } from '@/components/auth/AuthScreen';
+import { openAccount } from '@/components/auth/accountView';
 import { Button, cx, IconButton, ProgressBar, Spinner } from '@/components/ui';
 import { syncState, useSyncInfo } from '@/db/cloudSync';
 import { APK_URL, openUpdate, useUpdateState, watchForUpdates } from '@/lib/appUpdate';
@@ -33,8 +34,6 @@ export function AppShell({ children }: { children: ReactNode }) {
   const immersive = useIsImmersive();
   const titled = useHasOwnTitle();
   const { pathname } = useLocation();
-  const [authOpen, setAuthOpen] = useState(false);
-  const closeAuth = useCallback(() => setAuthOpen(false), []);
 
   useEffect(() => {
     document.documentElement.style.setProperty('--sidebar', collapsed ? '4.5rem' : '14.5rem');
@@ -47,9 +46,9 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <div className="relative z-10 flex h-dvh overflow-hidden">
-      <Sidebar collapsed={collapsed} fixed={narrow} path={pathname} onOpenAuth={() => setAuthOpen(true)} />
+      <Sidebar collapsed={collapsed} fixed={narrow} path={pathname} />
       <div className="flex min-w-0 flex-1 flex-col">
-        {!immersive && (titled ? <div className="glass-bar pt-safe shrink-0 bg-panel lg:hidden" /> : <MobileHeader path={pathname} onOpenAuth={() => setAuthOpen(true)} />)}
+        {!immersive && (titled ? <div className="glass-bar pt-safe shrink-0 bg-panel lg:hidden" /> : <MobileHeader path={pathname} />)}
         <SessionBar />
         <main id="scroller" className="min-h-0 flex-1 overflow-y-auto overscroll-none">
           <ErrorBoundary resetKey={pathname}>
@@ -58,14 +57,14 @@ export function AppShell({ children }: { children: ReactNode }) {
         </main>
         {!immersive && <BottomNav path={pathname} />}
       </div>
-      <AccountDialog open={authOpen} onClose={closeAuth} />
+      <AccountDialog />
       {isNative() ? <PhoneUpdate /> : <SiteUpdate />}
       <AnalysisWorker path={pathname} />
     </div>
   );
 }
 
-function Sidebar({ collapsed, fixed, path, onOpenAuth }: { collapsed: boolean; /** No room to expand on this screen. */ fixed: boolean; path: string; onOpenAuth: () => void }) {
+function Sidebar({ collapsed, fixed, path }: { collapsed: boolean; /** No room to expand on this screen. */ fixed: boolean; path: string }) {
   const profile = useProfile();
   const streak = useStreak();
   const badges = useBadges();
@@ -120,19 +119,29 @@ function Sidebar({ collapsed, fixed, path, onOpenAuth }: { collapsed: boolean; /
         ))}
       </nav>
       <div className={cx('space-y-2 p-3', collapsed && 'flex flex-col items-center')}>
-        <button
-          type="button"
-          onClick={onOpenAuth}
-          title={state === 'out' ? 'سجّل الدخول لحفظ ومزامنة تقدّمك' : `${state === 'ok' ? 'متزامن' : 'لم تكتمل المزامنة'} (${sync.email})`}
-          className={cx(
-            'flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-extrabold transition-colors',
-            collapsed ? 'size-10 justify-center px-0!' : 'w-full',
-            state === 'ok' ? 'bg-brand/16 text-brand-hi hover:bg-brand/24' : 'bg-gold/16 text-gold hover:bg-gold/25',
-          )}
-        >
-          <Cloud size={17} className="shrink-0" aria-hidden />
-          {!collapsed && <span className="truncate">{state === 'ok' ? 'متزامن تلقائيًا' : state === 'failed' ? 'لم تكتمل المزامنة' : 'احفظ تقدّمك (دخول)'}</span>}
-        </button>
+        {/* Syncing runs by itself, so it only speaks up when training has not reached the account. */}
+        {state !== 'ok' && (
+          <button
+            type="button"
+            onClick={() => openAccount()}
+            title={state === 'out' ? 'سجّل الدخول ليُحفظ تدريبك' : 'لم يُحفظ آخر تدريبك في حسابك بعد'}
+            className={cx('flex items-center gap-2 rounded-xl bg-gold/16 px-3 py-2 text-sm font-extrabold text-gold transition-colors hover:bg-gold/25', collapsed ? 'size-10 justify-center px-0!' : 'w-full')}
+          >
+            {state === 'out' ? <LogIn size={18} className="shrink-0" aria-hidden /> : <CloudOff size={18} className="shrink-0" aria-hidden />}
+            {!collapsed && <span className="truncate">{state === 'out' ? 'تسجيل الدخول' : 'لم يُحفظ بعد'}</span>}
+          </button>
+        )}
+        {state !== 'out' && (
+          <button
+            type="button"
+            onClick={() => openAccount('signOut')}
+            title={`تسجيل الخروج (${sync.email})`}
+            className={cx('flex items-center gap-2 rounded-xl bg-white/7 px-3 py-2 text-sm font-extrabold text-soft transition-colors hover:bg-white/12 hover:text-ink', collapsed ? 'size-10 justify-center px-0!' : 'w-full')}
+          >
+            <LogOut size={18} className="shrink-0" aria-hidden />
+            {!collapsed && <span className="truncate">تسجيل الخروج</span>}
+          </button>
+        )}
         {!collapsed && (
           <div className="flex items-center gap-2 rounded-xl bg-black/20 px-3 py-2">
             <div className="min-w-0 flex-1">
@@ -157,7 +166,7 @@ function Sidebar({ collapsed, fixed, path, onOpenAuth }: { collapsed: boolean; /
   );
 }
 
-function MobileHeader({ path, onOpenAuth }: { path: string; onOpenAuth: () => void }) {
+function MobileHeader({ path }: { path: string }) {
   const profile = useProfile();
   const streak = useStreak();
   const sync = useSyncInfo();
@@ -167,19 +176,18 @@ function MobileHeader({ path, onOpenAuth }: { path: string; onOpenAuth: () => vo
       <div className="flex h-13 items-center gap-2 px-4">
         <LogoIcon size={30} className="shrink-0" aria-hidden />
         <span className="flex-1 truncate text-lg font-extrabold">{headerText(path, profile.rating)}</span>
-        <button
-          type="button"
-          onClick={onOpenAuth}
-          aria-label={state === 'ok' ? 'حساب المزامنة متصل' : state === 'failed' ? 'لم تكتمل المزامنة' : 'تسجيل الدخول لحفظ التقدّم'}
-          className={cx(
-            'inline-flex h-8 items-center gap-1 rounded-lg px-2 text-xs font-extrabold',
-            state === 'ok' ? 'bg-brand/18 text-brand-hi' : 'bg-gold/18 text-gold',
-          )}
-        >
-          <Cloud size={15} aria-hidden />
-          {/* Off the home page the title needs the room. */}
-          {path === '/' && <span>{state === 'ok' ? 'متزامن' : state === 'failed' ? 'لم يتزامن' : 'دخول'}</span>}
-        </button>
+        {state !== 'ok' && (
+          <button
+            type="button"
+            onClick={() => openAccount()}
+            aria-label={state === 'out' ? 'تسجيل الدخول' : 'لم يُحفظ آخر تدريبك في حسابك بعد'}
+            className="inline-flex h-8 items-center gap-1 rounded-lg bg-gold/18 px-2 text-xs font-extrabold text-gold"
+          >
+            {state === 'out' ? <LogIn size={15} aria-hidden /> : <CloudOff size={15} aria-hidden />}
+            {/* Off the home page the title needs the room. */}
+            {path === '/' && <span>{state === 'out' ? 'دخول' : 'لم يُحفظ'}</span>}
+          </button>
+        )}
         <span className="num inline-flex items-center gap-1 text-sm font-extrabold text-gold" aria-label={`${streak.current} يوم متتالٍ`}>
           <Flame size={17} aria-hidden />
           {streak.current}

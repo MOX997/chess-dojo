@@ -1,15 +1,17 @@
-import { ChevronLeft } from 'lucide-react';
+import { ChevronLeft, LogIn, LogOut } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { countNoun } from '@/coach/arabic';
+import { openAccount } from '@/components/auth/accountView';
 import { useTrainingData, type TrainingData } from '@/components/dashboard/data';
 import { useBadges } from '@/components/layout/badges';
 import { navItem, ROADMAP_ITEM, type NavItem } from '@/components/layout/icons';
 import { Ring } from '@/components/openings/parts';
-import { PageTitle } from '@/components/ui';
+import { Button, PageTitle } from '@/components/ui';
 import { LESSONS } from '@/data/lessons';
 import { MASTER_GAMES } from '@/data/masterGames';
 import { STRATEGY_LESSONS } from '@/data/strategy';
+import { syncState, useSyncInfo } from '@/db/cloudSync';
 import { ENDGAMES } from '@/lib/endgames';
 import { lessonsDone, useLessonProgress } from '@/lib/lessons';
 import { useMasterProgress } from '@/lib/masterGames';
@@ -28,11 +30,12 @@ interface Row {
   share?: number;
 }
 
-function Hub({ title, subtitle, rows }: { title: string; subtitle: string; rows: Row[] }) {
+function Hub({ title, subtitle, rows, top }: { title: string; subtitle: string; rows: Row[]; top?: ReactNode }) {
   const badges = useBadges();
   return (
     <div className="mx-auto w-full max-w-4xl p-4 lg:p-6">
       <PageTitle title={title} subtitle={subtitle} />
+      {top}
       <ul className="grid gap-3 sm:grid-cols-2">
         {rows.map(({ item: r, text, share }) => {
           const count = badges[r.to] ?? 0;
@@ -111,6 +114,35 @@ export function LearnPage() {
   );
 }
 
+/** The account at a glance, with the way in or out of it. */
+function AccountRow() {
+  const sync = useSyncInfo();
+  const out = syncState(sync) === 'out';
+  return (
+    <div className="card mb-3 flex items-center gap-3 p-3">
+      <span className="min-w-0 flex-1 ps-1">
+        <span className="block font-extrabold">{out ? 'لم تسجّل الدخول' : 'حسابك'}</span>
+        {out ? (
+          <span className="block text-sm text-mute">ادخل ليُحفظ تدريبك.</span>
+        ) : (
+          <bdi dir="ltr" className="block truncate text-end text-sm text-mute">
+            {sync.email}
+          </bdi>
+        )}
+      </span>
+      {out ? (
+        <Button variant="primary" icon={LogIn} onClick={() => openAccount()}>
+          تسجيل الدخول
+        </Button>
+      ) : (
+        <Button icon={LogOut} onClick={() => openAccount('signOut')}>
+          تسجيل الخروج
+        </Button>
+      )}
+    </div>
+  );
+}
+
 export function MorePage() {
   const data = useTrainingData();
   const profile = useProfile();
@@ -122,6 +154,7 @@ export function MorePage() {
     <Hub
       title="المزيد"
       subtitle="مبارياتك وتحليلك وأخطاؤك وتقدّمك"
+      top={<AccountRow />}
       rows={[
         { item: item('/review') },
         { item: item('/analysis') },

@@ -135,9 +135,8 @@ describe('bots', () => {
     expect(choice?.uci.startsWith('d4')).toBe(true);
   });
 
-  it('plays like its number: a 1000 bot does not find the best move like a master', async () => {
-    // The bots of 2.0.3 to 2.7.1 got smarter rules and stronger settings together, and "1000" played near 1850.
-    // If this fails after a change to the bots, measure them again as docs/bot-calibration.md describes.
+  it('plays sensible chess at 1000, as the player asked', async () => {
+    // Milder settings in 2.7.2 matched the number better, and felt silly. Ask before changing them again.
     const fens: string[] = [];
     for (const game of MASTER_GAMES) {
       const chess = new Chess();
@@ -157,8 +156,7 @@ describe('bots', () => {
         if (choice?.uci === bestMove) same++;
       }
     }
-    expect(same / all).toBeGreaterThan(0.15); // Measured: 0.28 now, 0.48 in 2.7.1.
-    expect(same / all).toBeLessThan(0.39);
+    expect(same / all).toBeGreaterThan(0.39); // Measured: 0.48 now, 0.28 with the settings of 2.7.2.
   }, 60_000);
 
   it('hurries when its own clock is short', () => {

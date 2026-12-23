@@ -1,12 +1,12 @@
 /**
- * Analyses fetched games one after another in the background, newest first. The queue lives in
- * the database, so closing the app only pauses it.
+ * Analyses games one after another in the background: the ones played here first, then the fetched
+ * ones. The queue lives in the database, so closing the app only pauses it.
  */
 import { db, type GameRecord } from '@/db/dojoDb';
-import { analyzeGame } from '@/engine/gameAnalyzer';
+import { analyzeGame, type StoredLine } from '@/engine/gameAnalyzer';
 import { engine } from '@/engine/stockfishService';
 import { analysisDepth } from './deviceUtils';
-import { hasFullAnalysis, tidyGames } from './gameShelf';
+import { hasFullAnalysis, KEEP_ANALYSED, tidyGames } from './gameShelf';
 import { cardsFromAnalysis, storeCards } from './mistakes';
 import { createStore, useStore } from './store';
 
@@ -21,12 +21,17 @@ interface QueueState {
 const queueStore = createStore<QueueState>({ gameId: null, progress: 0 });
 export const useAnalysisQueue = (): QueueState => useStore(queueStore, (s) => s);
 
+/** Positions already searched in a game whose analysis was interrupted, so opening it goes on from there. */
+let unfinished: { id: string; found: StoredLine[][] } | null = null;
+
 /**
  * Runs one full analysis and files everything it teaches. Returns false when it was interrupted.
  * `opened` marks a game the player is waiting for: it moves to the front of the list, so the
  * tidying that follows can never take away the game on the screen.
  */
 export async function analyseAndStore(game: GameRecord, signal: AbortSignal, onProgress: (done: number, total: number) => void, opened = false): Promise<boolean> {
+  if (unfinished?.id !== game.id) unfinished = { id: game.id, found: [] };
+  const { found } = unfinished;
   const analysis = await analyzeGame(
     engine,
     {
@@ -37,14 +42,17 @@ export async function analyseAndStore(game: GameRecord, signal: AbortSignal, onP
       playerScore: SCORE[game.outcome],
       presetPlies: game.presetPlies,
     },
-    { depth: analysisDepth(), signal, onProgress },
+    { depth: analysisDepth(), signal, onProgress, found },
   );
   if (!analysis || signal.aborted) return false;
+  unfinished = null;
+  // Another device may have analysed or even reviewed it in the meantime.
+  const { reviewStatus } = (await db.games.get(game.id)) ?? game;
   await storeCards(cardsFromAnalysis(game, analysis));
   await db.games.update(game.id, {
     analysis,
     // A game that was reviewed before or fetched for background profile diagnosis stays done/archived.
-    reviewStatus: game.reviewStatus !== 'done' && analysis.critical.length ? 'blind' : 'done',
+    reviewStatus: reviewStatus !== 'done' && analysis.critical.length ? 'blind' : 'done',
     queuedAt: undefined,
     archived: opened ? undefined : game.archived,
     ...(opened ? { addedAt: Date.now() } : {}),
@@ -54,8 +62,22 @@ export async function analyseAndStore(game: GameRecord, signal: AbortSignal, onP
   return true;
 }
 
+const playedHere = (g: GameRecord): boolean => g.source !== 'import';
+const MIN_OWN_PLIES = 10;
+/** A real game against a bot. Endgame drills and games given up in the first moves teach nothing here. */
+export const worthAnalysing = (g: Pick<GameRecord, 'source' | 'sans' | 'presetPlies'>): boolean =>
+  g.source !== 'endgame' && g.source !== 'import' && g.sans.length - (g.presetPlies ?? 0) >= MIN_OWN_PLIES;
+
 export const queuedGames = async (): Promise<GameRecord[]> =>
-  (await db.games.toArray()).filter((g) => g.queuedAt && !g.deletedAt && !hasFullAnalysis(g)).sort((a, b) => a.queuedAt! - b.queuedAt!);
+  (await db.games.toArray())
+    .filter((g) => g.queuedAt && !g.deletedAt && !hasFullAnalysis(g))
+    .sort((a, b) => Number(playedHere(b)) - Number(playedHere(a)) || (playedHere(a) ? b.createdAt - a.createdAt : a.queuedAt! - b.queuedAt!));
+
+/** Games against the bots from before they were queued by themselves. Only as many as the list holds. */
+export async function queuePlayed(): Promise<void> {
+  const own = (await db.games.toArray()).filter((g) => !g.deletedAt && !g.archived && worthAnalysing(g)).sort((a, b) => b.createdAt - a.createdAt);
+  await queueGames(own.slice(0, KEEP_ANALYSED).filter((g) => !g.analysis && !g.queuedAt).map((g) => g.id));
+}
 
 export async function queueGames(ids: readonly string[]): Promise<void> {
   const now = Date.now();
@@ -64,6 +86,11 @@ export async function queueGames(ids: readonly string[]): Promise<void> {
 
 /** Pages that need the engine for themselves. The queue waits until the player leaves them. */
 export const engineIsNeeded = (path: string): boolean => /^\/(play|tactics|mistakes|analysis|calculation)(\/|$)|^\/(review|endgames|lessons|strategy)\/.|^\/openings\/traps/.test(path);
+
+/** On the result screen the game is over, and its analysis can start while the player looks at it. */
+const resting = createStore<{ on: boolean }>({ on: false });
+export const setEngineResting = (on: boolean): void => resting.set({ on });
+export const useEngineResting = (): boolean => useStore(resting, (s) => s.on);
 
 /** Works through the queue until it is empty or `signal` stops it. */
 export async function runQueue(signal: AbortSignal): Promise<void> {

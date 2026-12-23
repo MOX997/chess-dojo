@@ -1,7 +1,8 @@
-import { Check, CircleAlert, KeyRound, LogOut, RefreshCw } from 'lucide-react';
+import { Check, CircleAlert, KeyRound, LogOut } from 'lucide-react';
 import { useState } from 'react';
 import { Button, cx } from '@/components/ui';
-import { setPassword, signOut, syncNow, syncState, useSyncInfo } from '@/db/cloudSync';
+import { setPassword, syncState, useSyncInfo } from '@/db/cloudSync';
+import { openAccount } from './accountView';
 
 /** Sets the password of the signed-in account: after a reset link, or to add one to a Google account. */
 export function NewPassword({ onDone }: { onDone?: () => void }) {
@@ -50,7 +51,7 @@ export function AccountCard() {
           </bdi>
           <span className="block text-sm leading-snug text-soft">
             {failed
-              ? 'لم تكتمل آخر مزامنة. بياناتك محفوظة على هذا الجهاز.'
+              ? 'لم يصل آخر تدريبك إلى حسابك. هو محفوظ على هذا الجهاز، ونحاول من جديد تلقائيًا.'
               : sync.status === 'syncing'
                 ? 'يحفظ الآن…'
                 : sync.lastAt
@@ -60,14 +61,9 @@ export function AccountCard() {
         </div>
       </div>
       {failed && sync.message && <p className="rounded-xl bg-gold/14 px-3.5 py-2.5 text-sm font-semibold">{sync.message}</p>}
-      <div className="flex gap-2">
-        <Button className="flex-1" icon={RefreshCw} disabled={sync.status === 'syncing'} onClick={() => void syncNow(true)}>
-          زامن الآن
-        </Button>
-        <Button variant="ghost" icon={LogOut} onClick={() => void signOut()}>
-          تسجيل الخروج
-        </Button>
-      </div>
+      <Button block icon={LogOut} onClick={() => openAccount('signOut')}>
+        تسجيل الخروج
+      </Button>
       <details className="border-t border-white/8 pt-3 text-sm">
         <summary className="flex min-h-8 cursor-pointer items-center gap-2 font-semibold text-soft hover:text-ink">
           <KeyRound size={16} aria-hidden /> كلمة مرور للدخول بالبريد

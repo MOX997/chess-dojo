@@ -224,6 +224,8 @@ export interface AnalyzeOptions {
   depth: number;
   signal?: AbortSignal;
   onProgress?: (done: number, total: number) => void;
+  /** Positions that were searched before an interruption. Filled in as the analysis goes. */
+  found?: StoredLine[][];
 }
 
 const trim = (line: EngineLine): StoredLine => ({ cp: line.cp, mate: line.mate, pv: line.pv.slice(0, 10) });
@@ -256,9 +258,13 @@ export async function analyzeGame(engine: UciEngine, input: AnalyzeInput, option
       evals.push(end === 'checkmate' ? { cp: null, mate: turn === 'w' ? -1 : 1, over: 'mate' } : { cp: 0, mate: null, over: 'draw' });
       lines.push([]);
     } else {
-      const result = await engine.search({ fen: startFen, moves: ucis.slice(0, i), depth, movetime: 4000, multiPV: 3, signal });
-      if (signal?.aborted || (result.stopped && !result.lines.length)) return null;
-      const list = result.lines.map(trim);
+      let list = options.found?.[i];
+      if (!list) {
+        const result = await engine.search({ fen: startFen, moves: ucis.slice(0, i), depth, movetime: 4000, multiPV: 3, signal });
+        if (signal?.aborted || (result.stopped && !result.lines.length)) return null;
+        list = result.lines.map(trim);
+        if (options.found) options.found[i] = list;
+      }
       lines.push(list);
       evals.push(list[0] ? toWhite({ cp: list[0].cp, mate: list[0].mate }, turnOf(fens[i])) : (evals[i - 1] ?? { cp: 0, mate: null }));
     }

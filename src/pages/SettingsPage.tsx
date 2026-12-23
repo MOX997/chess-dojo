@@ -24,9 +24,9 @@ import {
   Users,
   Volume2,
 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AccountCard } from '@/components/auth/AccountCard';
-import { AccountDialog } from '@/components/auth/AuthScreen';
+import { openAccount } from '@/components/auth/accountView';
 import { BOARD_THEMES, flatTextureUrl, GLOW_PALETTES, resolveBoardTheme, type BoardThemeId, type GlowColorId } from '@/components/board/boardTheme';
 import { MiniBoard } from '@/components/board/MiniBoard';
 import { PIECE_SETS, pieceDataUrl, resolvePieceSet, type PieceSetId } from '@/components/board/pieceSet';
@@ -57,6 +57,7 @@ export default function SettingsPage() {
   return (
     <div className="mx-auto w-full max-w-3xl space-y-4 p-4 lg:p-6">
       <PageTitle title="الإعدادات" />
+      <SyncCard />
       <ProfileCard />
       <PlayersCard />
       <section className="space-y-4" aria-label="قسم المظهر والخلفيات والقطع">
@@ -73,7 +74,6 @@ export default function SettingsPage() {
       <TrainingCard />
       <CoachCard />
       <BackupCard />
-      <SyncCard />
       {isNative() ? <UpdateCard /> : <InstallCard />}
       <AboutCard />
     </div>
@@ -875,24 +875,21 @@ function SyncCard() {
   const secrets = useSecrets();
   const sync = useSyncInfo();
   const [copied, setCopied] = useState(false);
-  const [open, setOpen] = useState(false);
-  const close = useCallback(() => setOpen(false), []);
   const state = syncState(sync);
   const builtIn = usingBuiltInSync();
 
   return (
     <Card
-      title="حسابك ومزامنة الكمبيوتر والهاتف"
+      title="حسابك"
       icon={Cloud}
-      action={<Chip tone={state === 'failed' ? 'gold' : state === 'ok' ? 'brand' : 'plain'}>{state === 'ok' ? 'متصل تلقائيًا' : state === 'failed' ? 'لم تكتمل المزامنة' : 'لم تسجّل الدخول'}</Chip>}
+      action={state === 'failed' && <Chip tone="gold">لم يُحفظ بعد</Chip>}
     >
       {state === 'out' ? (
         <>
           <p className="mb-3 leading-relaxed text-soft">ادخل بنفس الحساب على كل أجهزتك. تدريبك ومبارياتك وإعداداتك تُحفظ فيه، وترجع كما تركتها على أي جهاز جديد.</p>
-          <Button variant="primary" size="lg" block icon={LogIn} onClick={() => setOpen(true)}>
+          <Button variant="primary" size="lg" block icon={LogIn} onClick={() => openAccount()}>
             تسجيل الدخول أو حساب جديد
           </Button>
-          <AccountDialog open={open} onClose={close} />
         </>
       ) : (
         <AccountCard />

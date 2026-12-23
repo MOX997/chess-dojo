@@ -257,8 +257,13 @@ const info = createStore<SyncInfo>({ status: 'off', email: null, message: '', la
 export const useSyncInfo = (): SyncInfo => useStore(info, (s) => s);
 
 /** What the account button says: signed out, in step with the server, or cut off from it. */
-export const syncState = (sync: Pick<SyncInfo, 'status' | 'email'>): 'out' | 'ok' | 'failed' =>
-  !sync.email || sync.status === 'signedOut' || sync.status === 'off' ? 'out' : sync.status === 'error' ? 'failed' : 'ok';
+export const syncState = (sync: Pick<SyncInfo, 'status' | 'email' | 'message'>): 'out' | 'ok' | 'failed' =>
+  !sync.email || sync.status === 'signedOut' || sync.status === 'off'
+    ? 'out'
+    : // Trying again after a failure is not yet a success: the message stays until a round goes through.
+      sync.status === 'error' || (sync.status === 'syncing' && sync.message)
+      ? 'failed'
+      : 'ok';
 
 let client: SupabaseClient | null = null;
 let clientFor = '';
@@ -354,7 +359,7 @@ export async function syncNow(force = false): Promise<void> {
         info.set({ status: 'signedOut', email: null, message: '' });
         return;
       }
-      info.set({ status: 'syncing', email: user.email ?? null, message: '' });
+      info.set({ status: 'syncing', email: user.email ?? null });
       applyingRemote = true;
       let result: { state: SyncState; received: number; sent: number };
       try {
@@ -516,6 +521,8 @@ export async function setPassword(password: string): Promise<string | null> {
 
 /** Leaves the account on this device only. Without the scope every other device is signed out as well. */
 export async function signOut(): Promise<void> {
+  // The last minutes of training go up first. A slow connection does not hold the player back.
+  if (navigator.onLine) await Promise.race([syncNow(true), new Promise((done) => setTimeout(done, 5_000))]);
   await client?.auth.signOut({ scope: 'local' }).catch(() => undefined);
   await updateSettings({ syncEnabled: false });
   info.set({ status: 'signedOut', email: null, lastAt: null, message: '', recovery: false });

@@ -2,7 +2,9 @@ import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { db, type GameRecord } from '@/db/dojoDb';
 import type { GameAnalysis } from '@/engine/gameAnalyzer';
-import { queuedGames, queueGames, engineIsNeeded } from '@/lib/analysisQueue';
+import { analyseAndStore, queuedGames, queueGames, queuePlayed, engineIsNeeded, worthAnalysing } from '@/lib/analysisQueue';
+import { engine } from '@/engine/stockfishService';
+import { saveFinishedGame } from '@/lib/games';
 import { hasFullAnalysis, KEEP_ANALYSED, needsAnalysis, setKeep, tidyGames, toArchive } from '@/lib/gameShelf';
 import { checkNewGames } from '@/lib/newGames';
 import { cleanUsername, deepScanOnline, fetchLatest, FetchGamesError, trimFetchedWaiting } from '@/lib/onlineGames';
@@ -244,6 +246,40 @@ describe('analysis queue', () => {
     ]);
     await queueGames(['b', 'a', 'c', 'd']);
     expect((await queuedGames()).map((g) => g.id)).toEqual(['b', 'a']);
+  });
+  const sans = 'e4 e5 Nf3 Nc6 Bc4 Bc5 c3 Nf6 d4 exd4 cxd4 Bb4+'.split(' ');
+  const own = (id: string, at: number, over: Partial<GameRecord> = {}) => analysed(id, at, { source: 'strict', sans, analysis: undefined, reviewStatus: 'pending', ...over });
+  it('takes a game against a bot by itself, before the fetched ones', async () => {
+    await db.games.bulkPut([analysed('web', 5, { source: 'import', analysis: undefined, queuedAt: 1 })]);
+    const { updatedAt: _u, ...record } = own('mine', 9);
+    await saveFinishedGame(record, { result: '1-0', outcome: 'win', termination: 'resign' }, { rated: false, botElo: 1000 });
+    expect((await queuedGames()).map((g) => g.id)).toEqual(['mine', 'web']);
+  });
+  it('leaves out drills and games given up at once, and catches up on older ones', async () => {
+    expect(worthAnalysing(own('a', 1))).toBe(true);
+    expect(worthAnalysing(own('a', 1, { source: 'endgame' }))).toBe(false);
+    expect(worthAnalysing(own('a', 1, { presetPlies: 8 }))).toBe(false); // four moves of the player's own game
+    await db.games.bulkPut([...Array(12)].map((_, i) => own(`g${String(i).padStart(2, '0')}`, i + 1)));
+    await queuePlayed();
+    const queue = (await queuedGames()).map((g) => g.id);
+    expect(queue).toHaveLength(KEEP_ANALYSED);
+    expect(queue[0]).toBe('g11');
+  });
+  it('goes on where it stopped', async () => {
+    await db.games.put(own('half', 1, { queuedAt: 1 }));
+    const game = (await db.games.get('half'))!;
+    let asked = 0;
+    const search = vi.spyOn(engine, 'search').mockImplementation(async (o) => {
+      asked++;
+      if (asked === 5) stop.abort();
+      return { bestMove: 'a2a3', stopped: false, lines: [{ cp: 10, mate: null, pv: ['a2a3'], depth: o.depth ?? 1, multipv: 1 }] } as never;
+    });
+    const stop = new AbortController();
+    expect(await analyseAndStore(game, stop.signal, () => undefined)).toBe(false);
+    expect(await analyseAndStore(game, new AbortController().signal, () => undefined)).toBe(true);
+    expect(asked).toBe(5 + 13 - 4); // four of the thirteen positions were known
+    expect(await queuedGames()).toEqual([]);
+    search.mockRestore();
   });
   it('leaves the engine to the pages where the player needs it', () => {
     expect(['/play', '/tactics', '/mistakes', '/analysis', '/calculation', '/review/abc', '/endgames/lucena', '/lessons/fork', '/strategy/pawn-breaks', '/openings/traps'].every(engineIsNeeded)).toBe(true);
