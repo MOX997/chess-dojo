@@ -9,7 +9,7 @@ vi.stubGlobal('localStorage', {
   removeItem: (k: string) => void box.delete(k),
 });
 
-const { APP_LINK, parseGoogleReturn, playerFor, syncOnce } = await import('@/db/cloudSync');
+const { APP_LINK, parseGoogleReturn, playerFor, setAuthGate, syncOnce } = await import('@/db/cloudSync');
 const { DojoDb, db } = await import('@/db/dojoDb');
 const { carry, unpackCarried } = await import('@/lib/carry');
 const { chessComRating } = await import('@/lib/onlineGames');
@@ -109,5 +109,11 @@ describe('signing in', () => {
     expect(parseGoogleReturn(`${APP_LINK}?code=ab-1#_=_`)).toEqual({ code: 'ab-1', error: null });
     expect(parseGoogleReturn(`${APP_LINK}?error=access_denied&error_description=cancelled`)).toEqual({ code: null, error: 'cancelled' });
     expect(parseGoogleReturn('https://other.example/?code=ab-1')).toEqual({ code: null, error: null });
+  });
+  it('locks the app behind the sign-in screen after sign-out or wipe until unlocked', () => {
+    setAuthGate(true);
+    expect(box.get('tarqia-auth-gate')).toBe('1');
+    setAuthGate(false);
+    expect(box.has('tarqia-auth-gate')).toBe(false);
   });
 });

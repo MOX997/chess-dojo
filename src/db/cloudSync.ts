@@ -256,6 +256,26 @@ interface SyncInfo {
 const info = createStore<SyncInfo>({ status: 'off', email: null, message: '', lastAt: null, recovery: false });
 export const useSyncInfo = (): SyncInfo => useStore(info, (s) => s);
 
+const AUTH_GATE_KEY = 'tarqia-auth-gate';
+const readAuthGate = (): boolean => {
+  try {
+    return localStorage.getItem(AUTH_GATE_KEY) === '1';
+  } catch {
+    return false;
+  }
+};
+const authGateStore = createStore<{ locked: boolean }>({ locked: readAuthGate() });
+export const useAuthGate = (): boolean => useStore(authGateStore, (s) => s.locked);
+export function setAuthGate(locked: boolean): void {
+  try {
+    if (locked) localStorage.setItem(AUTH_GATE_KEY, '1');
+    else localStorage.removeItem(AUTH_GATE_KEY);
+  } catch {
+    /* Ignore storage errors. */
+  }
+  authGateStore.set({ locked });
+}
+
 /** What the account button says: signed out, in step with the server, or cut off from it. */
 export const syncState = (sync: Pick<SyncInfo, 'status' | 'email' | 'message'>): 'out' | 'ok' | 'failed' =>
   !sync.email || sync.status === 'signedOut' || sync.status === 'off'
@@ -414,6 +434,7 @@ async function moveToOwnPlayer(): Promise<boolean> {
 
 /** After any sign-in: first bring what the account already holds, then switch syncing on. */
 async function enter(): Promise<void> {
+  setAuthGate(false);
   if (await moveToOwnPlayer()) return;
   // Pull cloud profile/progress BEFORE enabling sync locally so a fresh device never overwrites an older real profile.
   await syncNow(true);
@@ -550,6 +571,7 @@ export async function signOut(): Promise<void> {
   await client?.auth.signOut({ scope: 'local' }).catch(() => undefined);
   await updateSettings({ syncEnabled: false });
   info.set({ status: 'signedOut', email: null, lastAt: null, message: '', recovery: false });
+  setAuthGate(true);
 }
 
 let hooksInstalled = false;

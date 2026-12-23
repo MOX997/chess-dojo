@@ -6,7 +6,7 @@ import { Button, IconButton, Modal } from '@/components/ui';
 import { signOut, syncState, useSyncInfo } from '@/db/cloudSync';
 import { APP_NAME } from '@/lib/brand';
 import { AccountCard, NewPassword } from './AccountCard';
-import { closeAccount, openAccount, useAccountView } from './accountView';
+import { closeAccount, useAccountView } from './accountView';
 import { AuthForm } from './AuthForm';
 import { AuthBoard, AuthStage } from './AuthStage';
 
@@ -62,8 +62,8 @@ function SignOutDialog() {
           disabled={busy}
           onClick={() => {
             setBusy(true);
-            // The sign-in page comes next, so it is plain that the account is closed.
-            void signOut().then(() => openAccount());
+            // Signing out activates the auth gate so the app returns cleanly to the full sign-in screen.
+            void signOut().then(() => closeAccount());
           }}
         >
           {busy ? 'يحفظ ثم يخرج…' : 'تسجيل الخروج'}

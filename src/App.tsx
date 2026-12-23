@@ -3,6 +3,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
 import { AppShell } from '@/components/layout/AppShell';
 import { Onboarding } from '@/components/layout/Onboarding';
 import { ThemeRuntime } from '@/components/layout/WallpaperLayer';
+import { useAuthGate } from '@/db/cloudSync';
 import { useProfile } from '@/lib/settings';
 
 const DashboardPage = lazy(() => import('@/pages/DashboardPage'));
@@ -27,6 +28,7 @@ const RoadmapPage = lazy(() => import('@/pages/RoadmapPage'));
 
 export default function App() {
   const { onboarded } = useProfile();
+  const authLocked = useAuthGate();
 
   // iOS ignores "user-scalable=no"; stop the pinch zoom that would break the board.
   useEffect(() => {
@@ -35,7 +37,7 @@ export default function App() {
     return () => document.removeEventListener('gesturestart', stop);
   }, []);
 
-  if (!onboarded)
+  if (!onboarded || authLocked)
     return (
       <>
         <ThemeRuntime />

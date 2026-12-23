@@ -5,11 +5,11 @@ import { AuthStage } from '@/components/auth/AuthStage';
 import { LevelTry } from '@/components/rating/LevelTry';
 import { RatingPicker } from '@/components/rating/RatingPicker';
 import { Button } from '@/components/ui';
-import { syncState, useSyncInfo } from '@/db/cloudSync';
+import { setAuthGate, syncState, useAuthGate, useSyncInfo } from '@/db/cloudSync';
 import { importBackup, parseBackup } from '@/db/dojoDb';
 import { DEFAULT_PLAYER } from '@/lib/brand';
 import { checkNewGames } from '@/lib/newGames';
-import { activePlayer, readPlayers, switchPlayer } from '@/lib/players';
+import { activePlayer, addPlayer, readPlayers, switchPlayer } from '@/lib/players';
 import { nearestLevel } from '@/lib/rating';
 import { loadToday } from '@/lib/session';
 import { getProfile, getSettings, loadProfile, updateProfile, updateSettings } from '@/lib/settings';
@@ -18,12 +18,24 @@ import { getProfile, getSettings, loadProfile, updateProfile, updateSettings } f
 export function Onboarding() {
   const [step, setStep] = useState<'auth' | 'level'>('auth');
   const sync = useSyncInfo();
+  const authLocked = useAuthGate();
   // Signed in with an account that holds no training yet: the level is next.
   const entered = syncState(sync) === 'ok' && sync.status !== 'syncing';
   useEffect(() => {
     if (entered && !getProfile().onboarded) setStep('level');
   }, [entered]);
-  return step === 'auth' ? <AuthScreen footer={<Without onGuest={() => setStep('level')} />} /> : <LevelStep onBack={entered ? undefined : () => setStep('auth')} />;
+
+  const continueAsGuest = () => {
+    // If this device slot belongs to a signed-out account, start a clean guest slot instead of exposing old data.
+    if (authLocked && getProfile().onboarded) {
+      addPlayer('', () => setAuthGate(false));
+      return;
+    }
+    setAuthGate(false);
+    setStep('level');
+  };
+
+  return step === 'auth' ? <AuthScreen footer={<Without onGuest={continueAsGuest} />} /> : <LevelStep onBack={entered ? undefined : () => setStep('auth')} />;
 }
 
 /** The ways in that need no account. */
@@ -38,6 +50,7 @@ function Without({ onGuest }: { onGuest: () => void }) {
       await importBackup(parseBackup(await f.text()), 'replace');
       await loadProfile();
       await loadToday();
+      setAuthGate(false);
       await updateProfile({ onboarded: true });
     } catch (e) {
       setError(e instanceof Error ? e.message : 'تعذر قراءة الملف.');
@@ -53,7 +66,7 @@ function Without({ onGuest }: { onGuest: () => void }) {
           استعد من ملف نسخة احتياطية
         </Button>
         {other && (
-          <Button variant="ghost" size="sm" onClick={() => switchPlayer(other.id)}>
+          <Button variant="ghost" size="sm" onClick={() => switchPlayer(other.id, () => setAuthGate(false))}>
             ارجع إلى اللاعب السابق
           </Button>
         )}

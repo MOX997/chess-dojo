@@ -34,7 +34,7 @@ import { LEVEL_INFO } from '@/components/rating/levels';
 import { RatingPicker } from '@/components/rating/RatingPicker';
 import { Button, Card, Chip, cx, IconButton, Modal, PageTitle, ProgressBar, Segmented, Toggle } from '@/components/ui';
 import { PROVIDERS, testCoach, type ActiveProvider } from '@/coach/llmCoach';
-import { SCHEMA_SQL, syncState, uploadAllNext, useSyncInfo, usingBuiltInSync } from '@/db/cloudSync';
+import { SCHEMA_SQL, setAuthGate, syncState, uploadAllNext, useSyncInfo, usingBuiltInSync } from '@/db/cloudSync';
 import { dayId, db, exportBackup, importBackup, parseBackup, type LlmProvider, type Secrets, type SessionMode, type Settings } from '@/db/dojoDb';
 import { START_FEN } from '@/lib/chessUtils';
 import { APK_URL, checkForUpdate, openUpdate, updateStore, type UpdatePhase } from '@/lib/appUpdate';
@@ -993,6 +993,7 @@ function InstallCard() {
 function AboutCard() {
   const [confirm, setConfirm] = useState(false);
   const wipe = async () => {
+    setAuthGate(true);
     await db.delete();
     forgetPlayer(activePlayer());
   };
