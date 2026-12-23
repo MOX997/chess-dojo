@@ -14,6 +14,7 @@ import { checkNewGames } from '@/lib/newGames';
 import { SITE_NAME } from '@/lib/onlineGames';
 import { detectSide, parseMany, toGameRecord } from '@/lib/pgn';
 import { knownNames, updateSettings, useSettings } from '@/lib/settings';
+import { gamePace, PACE_LABEL } from '@/lib/timeControl';
 
 const SOURCE: Record<GameRecord['source'], string> = {
   strict: 'اختبار صارم',
@@ -149,6 +150,8 @@ function GameRow({ game, onOpen }: { game: GameRecord; onOpen: () => void }) {
   const label = { win: 'فوز', loss: 'خسارة', draw: 'تعادل', unknown: 'بلا نتيجة' }[game.outcome];
   const running = queue.gameId === game.id;
   const place = game.site ? SITE_NAME[game.site] : SOURCE[game.source];
+  const speed = gamePace(game.timeControl);
+  const fastTag = speed !== 'rapid' ? PACE_LABEL[speed] : '';
   const pinLabel = game.keep ? 'إلغاء التثبيت' : 'ثبّت في القائمة';
   const togglePin = () => void setKeep(game.id, !game.keep);
   return (
@@ -167,7 +170,7 @@ function GameRow({ game, onOpen }: { game: GameRecord; onOpen: () => void }) {
             {game.keep && <Star size={14} className="shrink-0 fill-gold text-gold sm:hidden" aria-label="مثبتة" />}
           </span>
           <span className="block truncate text-sm text-mute">
-            {[label, pace(game.timeControl), new Date(game.createdAt).toLocaleDateString('ar-EG-u-nu-latn', { day: 'numeric', month: 'short' })].filter(Boolean).join(' · ')}
+            {[label, pace(game.timeControl), fastTag, new Date(game.createdAt).toLocaleDateString('ar-EG-u-nu-latn', { day: 'numeric', month: 'short' })].filter(Boolean).join(' · ')}
             <span className="max-sm:hidden">
               {' · '}
               <bdi>{place}</bdi>

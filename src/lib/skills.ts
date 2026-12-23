@@ -2,6 +2,7 @@ import type { GameRecord, ProgressRecord, UserProfile } from '@/db/dojoDb';
 import { START_FEN, turnOf, type Phase } from './chessUtils';
 import { tierCompletion } from './endgames';
 import { REPERTOIRE, type OpeningProgress } from './openings';
+import { gamePace, selectDiagnosticGames } from './timeControl';
 
 export type SkillId = 'tactics' | 'blunders' | 'openings' | 'middlegame' | 'endgames' | 'time';
 
@@ -50,8 +51,9 @@ function phaseScore(games: readonly GameRecord[], phase: Phase): number | null {
   return fromAccuracy(rows.reduce((s, r) => s + r.accuracy * r.moves, 0) / moves);
 }
 
-/** Clock discipline in one timed game, 0–100. */
+/** Clock discipline in one serious (Rapid/Classical) timed game, 0–100. Blitz/Bullet are skipped so fast scrambles never skew clock grades. */
 export function timeScore(game: Pick<GameRecord, 'moveTimes' | 'playerColor' | 'startFen' | 'timeControl' | 'termination' | 'outcome'>): number | null {
+  if (gamePace(game.timeControl) !== 'rapid') return null;
   const [base, inc] = game.timeControl.split('+').map(Number);
   if (!Number.isFinite(base) || base <= 0 || game.moveTimes.length < 20) return null;
   const first = turnOf(game.startFen ?? START_FEN);
@@ -84,7 +86,8 @@ export interface SkillInput {
 export function computeSkills({ profile, games, progress, endgames, openings }: SkillInput): Skill[] {
   const base = fromRating(profile.rating);
   const live = games.filter((g) => !g.deletedAt).sort((a, b) => b.createdAt - a.createdAt);
-  const analysed = live.filter((g) => g.analysis && g.sans.length >= 20).slice(0, 12);
+  const diag = selectDiagnosticGames(live, { minPlies: 20, includeEndgames: true });
+  const analysed = diag.games.slice(0, 12);
 
   const puzzles = progress.filter((p) => p.kind === 'puzzle').length;
 

@@ -75,14 +75,26 @@ describe('games from Chess.com', () => {
     expect(remaining.map((g) => g.createdAt / 1000).sort((a, b) => b - a)).toEqual([1_766_000_500, 1_766_000_400, 1_766_000_300]);
   });
 
-  it('deepScanOnline queues 15 games for diagnosis while keeping only visibleLimit in the waiting review list', async () => {
+  it('deepScanOnline strictly fetches Rapid games (>= 8 min) and skips 3-min Blitz/Bullet for accurate diagnosis', async () => {
+    const rapidGame = (n: number, at: number) =>
+      chessCom(n, at, {
+        pgn: `[Event "Live Chess"]\n[Site "Chess.com"]\n[Date "2026.12.20"]\n[Round "-"]\n[White "SampleHero"]\n[Black "rival${n}"]\n[Result "1-0"]\n[WhiteElo "1184"]\n[BlackElo "1210"]\n[TimeControl "600"]\n[UTCDate "2026.12.20"]\n[UTCTime "18:05:${String(n).padStart(2, '0')}"]\n\n1. e4 {[%clk 0:09:57]} 1... d5 {[%clk 0:09:59]} 2. exd5 {[%clk 0:09:55]} 2... Qxd5 {[%clk 0:09:58]} 1-0\n`,
+        time_control: '600',
+        time_class: 'rapid',
+      });
     answer({
       '/games/archives': months,
-      '/games/2026/12': { games: Array.from({ length: 15 }, (_, i) => chessCom(i + 1, 1_766_000_000 + (i + 1) * 100)) },
+      '/games/2026/12': {
+        games: [
+          ...Array.from({ length: 15 }, (_, i) => rapidGame(i + 1, 1_766_000_000 + (i + 1) * 100)),
+          chessCom(99, 1_766_999_999), // 3-min blitz must be skipped!
+        ],
+      },
     });
     const res = await deepScanOnline('chesscom', 'SampleHero', 15, 3);
     expect(res).toEqual({ found: 15, added: 15, queued: 15 });
     const all = await db.games.toArray();
+    expect(all.every((g) => g.timeControl === '600+0')).toBe(true);
     expect(all.filter((g) => !g.archived)).toHaveLength(3);
     expect(all.filter((g) => g.archived && g.reviewStatus === 'done')).toHaveLength(12);
     expect(await queuedGames()).toHaveLength(15);
@@ -127,7 +139,7 @@ describe('games played since the last visit', () => {
     store.clear();
     vi.stubGlobal('localStorage', { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) });
     vi.stubGlobal('navigator', { onLine: true });
-    profileStore.set({ profile: { ...profileStore.get().profile, settings: { ...DEFAULT_SETTINGS, chesscomUser: 'SampleHero' } } });
+    profileStore.set({ profile: { ...profileStore.get().profile, settings: { ...DEFAULT_SETTINGS, chesscomUser: 'SampleHero', rapidOnlyFetch: false } } });
   });
 
   it('arrive by themselves, and the site is asked at most every quarter of an hour', async () => {

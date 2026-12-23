@@ -53,7 +53,7 @@ export default function StatsPage() {
     <div className="mx-auto w-full max-w-5xl space-y-4 p-4 lg:p-6">
       <PageTitle title="تقدّمك" subtitle="رتبتك، نقاط ضعفك وقوتك، وأين تكسب وتخسر النقاط" />
       <RankCard seconds={seconds} />
-      {insights.games > 0 && <CoachReportCard report={report} showWeek={false} />}
+      {insights.games > 0 && <CoachReportCard report={report} showCycle={false} />}
 
       <Link to="/roadmap" className="card flex min-h-16 items-center gap-3 px-4 transition-colors hover:bg-card-hi">
         <MapIcon size={24} className="shrink-0 text-brand" aria-hidden />

@@ -35,7 +35,7 @@ export function checkNewGames(now = Date.now()): Promise<number> {
       if (!user || !navigator.onLine || !isDue(site, user, now)) continue;
       // Marked before asking, so a site that is down is not asked over and over.
       markChecked(site, user, now);
-      added += await fetchLatest(site, user, settings.fetchCount, undefined, true).then((r) => r.added, () => 0);
+      added += await fetchLatest(site, user, settings.fetchCount, undefined, true, settings.rapidOnlyFetch).then((r) => r.added, () => 0);
     }
     return added;
   })().finally(() => {

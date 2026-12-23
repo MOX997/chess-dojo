@@ -32,6 +32,7 @@ export const DEFAULT_SETTINGS: Settings = {
   chesscomUser: '',
   lichessUser: '',
   fetchCount: 3,
+  rapidOnlyFetch: true,
   tidyGames: true,
   usernames: '',
   llmProvider: 'none',

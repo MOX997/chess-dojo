@@ -4,6 +4,7 @@
  */
 import { db, type GameRecord } from '@/db/dojoDb';
 import { detectSide, parseMany, parsePgn, toGameRecord, type ParsedGame } from './pgn';
+import { gamePace } from './timeControl';
 
 export type Site = 'chesscom' | 'lichess';
 
@@ -46,33 +47,52 @@ const CHESSCOM = 'https://api.chess.com/pub/player/';
 /** A player who took a break still gets their last games, without walking through years of months. */
 const MONTHS_BACK = 12;
 
-/** Chess.com keeps one list per month; walk back from the newest until there are enough games. */
-async function fromChessCom(user: string, count: number, signal?: AbortSignal): Promise<ParsedGame[]> {
+/**
+ * Chess.com keeps one list per month; walk back from the newest until there are enough games.
+ * When `rapidOnly` is true, fetches ONLY Rapid/Classical games (>= 8 min) and skips 3-min Blitz
+ * & Bullet so fast time-scrambles never clutter review or skew the Coach Report.
+ */
+async function fromChessCom(user: string, count: number, signal?: AbortSignal, opts: { rapidOnly?: boolean } = {}): Promise<ParsedGame[]> {
   const base = `${CHESSCOM}${encodeURIComponent(user.toLowerCase())}/games/`;
   const { archives = [] } = (await (await get(`${base}archives`, 'application/json', signal)).json()) as { archives?: string[] };
-  const found: ChessComGame[] = [];
-  for (const url of archives.slice(-MONTHS_BACK).reverse()) {
+  const picked: ParsedGame[] = [];
+  const maxMonths = opts.rapidOnly ? 6 : MONTHS_BACK;
+
+  for (const url of archives.slice(-maxMonths).reverse()) {
     const month = url.match(/\/games\/(\d{4}\/\d{2})$/)?.[1];
     if (!month) continue;
-    const { games = [] } = (await (await get(base + month, 'application/json', signal)).json()) as { games?: ChessComGame[] };
-    found.push(...games.filter((g) => g.pgn && (g.rules ?? 'chess') === 'chess'));
-    if (found.length >= count) break;
-  }
-  const parsed: ParsedGame[] = [];
-  for (const game of found.sort((a, b) => (b.end_time ?? 0) - (a.end_time ?? 0))) {
-    if (parsed.length >= count) break;
+    let games: ChessComGame[] = [];
     try {
-      const one = parsePgn(game.pgn!);
-      parsed.push({ ...one, date: game.end_time ? game.end_time * 1000 : one.date });
-    } catch {
-      /* A game that ended before the first move has nothing to analyse. */
+      const payload = (await (await get(base + month, 'application/json', signal)).json()) as { games?: ChessComGame[] };
+      games = payload.games ?? [];
+    } catch (err) {
+      if (signal?.aborted) throw err;
+      if (picked.length > 0) break;
+      throw err;
     }
+    const standard = games
+      .filter((g) => g.pgn && (g.rules ?? 'chess') === 'chess')
+      .sort((a, b) => (b.end_time ?? 0) - (a.end_time ?? 0));
+
+    for (const game of standard) {
+      try {
+        const one = parsePgn(game.pgn!);
+        const stamped: ParsedGame = { ...one, date: game.end_time ? game.end_time * 1000 : one.date };
+        if (opts.rapidOnly && gamePace(stamped.timeControl) !== 'rapid') continue;
+        picked.push(stamped);
+      } catch {
+        /* A game that ended before the first move has nothing to analyse. */
+      }
+    }
+    if (picked.length >= count) break;
   }
-  return parsed;
+
+  return picked.sort((a, b) => (b.date ?? 0) - (a.date ?? 0)).slice(0, count);
 }
 
-async function fromLichess(user: string, count: number, signal?: AbortSignal): Promise<ParsedGame[]> {
-  const query = new URLSearchParams({ max: String(count), clocks: 'true', perfType: 'bullet,blitz,rapid,classical,correspondence' });
+async function fromLichess(user: string, count: number, signal?: AbortSignal, opts: { rapidOnly?: boolean } = {}): Promise<ParsedGame[]> {
+  const perfType = opts.rapidOnly ? 'rapid,classical,correspondence' : 'bullet,blitz,rapid,classical,correspondence';
+  const query = new URLSearchParams({ max: String(count), clocks: 'true', perfType });
   const text = await (await get(`https://lichess.org/api/games/user/${encodeURIComponent(user)}?${query}`, 'application/x-chess-pgn', signal)).text();
   return parseMany(text).games.slice(0, count);
 }
@@ -98,9 +118,22 @@ export function toRecords(games: readonly ParsedGame[], user: string, site: Site
 }
 
 /** `quiet` marks a check the player did not press a button for: games they deleted then stay deleted. */
-export async function fetchLatest(site: Site, user: string, count: number, signal?: AbortSignal, quiet = false): Promise<FetchedGames> {
-  const games = await (site === 'chesscom' ? fromChessCom : fromLichess)(user, count, signal);
-  if (!games.length) throw new FetchGamesError('الاسم صحيح، لكن لا توجد مباريات شطرنج عادية منتهية.');
+export async function fetchLatest(
+  site: Site,
+  user: string,
+  count: number,
+  signal?: AbortSignal,
+  quiet = false,
+  rapidOnly = false,
+): Promise<FetchedGames> {
+  const games = await (site === 'chesscom' ? fromChessCom : fromLichess)(user, count, signal, { rapidOnly });
+  if (!games.length) {
+    throw new FetchGamesError(
+      rapidOnly
+        ? 'الاسم صحيح، لكن لا توجد مباريات رابيد (10+ دقائق) منتهية مؤخرًا. (مباريات الـ 3 دقائق والبولت مُستبعدة لدقة التقييم)'
+        : 'الاسم صحيح، لكن لا توجد مباريات شطرنج عادية منتهية.',
+    );
+  }
   const records = toRecords(games, user, site);
   const known = await db.games.bulkGet(records.map((r) => r.id));
   const fresh = records.filter((_, i) => !known[i] || ((known[i].deletedAt || known[i].archived) && !quiet));
@@ -109,10 +142,8 @@ export async function fetchLatest(site: Site, user: string, count: number, signa
 }
 
 /**
- * Deep background scan for coach diagnosis: fetches up to `total` (default 15) recent standard games.
- * The newest `visibleLimit` remain in the manual review queue; older games are archived right away
- * with `reviewStatus: 'done'` while still queued for Stockfish analysis so they power Skills,
- * Insights, Mistake Cards, and the Coach Report without cluttering the review list.
+ * Deep background scan for coach diagnosis: strictly fetches up to `total` (default 15) recent
+ * Rapid/Classical (>= 8 min) games — never 3-min Blitz or Bullet — so the Coach Report is 100% accurate.
  */
 export async function deepScanOnline(
   site: Site,
@@ -121,8 +152,10 @@ export async function deepScanOnline(
   visibleLimit = 3,
   signal?: AbortSignal,
 ): Promise<{ found: number; added: number; queued: number }> {
-  const games = await (site === 'chesscom' ? fromChessCom : fromLichess)(user, total, signal);
-  if (!games.length) throw new FetchGamesError('الاسم صحيح، لكن لا توجد مباريات شطرنج عادية منتهية.');
+  const games = await (site === 'chesscom' ? fromChessCom : fromLichess)(user, total, signal, { rapidOnly: true });
+  if (!games.length) {
+    throw new FetchGamesError('لا توجد مباريات رابيد (10+ دقائق) منتهية مؤخرًا للفحص. العب 10+0 أو 10+5 على Chess.com للحصول على تشخيص دقيق.');
+  }
   const records = toRecords(games, user, site);
   const known = await db.games.bulkGet(records.map((r) => r.id));
   const toPut: GameRecord[] = [];

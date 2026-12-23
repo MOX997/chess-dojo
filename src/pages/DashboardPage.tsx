@@ -6,21 +6,27 @@ import { SessionHero } from '@/components/dashboard/SessionHero';
 import { SkillRadar } from '@/components/dashboard/SkillRadar';
 import { Card, Spinner } from '@/components/ui';
 import { warmUpEngine } from '@/engine/stockfishService';
-import { adaptiveForDay, arabicDayIndex, buildCoachReport } from '@/lib/coachReport';
+import { adaptiveForStep, buildCoachReport } from '@/lib/coachReport';
 import { streakOf } from '@/lib/session';
 import { useProfile } from '@/lib/settings';
 import { weakestSkill } from '@/lib/skills';
 
-/** Home: what to do now, personal coach report from your games, how far the road still is, and what waits. */
+/** Home: 7-session progressive cycle, personal coach report from serious games, roadmap, and what waits. */
 export default function DashboardPage() {
   const profile = useProfile();
   const data = useTrainingData();
-  const todayIdx = arabicDayIndex();
-  const [selectedDay, setSelectedDay] = useState<number>(todayIdx);
+  /** null means follow the live current step in the 7-session cycle automatically. */
+  const [pickedStep, setPickedStep] = useState<number | null>(null);
   useEffect(warmUpEngine, []);
   const report = useMemo(() => (data ? buildCoachReport({ profile, ...data }) : null), [data, profile]);
-  const activeAdaptive = useMemo(() => (report ? adaptiveForDay(report, selectedDay) : undefined), [report, selectedDay]);
+  const selectedStep = pickedStep ?? report?.currentStep ?? 0;
+  const activeAdaptive = useMemo(() => (report ? adaptiveForStep(report, selectedStep) : undefined), [report, selectedStep]);
   if (!data || !report) return <Spinner />;
+
+  const selectStep = (stepIndex: number) => {
+    const safe = ((stepIndex % 7) + 7) % 7;
+    setPickedStep(safe === report.currentStep ? null : safe);
+  };
 
   return (
     <div className="mx-auto w-full max-w-6xl p-4 lg:p-6">
@@ -29,12 +35,12 @@ export default function DashboardPage() {
         <SessionHero
           data={data}
           adaptive={activeAdaptive}
-          selectedDay={selectedDay}
-          todayIdx={todayIdx}
-          weekSchedule={report.weekSchedule}
-          onSelectDay={setSelectedDay}
+          selectedStep={selectedStep}
+          currentStep={report.currentStep}
+          cycleNumber={report.cycleNumber}
+          onSelectStep={selectStep}
         />
-        <CoachReportCard report={report} selectedDay={selectedDay} onSelectDay={setSelectedDay} />
+        <CoachReportCard report={report} selectedStep={selectedStep} onSelectStep={selectStep} />
         <div className="grid items-start gap-4 lg:grid-cols-[1.15fr_1fr]">
           <div className="space-y-4">
             <LevelPath rating={profile.rating} />

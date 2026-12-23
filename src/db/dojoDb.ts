@@ -57,6 +57,8 @@ export interface Settings {
   lichessUser: string;
   /** How many of the latest games one press fetches. */
   fetchCount: number;
+  /** Ignore < 8 min Blitz/Bullet games when fetching from Chess.com / Lichess so only serious Rapid games are reviewed. */
+  rapidOnlyFetch: boolean;
   /** Keeps the review list at the last ten analysed games. */
   tidyGames: boolean;
   /** Names used on Chess.com / Lichess, to recognise the player in imported PGN. */
@@ -200,6 +202,10 @@ export interface DailyLog extends Stamped {
   gamesBefore?: number;
   /** The weekly endgame swap happened today, even if later sessions replaced the blocks. */
   endgameDay?: boolean;
+  /** Number of normal (non-replay) 7-step cycle sessions completed today. */
+  cycleCredits?: number;
+  /** True while running a manual replay of a non-current cycle step so finishing it does not skip the next step. */
+  isReplay?: boolean;
 }
 
 export type ProgressKind =

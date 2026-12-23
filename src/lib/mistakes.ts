@@ -3,39 +3,61 @@ import type { SolverResult, SolverTask } from '@/components/tactics/Solver';
 import { db, type GameRecord, type MistakeCard } from '@/db/dojoDb';
 import { acceptableMoves, type AnalyzedMove, type GameAnalysis } from '@/engine/gameAnalyzer';
 import { firstReview, review, type SrsGrade } from './srs';
+import { gamePace, isTimeScramble } from './timeControl';
 
 /** The coach's explanation for one analysed move. */
 export const explainMove = (move: AnalyzedMove) =>
   explainMistake({ fen: move.fen, playedUci: move.uci, best: move.lines[0] ?? { cp: 0, mate: null, pv: [move.bestUci] }, reply: move.reply, ply: move.ply });
 
-/** One card per blunder or miss of the player. Pure, so it can be tested without a database. */
-export function cardsFromAnalysis(game: Pick<GameRecord, 'id' | 'playerColor' | 'presetPlies'>, analysis: GameAnalysis, now = Date.now()): MistakeCard[] {
-  return analysis.moves
-    .filter((m) => m.color === game.playerColor && m.ply > (game.presetPlies ?? 0) && (m.badge === 'blunder' || m.badge === 'miss') && m.bestUci !== m.uci)
-    .map((m) => {
-      const why = explainMove(m);
-      return {
-        id: `${game.id}:${m.ply}`,
-        createdAt: now,
-        updatedAt: now,
-        gameId: game.id,
-        ply: m.ply,
-        fen: m.fen,
-        lastMoveUci: analysis.moves[m.ply - 2]?.uci,
-        playedUci: m.uci,
-        playedSan: m.san,
-        bestUci: m.bestUci,
-        bestSan: m.bestSan,
-        alsoGood: acceptableMoves(m).filter((u) => u !== m.bestUci),
-        pv: m.lines[0]?.pv.slice(0, 6) ?? [m.bestUci],
-        kind: m.badge as 'blunder' | 'miss',
-        winLoss: Math.round(m.loss),
-        motif: why.motif,
-        explanation: why.text,
-        hint: why.hint,
-        srs: firstReview(now),
-      };
-    });
+/**
+ * One card per blunder or miss of the player. Pure, so it can be tested without a database.
+ * Strictly skips Blitz (3–5 min) & Bullet games and acute time-scramble moves so fast-clock
+ * errors never pollute the Mistake Bank or distort Coach Report weaknesses.
+ */
+export function cardsFromAnalysis(
+  game: Pick<GameRecord, 'id' | 'playerColor' | 'presetPlies'> & Partial<Pick<GameRecord, 'timeControl' | 'moveTimes' | 'startFen'>>,
+  analysis: GameAnalysis,
+  now = Date.now(),
+): MistakeCard[] {
+  if (gamePace(game.timeControl) !== 'rapid') return [];
+  const clockGame = {
+    timeControl: game.timeControl ?? '',
+    moveTimes: game.moveTimes ?? [],
+    playerColor: game.playerColor,
+    startFen: game.startFen,
+  };
+  const candidates = analysis.moves.filter(
+    (m) =>
+      m.color === game.playerColor &&
+      m.ply > (game.presetPlies ?? 0) &&
+      (m.badge === 'blunder' || m.badge === 'miss') &&
+      m.bestUci !== m.uci &&
+      !isTimeScramble(clockGame, m.ply),
+  );
+  return candidates.map((m) => {
+    const why = explainMove(m);
+    return {
+      id: `${game.id}:${m.ply}`,
+      createdAt: now,
+      updatedAt: now,
+      gameId: game.id,
+      ply: m.ply,
+      fen: m.fen,
+      lastMoveUci: analysis.moves[m.ply - 2]?.uci,
+      playedUci: m.uci,
+      playedSan: m.san,
+      bestUci: m.bestUci,
+      bestSan: m.bestSan,
+      alsoGood: acceptableMoves(m).filter((u) => u !== m.bestUci),
+      pv: m.lines[0]?.pv.slice(0, 6) ?? [m.bestUci],
+      kind: m.badge as 'blunder' | 'miss',
+      winLoss: Math.round(m.loss),
+      motif: why.motif,
+      explanation: why.text,
+      hint: why.hint,
+      srs: firstReview(now),
+    };
+  });
 }
 
 /** Adds new cards and leaves existing ones (and their schedule) alone. */

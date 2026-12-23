@@ -1,16 +1,19 @@
 /**
- * Personal Chess Coach Diagnosis: turns analysed games (Chess.com, Lichess, and in-app),
- * mistake cards, and skills into:
- *  1) Your #1 weakness to fix first + direct targeted drill
- *  2) Your #1 strength to sharpen into a weapon + concrete growth path
- *  3) Adaptive daily/weekly focus blocks that integrate seamlessly with 30 / 60 / 90m plans
+ * Personal Chess Coach Diagnosis & 7-Session Progressive Cycle:
+ *  1) Diagnoses #1 Weakness (to fix) and #1 Strength (to grow) cleanly from Rapid/serious games
+ *     — protecting the diagnosis from 1-min Bullet & 3-min Blitz time-scramble noise.
+ *  2) Organizes training into a calendar-free 7-session cycle (جلسة 1 → جلسة 7 → الدورة التالية)
+ *     that advances ONLY when you finish a session, so missing 2 days (or a week) never skips
+ *     any pillar and completing all 7 sessions seamlessly starts the next refreshed cycle.
  */
 import { isTacticMotif, MOTIF_AR, type Motif } from '@/coach/motifs';
-import type { BlockKind, GameRecord, MistakeCard, ProgressRecord, UserProfile } from '@/db/dojoDb';
+import type { BlockKind, DailyLog, GameRecord, MistakeCard, ProgressRecord, UserProfile } from '@/db/dojoDb';
 import type { Phase } from './chessUtils';
 import { buildInsights, type Insights, type OpeningRow } from './insights';
 import type { OpeningProgress } from './openings';
+import { cycleCreditsOf } from './session';
 import { computeSkills, SKILL_NAME, strongestSkill, weakestSkill, type Skill, type SkillId } from './skills';
+import { selectDiagnosticGames, type DiagnosticPaceMode } from './timeControl';
 
 export interface CoachFocusItem {
   title: string;
@@ -22,43 +25,58 @@ export interface CoachFocusItem {
   motif?: Motif;
 }
 
-export interface WeekDayFocus {
-  /** 0 = Saturday … 6 = Friday (matches weekStart in session.ts). */
-  dayIndex: number;
-  dayName: string;
+export interface CycleStep {
+  /** 0..6 (الجلسة 1 .. الجلسة 7). */
+  stepIndex: number;
+  /** 1..7 display number. */
+  stepNumber: number;
+  /** "جلسة 1" .. "جلسة 7". */
+  stepName: string;
   tag: 'weakness' | 'core' | 'strength';
   label: string;
   kind: BlockKind;
-  today: boolean;
+  /** Completed earlier in the current 7-session cycle. */
+  done: boolean;
+  /** The active step waiting next in the cycle. */
+  current: boolean;
 }
 
 export interface AdaptiveHints {
-  /** Primary daily focus block (replaces generic filler in 30m & 60m, and leads 90m). */
+  /** Primary focus block (fills the rotating slot in 30m, 60m, and 90m). */
   focusKind: BlockKind;
-  /** Secondary skill-building block for 90m (and alternating days). */
+  /** Secondary skill-building block for 60m/90m when primary already exists in the base plan. */
   extraKind: BlockKind;
   /** Whether today's tactics block should pre-filter to a leaking motif from real games. */
   tacticMotif?: Motif;
-  /** Whether a 1000+ player needs a quick hanging-piece vision drill because of blunders. */
+  /** Whether a 1000+ player needs a hanging-piece vision drill because of blunders. */
   hangingAlert: boolean;
-  /** One-line Arabic explanation shown on the daily session hero. */
+  /** One-line Arabic explanation shown on the session hero. */
   reason: string;
 }
 
 export interface CoachReport {
   analysedGames: number;
   onlineGames: number;
+  /** How games were filtered for pace (rapid_only protects against 3-min Blitz distortion). */
+  paceMode: DiagnosticPaceMode;
+  /** Count of Bullet / Blitz games excluded from diagnosis so they don't skew accuracy/weakness. */
+  excludedFastGames: number;
+  /** Current 7-session cycle number (1, 2, 3…). */
+  cycleNumber: number;
+  /** Active step index (0..6) inside the current cycle. */
+  currentStep: number;
+  /** Total normal cycle sessions completed across history. */
+  completedSessions: number;
   skills: Skill[];
   insights: Insights;
   weakness: CoachFocusItem | null;
   strength: CoachFocusItem | null;
   bestOpening: OpeningRow | null;
   weakOpening: OpeningRow | null;
-  weekSchedule: WeekDayFocus[];
+  cycleSchedule: CycleStep[];
   adaptive: AdaptiveHints;
 }
 
-const WEEK_DAYS = ['السبت', 'الأحد', 'الإثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة'] as const;
 const PHASE_AR: Record<Phase, string> = { opening: 'الافتتاح', middlegame: 'وسط المباراة', endgame: 'النهاية' };
 
 const SKILL_FIX: Record<SkillId, { blockKind: BlockKind; route: string; action: string; tip: string }> = {
@@ -143,19 +161,29 @@ export interface CoachReportInput {
   profile: Pick<UserProfile, 'rating' | 'tacticsRating'>;
   games: readonly GameRecord[];
   cards: readonly MistakeCard[];
+  logs?: readonly DailyLog[];
   progress: readonly ProgressRecord[];
   endgames: ReadonlyMap<string, { solved: boolean }>;
   openings: ReadonlyMap<string, OpeningProgress>;
-  now?: number;
 }
 
-/** Saturday = 0 … Friday = 6. */
-export const arabicDayIndex = (now = Date.now()): number => (new Date(now).getDay() + 1) % 7;
+const KIND_LABEL: Record<BlockKind, string> = {
+  vision: 'معلّقة',
+  tactics: 'تكتيك',
+  calculation: 'حساب',
+  strategy: 'استراتيجية',
+  openings: 'افتتاح',
+  endgames: 'نهايات',
+  masters: 'أساتذة',
+  play: 'تطبيق',
+  review: 'مراجعة',
+};
 
-export function buildCoachReport({ profile, games, cards, progress, endgames, openings, now = Date.now() }: CoachReportInput): CoachReport {
+export function buildCoachReport({ profile, games, cards, logs = [], progress, endgames, openings }: CoachReportInput): CoachReport {
   const skills = computeSkills({ profile, games, progress, endgames, openings });
   const insights = buildInsights(games, cards);
-  const analysed = games.filter((g) => !g.deletedAt && g.analysis && g.source !== 'endgame' && g.sans.length >= 10);
+  const diag = selectDiagnosticGames(games, { minPlies: 10 });
+  const analysed = diag.games;
   const onlineGames = analysed.filter((g) => Boolean(g.site)).length;
 
   const weakSkill = weakestSkill(skills);
@@ -175,7 +203,7 @@ export function buildCoachReport({ profile, games, cards, progress, endgames, op
   const weakOpening =
     qualifiedOpenings
       .filter((o) => o.score <= 0.42)
-      .sort((a, b) => a.score - b.score || a.accuracy - b.accuracy || b.games - a.games)[0] ?? null;
+      .sort((a, b) => a.score - b.score || a.accuracy - b.accuracy || a.games - b.games)[0] ?? null;
 
   // --- 1. Diagnose #1 Weakness ---
   let weakness: CoachFocusItem | null = null;
@@ -282,100 +310,105 @@ export function buildCoachReport({ profile, games, cards, progress, endgames, op
     };
   }
 
-  // --- 3. Build 7-day Progressive Weekly Plan (65% Weakness/Core + 25% Strength Growth) ---
-  const todayIdx = arabicDayIndex(now);
-  const weakKind: BlockKind = weakness?.blockKind ?? (profile.rating >= 1000 ? 'strategy' : 'tactics');
-  const strengthKind: BlockKind = strength?.blockKind ?? (profile.rating >= 1200 ? 'masters' : 'calculation');
+  // --- 3. Calendar-Free 7-Session Progressive Cycle (advances ONLY when you finish a session!) ---
+  const completedSessions = logs.reduce((sum, l) => sum + cycleCreditsOf(l), 0);
+  const cycleNumber = Math.floor(completedSessions / 7) + 1;
+  const currentStep = completedSessions % 7;
+
+  const weakKind: BlockKind = weakness?.blockKind ?? (profile.rating >= 1000 ? 'vision' : 'tactics');
+  const strengthKind: BlockKind = strength?.blockKind ?? (profile.rating >= 1000 ? 'masters' : 'calculation');
   const weakClean: BlockKind = weakKind === 'tactics' ? (hangingAlert ? 'vision' : 'calculation') : weakKind;
 
-  const KIND_LABEL: Record<BlockKind, string> = {
-    vision: 'قطع معلّقة',
-    tactics: 'تكتيك وحساب',
-    calculation: 'حساب وتصوّر',
-    strategy: 'استراتيجية',
-    openings: 'افتتاحيات',
-    endgames: 'نهايات',
-    masters: 'أدوار الأساتذة',
-    play: 'مباراة',
-    review: 'مراجعة',
-  };
-
-  // Rotating 7-day spine: Weakness appears 2x/week, Core pillars fill 3–4 days, Strength growth gets 1–2 days.
-  const rawDays: { tag: WeekDayFocus['tag']; kind: BlockKind }[] = [
-    { tag: 'weakness', kind: weakClean }, // Saturday: attack #1 weakness fresh
-    { tag: 'core', kind: 'openings' }, // Sunday: openings
-    { tag: 'core', kind: profile.rating >= 1000 ? 'strategy' : 'endgames' }, // Monday: strategy / endgames
-    { tag: 'weakness', kind: weakClean === 'endgames' ? 'calculation' : weakClean }, // Tuesday: reinforce weakness
-    { tag: 'core', kind: 'endgames' }, // Wednesday: endgames SRS
-    { tag: 'strength', kind: strengthKind }, // Thursday: sharpen your #1 strength!
-    { tag: 'core', kind: profile.rating >= 1000 ? 'calculation' : 'openings' }, // Friday: calculation & review
+  const rawSteps: { tag: CycleStep['tag']; kind: BlockKind }[] = [
+    { tag: 'weakness', kind: weakClean }, // Session 1: attack #1 weakness fresh
+    { tag: 'core', kind: 'openings' }, // Session 2: openings & lines
+    { tag: 'core', kind: profile.rating >= 1000 ? 'strategy' : 'endgames' }, // Session 3: middlegame strategy / endgames
+    { tag: 'weakness', kind: weakClean === 'strategy' || weakClean === 'endgames' ? 'calculation' : weakClean }, // Session 4: reinforce weakness
+    { tag: 'core', kind: 'endgames' }, // Session 5: endgames SRS
+    { tag: 'strength', kind: strengthKind }, // Session 6: grow your #1 strength into a weapon
+    { tag: 'core', kind: profile.rating >= 1000 ? 'calculation' : 'openings' }, // Session 7: calculation & deep review
   ];
 
-  const weekSchedule: WeekDayFocus[] = rawDays.map((d, dayIndex) => ({
-    dayIndex,
-    dayName: WEEK_DAYS[dayIndex],
-    tag: d.tag,
-    kind: d.kind,
-    label: KIND_LABEL[d.kind],
-    today: dayIndex === todayIdx,
+  const cycleSchedule: CycleStep[] = rawSteps.map((s, stepIndex) => ({
+    stepIndex,
+    stepNumber: stepIndex + 1,
+    stepName: `جلسة ${stepIndex + 1}`,
+    tag: s.tag,
+    kind: s.kind,
+    label: KIND_LABEL[s.kind],
+    done: stepIndex < currentStep,
+    current: stepIndex === currentStep,
   }));
 
-  const todaySlot = weekSchedule[todayIdx];
-  const secondarySlot = weekSchedule[(todayIdx + 2) % 7];
   const trainableMotif = topMotif && isTacticMotif(topMotif.motif) ? topMotif.motif : undefined;
-
-  let reason: string;
-  if (weakness && todaySlot.tag === 'weakness') {
-    reason = `مركّزة اليوم على علاج أضعف نقطة عندك: ${weakness.title}`;
-  } else if (strength && todaySlot.tag === 'strength') {
-    reason = `يوم تنمية نقطة قوتك: ${strength.title} لتحويلها لسلاحك`;
-  } else if (weakness) {
-    reason = `خطة اليوم المتوالية: ${todaySlot.label} + استمرار علاج ${weakness.title}`;
-  } else {
-    reason = `خطة اليوم المتوالية: ${todaySlot.label} وتكتيك ومباراة ومراجعة`;
-  }
-
-  const adaptive: AdaptiveHints = {
-    focusKind: todaySlot.kind,
-    extraKind: secondarySlot.kind === todaySlot.kind ? (todaySlot.kind === 'strategy' ? 'calculation' : 'strategy') : secondarySlot.kind,
-    tacticMotif: trainableMotif,
-    hangingAlert,
-    reason,
-  };
+  const baseHints = buildStepHints(cycleSchedule, currentStep, weakness, strength, trainableMotif, hangingAlert, false);
 
   return {
     analysedGames: analysed.length,
     onlineGames,
+    paceMode: diag.mode,
+    excludedFastGames: diag.excludedFastCount,
+    cycleNumber,
+    currentStep,
+    completedSessions,
     skills,
     insights,
     weakness,
     strength,
     bestOpening,
     weakOpening,
-    weekSchedule,
-    adaptive,
+    cycleSchedule,
+    adaptive: baseHints,
   };
 }
 
-/** Builds the exact AdaptiveHints for any chosen day of the week (today, yesterday, or any day in the 7-day strip). */
-export function adaptiveForDay(report: CoachReport, dayIndex: number): AdaptiveHints {
-  const safeIdx = ((dayIndex % 7) + 7) % 7;
-  const slot = report.weekSchedule[safeIdx];
-  if (!slot || slot.today) return report.adaptive;
-  const secondary = report.weekSchedule[(safeIdx + 2) % 7];
+function buildStepHints(
+  schedule: readonly CycleStep[],
+  stepIndex: number,
+  weakness: CoachFocusItem | null,
+  strength: CoachFocusItem | null,
+  tacticMotif: Motif | undefined,
+  hangingAlert: boolean,
+  isCustomStep: boolean,
+): AdaptiveHints {
+  const safeIdx = ((stepIndex % 7) + 7) % 7;
+  const slot = schedule[safeIdx];
+  const secondary = schedule[(safeIdx + 2) % 7];
   const extraKind = secondary.kind === slot.kind ? (slot.kind === 'strategy' ? 'calculation' : 'strategy') : secondary.kind;
+
   let reason: string;
-  if (report.weakness && slot.tag === 'weakness') {
-    reason = `جلسة ${slot.dayName}: علاج أضعف نقطة عندك (${report.weakness.title})`;
-  } else if (report.strength && slot.tag === 'strength') {
-    reason = `جلسة ${slot.dayName}: تنمية نقطة قوتك (${report.strength.title})`;
+  if (weakness && slot.tag === 'weakness') {
+    reason = isCustomStep
+      ? `${slot.stepName}: علاج أضعف نقطة عندك (${weakness.title})`
+      : `${slot.stepName}: مركّزة على علاج أضعف نقطة عندك (${weakness.title})`;
+  } else if (strength && slot.tag === 'strength') {
+    reason = `${slot.stepName}: تنمية نقطة قوتك (${strength.title}) لتحويلها لسلاحك`;
+  } else if (weakness) {
+    reason = `${slot.stepName}: محور «${slot.label}» + استمرار علاج ${weakness.title}`;
   } else {
-    reason = `جلسة ${slot.dayName}: محور «${slot.label}» + تكتيك وتطبيق ومراجعة`;
+    reason = `${slot.stepName}: محور «${slot.label}» + تكتيك وتطبيق ومراجعة`;
   }
+
   return {
-    ...report.adaptive,
     focusKind: slot.kind,
     extraKind,
+    tacticMotif,
+    hangingAlert,
     reason,
   };
+}
+
+/** Builds the exact AdaptiveHints for any chosen step (0..6) in the 7-session cycle. */
+export function adaptiveForStep(report: CoachReport, stepIndex: number): AdaptiveHints {
+  const safeIdx = ((stepIndex % 7) + 7) % 7;
+  if (safeIdx === report.currentStep) return report.adaptive;
+  return buildStepHints(
+    report.cycleSchedule,
+    safeIdx,
+    report.weakness,
+    report.strength,
+    report.adaptive.tacticMotif,
+    report.adaptive.hangingAlert,
+    true,
+  );
 }

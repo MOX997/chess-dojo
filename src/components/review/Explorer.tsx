@@ -21,6 +21,7 @@ import { useBoardKeys } from '@/lib/hooks';
 import { explainMove } from '@/lib/mistakes';
 import { useSettings } from '@/lib/settings';
 import { playSound, soundForSan } from '@/lib/soundManager';
+import { isTimeScramble } from '@/lib/timeControl';
 import type { PlayPreset } from '@/pages/PlayPage';
 import { EvalGraph } from './EvalGraph';
 import { SummaryCard } from './SummaryCard';
@@ -242,6 +243,11 @@ export function Explorer({ game, analysis, initialPly }: { game: GameRecord; ana
                     <span className="num ltr ms-auto text-sm text-mute">{formatScore(current.evalAfter)}</span>
                   </div>
                   {why && current.color !== game.playerColor && <p className="text-sm text-mute">نقلة خصمك، والشرح من جهته هو:</p>}
+                  {why && current.color === game.playerColor && isTimeScramble(game, current.ply) && (
+                    <p className="mb-2 rounded-lg bg-gold/14 px-2.5 py-1.5 text-xs font-semibold text-gold">
+                      ضغط وقت: حدث هذا الخطأ في وقت ضيّق (مباراة سريعة)، لذلك استبعده المدرب من بنك أخطائك حتى لا يشوّش تقييم مستواك الحقيقي.
+                    </p>
+                  )}
                   <p className="text-[15px] leading-relaxed">{why ? <CoachText text={why.text} /> : praiseFor(current.badge)}</p>
                   <MasterComment
                     key={current.ply}

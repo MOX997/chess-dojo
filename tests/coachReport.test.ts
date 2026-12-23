@@ -1,17 +1,32 @@
 import 'fake-indexeddb/auto';
 import { describe, expect, it } from 'vitest';
-import { db, type GameRecord, type MistakeCard } from '@/db/dojoDb';
+import { db, type DailyLog, type GameRecord, type MistakeCard } from '@/db/dojoDb';
 import { analyzeGame, type GameAnalysis } from '@/engine/gameAnalyzer';
-import { adaptiveForDay, buildCoachReport } from '@/lib/coachReport';
+import { adaptiveForStep, buildCoachReport } from '@/lib/coachReport';
+import { cardsFromAnalysis } from '@/lib/mistakes';
 import { blockTarget } from '@/lib/plan';
-import { planFor, sessionsDone, sessionStore, setActiveAdaptive, startDayPlan, startSession } from '@/lib/session';
+import { weekActivity } from '@/lib/roadmap';
+import { cycleCreditsOf, nextBlock, planFor, sessionsDone, sessionStore, setActiveAdaptive, startDayPlan, startSession } from '@/lib/session';
 import { normalizeSessionMode } from '@/lib/settings';
+import { timeScore } from '@/lib/skills';
 import { newCard } from '@/lib/srs';
 import { buildThematicScenarios } from '@/lib/thematicPlay';
+import { gamePace, isTimeScramble, remainingClockSec, selectDiagnosticGames } from '@/lib/timeControl';
 
 const EMPTY_BADGES = { brilliant: 0, great: 0, best: 0, excellent: 0, good: 0, book: 0, inaccuracy: 0, mistake: 0, miss: 0, blunder: 0 };
 
-function makeAnalysedGame(id: string, opts: { openingAcc: number; middleAcc: number; endAcc: number; blunders: number; outcome: 'win' | 'loss' | 'draw'; opening: string }): GameRecord {
+function makeAnalysedGame(
+  id: string,
+  opts: {
+    openingAcc: number;
+    middleAcc: number;
+    endAcc: number;
+    blunders: number;
+    outcome: 'win' | 'loss' | 'draw';
+    opening: string;
+    timeControl?: string;
+  },
+): GameRecord {
   const sideStats = {
     accuracy: (opts.openingAcc + opts.middleAcc + opts.endAcc) / 3,
     acpl: 45,
@@ -44,7 +59,7 @@ function makeAnalysedGame(id: string, opts: { openingAcc: number; middleAcc: num
     white: 'MOX',
     black: 'Rival',
     playerColor: 'w',
-    timeControl: '600+5',
+    timeControl: opts.timeControl ?? '600+5',
     sans: Array(32).fill('e4'),
     moveTimes: [],
     result: opts.outcome === 'win' ? '1-0' : opts.outcome === 'loss' ? '0-1' : '1/2-1/2',
@@ -56,12 +71,12 @@ function makeAnalysedGame(id: string, opts: { openingAcc: number; middleAcc: num
   };
 }
 
-function makeCard(id: string, motif: MistakeCard['motif']): MistakeCard {
+function makeCard(id: string, motif: MistakeCard['motif'], gameId = 'g1'): MistakeCard {
   const now = Date.now();
   return {
     id,
     createdAt: now,
-    gameId: 'g1',
+    gameId,
     ply: 14,
     fen: 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1',
     playedUci: 'd1h5',
@@ -80,8 +95,23 @@ function makeCard(id: string, motif: MistakeCard['motif']): MistakeCard {
   };
 }
 
-describe('personal Chess.com coach report and adaptive 30/60/90 plans', () => {
-  it('diagnoses distinct weakness and strength from analysed Chess.com games', () => {
+function makeLog(id: string, patch: Partial<DailyLog> = {}): DailyLog {
+  return {
+    id,
+    mode: 60,
+    blocks: [],
+    current: 0,
+    totalSec: 1200,
+    completed: true,
+    round: 1,
+    gameIds: [],
+    updatedAt: Date.now(),
+    ...patch,
+  };
+}
+
+describe('personal Chess.com coach report, 7-session cycle & 3-min blitz protection', () => {
+  it('diagnoses distinct weakness and strength from analysed Rapid games and exposes a 7-session cycle', () => {
     const games = [
       makeAnalysedGame('g1', { openingAcc: 89, middleAcc: 74, endAcc: 58, blunders: 1, outcome: 'win', opening: 'الافتتاح الإيطالي' }),
       makeAnalysedGame('g2', { openingAcc: 86, middleAcc: 72, endAcc: 55, blunders: 1, outcome: 'win', opening: 'الافتتاح الإيطالي' }),
@@ -93,24 +123,169 @@ describe('personal Chess.com coach report and adaptive 30/60/90 plans', () => {
       profile: { rating: 1150, tacticsRating: 1200 },
       games,
       cards,
+      logs: [],
       progress: [],
       endgames: new Map(),
       openings: new Map(),
-      now: new Date(2026, 11, 26, 12).getTime(), // Saturday -> weakness day
     });
 
     expect(report.analysedGames).toBe(4);
     expect(report.onlineGames).toBe(4);
+    expect(report.paceMode).toBe('rapid_only');
+    expect(report.excludedFastGames).toBe(0);
     expect(report.weakness).not.toBeNull();
     expect(report.strength).not.toBeNull();
     expect(report.weakness?.skillId).not.toBe(report.strength?.skillId);
     expect(report.bestOpening?.name).toBe('الافتتاح الإيطالي');
     expect(report.adaptive.tacticMotif).toBe('fork');
-    expect(report.weekSchedule).toHaveLength(7);
-    expect(report.weekSchedule.filter((d) => d.today)).toHaveLength(1);
+    expect(report.cycleNumber).toBe(1);
+    expect(report.currentStep).toBe(0);
+    expect(report.cycleSchedule).toHaveLength(7);
+    expect(report.cycleSchedule.filter((s) => s.current)).toHaveLength(1);
+    expect(report.cycleSchedule[0].current).toBe(true);
   });
 
-  it('routes hanging-piece blunders to the vision hanging scanner', () => {
+  it('advances the 7-session cycle ONLY when sessions are completed and rolls over to Cycle 2 after 7 sessions', async () => {
+    const base = {
+      profile: { rating: 1150, tacticsRating: 1150 },
+      games: [],
+      cards: [],
+      progress: [],
+      endgames: new Map(),
+      openings: new Map(),
+    };
+
+    // 2 completed sessions -> stays on Step 2 (الجلسة 3) even if user skips days
+    const r2 = buildCoachReport({ ...base, logs: [makeLog('2026-12-10', { cycleCredits: 1 }), makeLog('2026-12-15', { cycleCredits: 1 })] });
+    expect(r2.cycleNumber).toBe(1);
+    expect(r2.currentStep).toBe(2);
+    expect(r2.cycleSchedule.filter((s) => s.done)).toHaveLength(2);
+    expect(r2.cycleSchedule[2].current).toBe(true);
+
+    // 7 completed sessions -> rolls over to Cycle 2, Step 0 (الجلسة 1)
+    const r7 = buildCoachReport({ ...base, logs: [makeLog('2026-12-10', { cycleCredits: 4 }), makeLog('2026-12-15', { cycleCredits: 3 })] });
+    expect(r7.cycleNumber).toBe(2);
+    expect(r7.currentStep).toBe(0);
+    expect(r7.cycleSchedule.every((s) => !s.done)).toBe(true);
+    expect(r7.cycleSchedule[0].current).toBe(true);
+
+    // Replaying an earlier step via startDayPlan(..., true) does NOT advance cycleCredits when finished
+    sessionStore.set({
+      log: makeLog(new Date().toLocaleDateString('en-CA'), { completed: true, round: 1, cycleCredits: 1 }),
+      running: false,
+    });
+    const prev = adaptiveForStep(r2, 1);
+    expect(prev.reason).toContain('جلسة 2');
+    const replayed = await startDayPlan(60, prev, true);
+    expect(replayed.isReplay).toBe(true);
+    expect(cycleCreditsOf(replayed)).toBe(1);
+    expect(sessionsDone(replayed)).toBe(1);
+    while (nextBlock()) {
+      /* finish every block of the replayed session */
+    }
+    expect(cycleCreditsOf(sessionStore.get().log)).toBe(1); // replay did NOT skip real next step!
+  });
+
+  it('protects Coach Report, Skills, Insights, and Mistake Bank from 3-min Blitz & 1-min Bullet distortion', () => {
+    expect(gamePace('60+0')).toBe('bullet');
+    expect(gamePace('120+1')).toBe('bullet');
+    expect(gamePace('180+0')).toBe('blitz');
+    expect(gamePace('180+2')).toBe('blitz');
+    expect(gamePace('300+0')).toBe('blitz');
+    expect(gamePace('600+0')).toBe('rapid');
+    expect(gamePace('600+5')).toBe('rapid');
+    expect(gamePace('')).toBe('rapid');
+
+    // Time-scramble detection on a 3-min (180+0) game
+    const moveTimes = Array(30).fill(11_500); // 15 white moves * 11.5s = 172.5s spent -> ~7.5s left before ply 31!
+    const blitzGame = { timeControl: '180+0', moveTimes: [...moveTimes, 1000], playerColor: 'w' as const, startFen: undefined };
+    expect(remainingClockSec(blitzGame, 1)).toBe(180);
+    expect(remainingClockSec(blitzGame, 31)!).toBeLessThan(15);
+    expect(isTimeScramble(blitzGame, 5)).toBe(false);
+    expect(isTimeScramble(blitzGame, 31)).toBe(true);
+    expect(timeScore({ ...blitzGame, termination: 'time', outcome: 'loss' })).toBeNull();
+
+    // When 3+ Rapid games exist, 3-min Blitz & 1-min Bullet chaos are excluded from Coach Report
+    const games = [
+      makeAnalysedGame('r1', { openingAcc: 86, middleAcc: 82, endAcc: 58, blunders: 0, outcome: 'win', opening: 'الافتتاح الإيطالي', timeControl: '600+5' }),
+      makeAnalysedGame('r2', { openingAcc: 85, middleAcc: 80, endAcc: 55, blunders: 1, outcome: 'win', opening: 'الافتتاح الإيطالي', timeControl: '600+0' }),
+      makeAnalysedGame('r3', { openingAcc: 84, middleAcc: 79, endAcc: 56, blunders: 0, outcome: 'draw', opening: 'الافتتاح الإيطالي', timeControl: '900+10' }),
+      // Chaotic 3-min & 1-min games full of blunders
+      makeAnalysedGame('b1', { openingAcc: 40, middleAcc: 30, endAcc: 20, blunders: 9, outcome: 'loss', opening: 'الدفاع الصقلي', timeControl: '180+0' }),
+      makeAnalysedGame('b2', { openingAcc: 35, middleAcc: 25, endAcc: 15, blunders: 11, outcome: 'loss', opening: 'الدفاع الصقلي', timeControl: '60+0' }),
+    ];
+    const cards = [
+      makeCard('bc1', 'hangingPiece', 'b1'),
+      makeCard('bc2', 'hangingPiece', 'b1'),
+      makeCard('bc3', 'hangingPiece', 'b2'),
+      makeCard('rc1', 'fork', 'r2'),
+    ];
+    const diag = selectDiagnosticGames(games);
+    expect(diag.mode).toBe('rapid_only');
+    expect(diag.excludedFastCount).toBe(2);
+    expect(diag.games.map((g) => g.id)).toEqual(['r1', 'r2', 'r3']);
+
+    const report = buildCoachReport({
+      profile: { rating: 1200, tacticsRating: 1200 },
+      games,
+      cards,
+      progress: [],
+      endgames: new Map(),
+      openings: new Map(),
+    });
+    expect(report.paceMode).toBe('rapid_only');
+    expect(report.excludedFastGames).toBe(2);
+    expect(report.analysedGames).toBe(3);
+    // Mistake cards from excluded blitz/bullet games must not hijack top motif!
+    expect(report.insights.motifs.map((m) => m.motif)).toEqual(['fork']);
+    expect(report.adaptive.hangingAlert).toBe(false);
+  });
+
+  it('skips bullet & time-scramble moves when creating mistake cards', () => {
+    const fakeMove = (ply: number) => ({
+      ply,
+      color: 'w' as const,
+      san: 'Qh5',
+      uci: 'd1h5',
+      fen: 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 1',
+      lines: [{ cp: 50, mate: null, pv: ['g1f3'] }],
+      reply: { cp: 400, mate: null, pv: ['g7g6'] },
+      bestUci: 'g1f3',
+      bestSan: 'Nf3',
+      evalBefore: { cp: 50, mate: null },
+      evalAfter: { cp: -400, mate: null },
+      winBefore: 55,
+      winAfter: 15,
+      loss: 40,
+      cpl: 450,
+      accuracy: 20,
+      badge: 'blunder' as const,
+      phase: 'middlegame' as const,
+    });
+    const analysis = {
+      version: 1 as const,
+      depth: 12,
+      at: Date.now(),
+      startFen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1',
+      finalFen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1',
+      moves: [fakeMove(3), fakeMove(31)],
+      white: {} as never,
+      black: {} as never,
+      opening: null,
+      critical: [3, 31],
+    };
+
+    // Bullet and 3-min Blitz produce 0 mistake cards; Rapid skips acute time-scramble moves (<20s left)
+    expect(cardsFromAnalysis({ id: 'bul', playerColor: 'w', timeControl: '60+0', moveTimes: [] }, analysis)).toHaveLength(0);
+    expect(cardsFromAnalysis({ id: 'blz', playerColor: 'w', timeControl: '180+0', moveTimes: [] }, analysis)).toHaveLength(0);
+
+    // Rapid 10+0 keeps calm early move (ply 3) and skips acute time-scramble move (ply 31, <20s left)
+    const rapidTimes = [...Array(30).fill(39_500), 1000]; // 15 white moves * 39.5s = 592.5s -> 7.5s left before ply 31
+    const cards = cardsFromAnalysis({ id: 'rap', playerColor: 'w', timeControl: '600+0', moveTimes: rapidTimes }, analysis);
+    expect(cards.map((c) => c.ply)).toEqual([3]);
+  });
+
+  it('routes hanging-piece blunders to the vision hanging scanner and floors activity minutes cleanly', () => {
     const games = [
       makeAnalysedGame('g1', { openingAcc: 80, middleAcc: 70, endAcc: 72, blunders: 5, outcome: 'loss', opening: 'الافتتاح الإيطالي' }),
       makeAnalysedGame('g2', { openingAcc: 82, middleAcc: 71, endAcc: 74, blunders: 4, outcome: 'loss', opening: 'الافتتاح الإيطالي' }),
@@ -127,6 +302,10 @@ describe('personal Chess.com coach report and adaptive 30/60/90 plans', () => {
     });
     expect(report.adaptive.hangingAlert).toBe(true);
     expect(report.weakness?.route).toBe('/vision?tab=hanging');
+
+    // 580s (9m40s) must show 9 minutes (not 10 without a streak checkmark!)
+    const activity = weekActivity([makeLog('2026-12-22', { totalSec: 580, completed: false })], ['2026-12-22']);
+    expect(activity[0]).toEqual({ id: '2026-12-22', minutes: 9, counted: false });
   });
 
   it('refreshes an unstarted placeholder log with adaptive coach blocks and shares active adaptive hints', async () => {
@@ -186,12 +365,12 @@ describe('personal Chess.com coach report and adaptive 30/60/90 plans', () => {
     expect(p.board?.fen).toBeTruthy();
   });
 
-  it('builds rich Thematic Sparring scenarios (opening, strategy, Chess.com revenge, endgame) and supports previous-day replay', async () => {
+  it('builds rich Thematic Sparring scenarios and classifies custom-FEN middlegames accurately', async () => {
     await db.mistakeCards.clear();
     await db.games.clear();
     const g = makeAnalysedGame('chesscom1', { openingAcc: 80, middleAcc: 64, endAcc: 70, blunders: 2, outcome: 'loss', opening: 'الافتتاح الإيطالي' });
     await db.games.put(g);
-    await db.mistakeCards.put({ ...makeCard('revenge1', 'fork'), gameId: 'chesscom1' });
+    await db.mistakeCards.put({ ...makeCard('revenge1', 'fork', 'chesscom1') });
 
     const scenarios = await buildThematicScenarios({ focusKind: 'strategy', extraKind: 'openings', hangingAlert: false, reason: 'strategy day' });
     expect(scenarios.map((s) => s.kind)).toEqual(['strategy', 'opening', 'mistake', 'endgame']);
@@ -200,40 +379,6 @@ describe('personal Chess.com coach report and adaptive 30/60/90 plans', () => {
     expect(scenarios[2].badge).toContain('Chess.com');
     expect(scenarios.every((s) => s.goals.length > 0)).toBe(true);
 
-    // Previous-day navigation & Round-1 replay preserve today's completed session count & training time
-    sessionStore.set({
-      log: {
-        id: new Date().toLocaleDateString('en-CA'),
-        mode: 60,
-        blocks: planFor(60, false, 1150),
-        current: 4,
-        totalSec: 1800,
-        completed: true,
-        round: 1,
-        gameIds: ['g1'],
-        updatedAt: Date.now(),
-      },
-      running: false,
-    });
-    const report = buildCoachReport({
-      profile: { rating: 1150, tacticsRating: 1150 },
-      games: [g],
-      cards: [],
-      progress: [],
-      endgames: new Map(),
-      openings: new Map(),
-      now: new Date(2026, 11, 23, 12).getTime(), // Wednesday = dayIndex 4
-    });
-    const yesterday = adaptiveForDay(report, 3); // Tuesday
-    expect(yesterday.reason).toContain('الثلاثاء');
-    const replayed = await startDayPlan(60, yesterday);
-    expect(replayed.blocks.reduce((s, b) => s + b.targetSec, 0)).toBe(3600);
-    expect(replayed.blocks).toHaveLength(5);
-    expect(replayed.totalSec).toBe(1800);
-    expect(sessionsDone(replayed)).toBe(1);
-  });
-
-  it('classifies custom-FEN middlegame thematic games as middlegame (not opening)', async () => {
     const stubEngine = {
       search: async () => ({
         bestMove: 'e4e5',
@@ -241,13 +386,8 @@ describe('personal Chess.com coach report and adaptive 30/60/90 plans', () => {
         lines: [{ rank: 1, depth: 10, cp: 30, mate: null, pv: ['e4e5'] }],
       }),
     };
-    // Move 18 middlegame position with full queens & rooks
     const middlegameFen = 'r2q1rk1/ppp2ppp/2np1n2/2b1p3/2B1P1b1/2PP1N2/PP3PPP/RNBQR1K1 w - - 2 18';
-    const res = await analyzeGame(
-      stubEngine as never,
-      { startFen: middlegameFen, sans: ['h3', 'Bh5'], playerColor: 'w' },
-      { depth: 10 },
-    );
+    const res = await analyzeGame(stubEngine as never, { startFen: middlegameFen, sans: ['h3', 'Bh5'], playerColor: 'w' }, { depth: 10 });
     expect(res).not.toBeNull();
     expect(res!.moves).toHaveLength(2);
     expect(res!.moves[0].phase).toBe('middlegame');

@@ -159,10 +159,10 @@ export function planFor(mode: SessionMode, endgameDay: boolean, rating: number, 
   });
 }
 
-/** Blocks of session number `round` of the day. Round 1 is the daily session. */
+/** Blocks of session number `round` of the day. When an adaptive cycle step is provided, every session follows the 7-step cycle. */
 export function planForRound(mode: SessionMode, round: number, endgameDay: boolean, rating: number, adaptive?: AdaptiveHints): SessionBlock[] {
   const safeMode = normalizeSessionMode(mode);
-  if (round <= 1) return planFor(safeMode, endgameDay, rating, adaptive);
+  if (round <= 1 || adaptive) return planFor(safeMode, endgameDay, rating, adaptive);
   const plan = EXTRA_PLANS[(round - 2) % EXTRA_PLANS.length];
   return plan.map(([kind, minutes]) => ({
     kind,
@@ -177,6 +177,12 @@ export const roundOf = (log: Pick<DailyLog, 'round'> | null): number => log?.rou
 
 /** Sessions finished today, the daily one included. */
 export const sessionsDone = (log: Pick<DailyLog, 'round' | 'completed'> | null): number => (log ? roundOf(log) - 1 + (log.completed ? 1 : 0) : 0);
+
+/** Normal (non-replay) 7-step cycle sessions completed in this log (backward-compatible with older logs). */
+export const cycleCreditsOf = (log: Pick<DailyLog, 'round' | 'completed' | 'cycleCredits' | 'deletedAt'> | null): number => {
+  if (!log || log.deletedAt) return 0;
+  return typeof log.cycleCredits === 'number' ? log.cycleCredits : sessionsDone(log);
+};
 
 /** Weeks run Saturday to Friday. */
 export function weekStart(at: number): number {
@@ -335,13 +341,15 @@ export async function startSession(mode: SessionMode, adaptive?: AdaptiveHints):
     fresh.gameIds = log.gameIds;
     fresh.gamesBefore = log.completed ? log.gameIds.length : log.gamesBefore;
     fresh.endgameDay = log.endgameDay || log.blocks.some((b) => b.swapped);
+    fresh.cycleCredits = cycleCreditsOf(log);
+    fresh.isReplay = false;
   }
   commit(fresh, true);
   return fresh;
 }
 
-/** Starts a specific day's full Round-1 plan (e.g. replaying yesterday or repeating today's main session) without losing today's streak or stats. */
-export async function startDayPlan(mode: SessionMode, adaptive?: AdaptiveHints): Promise<DailyLog> {
+/** Starts a specific step from the 7-session cycle (e.g. replaying an earlier step) without losing streak, stats, or skipping the real next step. */
+export async function startDayPlan(mode: SessionMode, adaptive?: AdaptiveHints, isReplay = true): Promise<DailyLog> {
   const safeMode = normalizeSessionMode(mode);
   const hints = adaptive ?? activeAdaptive;
   if (adaptive) activeAdaptive = adaptive;
@@ -349,12 +357,14 @@ export async function startDayPlan(mode: SessionMode, adaptive?: AdaptiveHints):
   const endgameDay = await endgameDayNow();
   const fresh = emptyLog(safeMode, endgameDay, hints);
   fresh.blocks = planFor(safeMode, false, getProfile().rating, hints);
+  fresh.isReplay = isReplay;
   if (log?.id === fresh.id) {
     fresh.round = log.completed ? roundOf(log) + 1 : roundOf(log);
     fresh.totalSec = log.totalSec;
     fresh.gameIds = log.gameIds;
     fresh.gamesBefore = log.gameIds.length;
     fresh.endgameDay = log.endgameDay || log.blocks.some((b) => b.swapped);
+    fresh.cycleCredits = cycleCreditsOf(log);
   }
   commit(fresh, true);
   return fresh;
@@ -362,14 +372,16 @@ export async function startDayPlan(mode: SessionMode, adaptive?: AdaptiveHints):
 
 export const pauseSession = (): void => sessionStore.set({ running: false });
 
-/** Marks the current block done and moves on. Returns the next block, or null when the day is complete. */
+/** Marks the current block done and moves on. Returns the next block, or null when the session is complete. */
 export function nextBlock(): SessionBlock | null {
   const { log } = sessionStore.get();
   if (!log) return null;
   const blocks = log.blocks.map((b, i) => (i === log.current ? { ...b, done: true } : b));
   const next = blocks.findIndex((b) => !b.done);
   const completed = next < 0;
-  commit({ ...log, blocks, current: completed ? log.current : next, completed }, !completed);
+  const prevCredits = cycleCreditsOf(log);
+  const cycleCredits = completed && !log.completed && !log.isReplay ? prevCredits + 1 : prevCredits;
+  commit({ ...log, blocks, current: completed ? log.current : next, completed, cycleCredits }, !completed);
   return completed ? null : blocks[next];
 }
 

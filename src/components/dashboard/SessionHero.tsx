@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { BookOpen, Brain, Castle, Check, ChevronLeft, ChevronRight, CircleCheckBig, Clock, Compass, Crown, Eye, FastForward, History, Play, Puzzle, RotateCcw, Sparkles, Swords, type LucideIcon } from 'lucide-react';
+import { BookOpen, Brain, Castle, Check, ChevronLeft, ChevronRight, CircleCheckBig, Clock, Compass, Crown, Eye, FastForward, History, Play, Puzzle, Sparkles, Swords, type LucideIcon } from 'lucide-react';
 import { Fragment, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { countNoun } from '@/coach/arabic';
@@ -9,9 +9,9 @@ import { PAGE_COLOR } from '@/components/layout/icons';
 import { Button, cx } from '@/components/ui';
 import { dayId, type BlockKind, type SessionBlock, type SessionMode } from '@/db/dojoDb';
 import { START_FEN } from '@/lib/chessUtils';
-import type { AdaptiveHints, WeekDayFocus } from '@/lib/coachReport';
+import type { AdaptiveHints } from '@/lib/coachReport';
 import { blockTarget, enterSession } from '@/lib/plan';
-import { BLOCK_INFO, countsForStreak, gamesInPlan, goToBlock, MODE_NAME, planFor, previewPlan, roundOf, sessionsDone, setActiveAdaptive, useSession } from '@/lib/session';
+import { BLOCK_INFO, countsForStreak, gamesInPlan, goToBlock, MODE_NAME, planFor, previewPlan, sessionsDone, setActiveAdaptive, useSession } from '@/lib/session';
 import { normalizeSessionMode, updateSettings, useProfile } from '@/lib/settings';
 import { startOfDay } from '@/lib/srs';
 
@@ -37,7 +37,7 @@ const LENGTHS: readonly [mode: SessionMode, label: string][] = [
 
 export const minutesText = (sec: number): string => countNoun(Math.round(sec / 60), 'دقيقة', 'دقيقتان', 'دقائق', 'دقيقة');
 
-/** What was really done today, for the moment the session ends. */
+/** What was really done today, for the moment a session finishes. */
 function todaysWork(data: TrainingData): string[] {
   const start = startOfDay(Date.now());
   const today = data.progress.filter((p) => p.at >= start);
@@ -56,52 +56,52 @@ function todaysWork(data: TrainingData): string[] {
 }
 
 /**
- * The one thing to do now, with the very position that waits behind the button. Everything else
- * of the session is a row of steps under it.
+ * The next session waiting in the 7-session progressive cycle (calendar-free: advances ONLY
+ * when you complete a session, so missing days never skips any training pillar).
  */
 export function SessionHero({
   data,
   adaptive,
-  selectedDay,
-  todayIdx,
-  weekSchedule,
-  onSelectDay,
+  selectedStep,
+  currentStep,
+  cycleNumber = 1,
+  onSelectStep,
 }: {
   data: TrainingData;
   adaptive?: AdaptiveHints;
-  selectedDay?: number;
-  todayIdx?: number;
-  weekSchedule?: readonly WeekDayFocus[];
-  onSelectDay?: (dayIndex: number) => void;
+  selectedStep?: number;
+  currentStep?: number;
+  cycleNumber?: number;
+  onSelectStep?: (stepIndex: number) => void;
 }) {
   const navigate = useNavigate();
   const { settings, rating, tacticsRating } = useProfile();
   const { log, running } = useSession();
   const mode = normalizeSessionMode(settings.sessionMode);
   const [preview, setPreview] = useState<SessionBlock[]>([]);
-  const [replayMain, setReplayMain] = useState(false);
 
-  const isOtherDay = selectedDay !== undefined && todayIdx !== undefined && selectedDay !== todayIdx;
-  const isYesterday = isOtherDay && selectedDay === (todayIdx! + 6) % 7;
-  const chosenDayName = isOtherDay && weekSchedule ? weekSchedule[selectedDay!]?.dayName : null;
+  const stepIdx = selectedStep ?? currentStep ?? 0;
+  const liveIdx = currentStep ?? 0;
+  const isOtherStep = selectedStep !== undefined && currentStep !== undefined && selectedStep !== currentStep;
+  const isPrevStep = isOtherStep && selectedStep === (liveIdx + 6) % 7;
 
   const today = log?.id === dayId() ? log : null;
   const done = Boolean(today?.completed);
-  const round = roundOf(today) + (done ? 1 : 0);
-  const customDay = isOtherDay || replayMain;
-  const started = !customDay && today !== null && !done && normalizeSessionMode(today.mode) === mode && (today.current > 0 || today.blocks.some((b) => b.done || b.spentSec > 0) || running);
+  const started =
+    !isOtherStep &&
+    today !== null &&
+    !done &&
+    !today.isReplay &&
+    normalizeSessionMode(today.mode) === mode &&
+    (today.current > 0 || today.blocks.some((b) => b.done || b.spentSec > 0) || running);
 
   useEffect(() => {
     setActiveAdaptive(adaptive);
   }, [adaptive]);
 
   useEffect(() => {
-    if (isOtherDay) setReplayMain(false);
-  }, [isOtherDay]);
-
-  useEffect(() => {
     let live = true;
-    if (customDay) {
+    if (isOtherStep) {
       setPreview(planFor(mode, false, rating, adaptive));
     } else {
       void previewPlan(mode, adaptive).then((p) => live && setPreview(p));
@@ -109,79 +109,81 @@ export function SessionHero({
     return () => {
       live = false;
     };
-  }, [mode, done, round, rating, adaptive, customDay]);
+  }, [mode, done, rating, adaptive, isOtherStep]);
 
   const blocks = started ? today.blocks : preview;
   const at = started ? today.current : 0;
   const block = blocks[at];
-  const target = useLiveQuery(async () => (block ? { kind: block.kind, ...(await blockTarget(block.kind, adaptive)) } : undefined), [block?.kind, rating, tacticsRating, settings.openRating, adaptive?.tacticMotif, adaptive?.focusKind]);
-  // While the next step loads, the last one must not stand under its title.
+  const target = useLiveQuery(async () => (block ? { kind: block.kind, ...(await blockTarget(block.kind, adaptive)) } : undefined), [
+    block?.kind,
+    rating,
+    tacticsRating,
+    settings.openRating,
+    adaptive?.tacticMotif,
+    adaptive?.focusKind,
+  ]);
   const found = target?.kind === block?.kind ? target : undefined;
   const step = block && STEP[block.kind];
   const played = today ? today.gameIds.length - (today.gamesBefore ?? 0) : 0;
   const games = block?.games ?? gamesInPlan(mode);
   const detail = !block ? '' : block.kind === 'play' && played > 0 && started ? `لعبت ${Math.min(played, games)} من ${games}` : (found?.detail ?? BLOCK_INFO[block.kind].text);
-  const begin = () => void enterSession(mode, adaptive, customDay).then((route) => navigate(route));
+  const begin = () => void enterSession(mode, adaptive, isOtherStep).then((route) => navigate(route));
 
-  const heading = isOtherDay
-    ? isYesterday
-      ? `جلسة الأمس (${chosenDayName})`
-      : `جلسة ${chosenDayName}`
-    : replayMain
-      ? 'إعادة جلسة اليوم'
-      : round > 1
-        ? 'جلسة إضافية'
-        : 'جلسة اليوم';
+  const stepNum = stepIdx + 1;
+  const heading = isPrevStep
+    ? `الجلسة السابقة (${stepNum} من 7)`
+    : `الجلسة ${stepNum} من 7`;
 
-  const label = isOtherDay
-    ? isYesterday
-      ? 'ابدأ جلسة الأمس'
-      : `ابدأ جلسة ${chosenDayName}`
-    : replayMain
-      ? 'ابدأ جلسة اليوم من جديد'
+  const label = isOtherStep
+    ? `ابدأ الجلسة ${stepNum}`
+    : started
+      ? `أكمل الجلسة ${stepNum}`
       : done
-        ? 'كمّل في الخطة'
-        : started
-          ? 'أكمل من هنا'
-          : 'ابدأ الجلسة';
+        ? `ابدأ الجلسة ${stepNum} الآن`
+        : `ابدأ الجلسة ${stepNum}`;
 
   return (
     <section
       className="card relative overflow-hidden p-4 lg:p-6"
       style={{ backgroundImage: step && `radial-gradient(85% 95% at 0% 12%, color-mix(in srgb, ${step.color} 30%, transparent), transparent 70%)` }}
     >
-      {done && !isOtherDay && !replayMain && today && <SessionDone work={todaysWork(data)} sessions={sessionsDone(today)} counted={countsForStreak(today)} />}
+      {done && !isOtherStep && today && <SessionDone work={todaysWork(data)} sessions={sessionsDone(today)} counted={countsForStreak(today)} />}
 
       <div className="mb-2 flex flex-wrap items-center gap-2">
-        <div className="flex min-w-0 flex-1 items-center gap-1.5">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
           <h2 className="truncate text-lg font-extrabold">{heading}</h2>
-          {onSelectDay && selectedDay !== undefined && todayIdx !== undefined && (
+          {cycleNumber > 1 && (
+            <span className="num rounded-md bg-brand/20 px-2 py-0.5 text-xs font-extrabold text-brand-hi">
+              الدورة {cycleNumber}
+            </span>
+          )}
+          {onSelectStep && (
             <div className="flex items-center gap-1">
               <button
                 type="button"
-                onClick={() => onSelectDay((selectedDay + 6) % 7)}
-                title="اليوم السابق"
-                aria-label="اليوم السابق"
+                onClick={() => onSelectStep((stepIdx + 6) % 7)}
+                title="الجلسة السابقة"
+                aria-label="الجلسة السابقة"
                 className="grid size-7 place-items-center rounded-md bg-black/25 text-soft hover:bg-raised-hi hover:text-ink"
               >
                 <ChevronRight size={16} aria-hidden />
               </button>
               <button
                 type="button"
-                onClick={() => onSelectDay((selectedDay + 1) % 7)}
-                title="اليوم التالي"
-                aria-label="اليوم التالي"
+                onClick={() => onSelectStep((stepIdx + 1) % 7)}
+                title="الجلسة التالية"
+                aria-label="الجلسة التالية"
                 className="grid size-7 place-items-center rounded-md bg-black/25 text-soft hover:bg-raised-hi hover:text-ink"
               >
                 <ChevronLeft size={16} aria-hidden />
               </button>
-              {isOtherDay && (
+              {isOtherStep && (
                 <button
                   type="button"
-                  onClick={() => onSelectDay(todayIdx)}
+                  onClick={() => onSelectStep(liveIdx)}
                   className="rounded-md bg-brand/20 px-2 py-0.5 text-xs font-extrabold text-brand-hi hover:bg-brand/30"
                 >
-                  اليوم
+                  الحالية
                 </button>
               )}
             </div>
@@ -204,24 +206,14 @@ export function SessionHero({
         </div>
       </div>
 
-      <div className="mb-3 flex flex-wrap items-center gap-2">
-        {adaptive?.reason && (round === 1 || customDay) && (
+      {adaptive?.reason && (
+        <div className="mb-3 flex flex-wrap items-center gap-2">
           <p className="inline-flex items-center gap-1.5 rounded-lg bg-black/25 px-2.5 py-1 text-xs font-bold text-soft">
             <Sparkles size={13} className="shrink-0 text-gold" aria-hidden />
             <span>{adaptive.reason}</span>
           </p>
-        )}
-        {!isOtherDay && done && (
-          <button
-            type="button"
-            onClick={() => setReplayMain((v) => !v)}
-            className="inline-flex items-center gap-1 rounded-lg bg-white/8 px-2.5 py-1 text-xs font-bold text-soft hover:bg-white/14 hover:text-ink"
-          >
-            <RotateCcw size={12} aria-hidden />
-            {replayMain ? 'الرجوع للجلسة الإضافية' : 'إعادة جلسة اليوم الكاملة'}
-          </button>
-        )}
-      </div>
+        </div>
+      )}
 
       <div className="grid grid-cols-[minmax(0,1fr)_minmax(8.5rem,45%)] items-center gap-4 lg:grid-cols-[minmax(0,1fr)_19rem] lg:gap-8">
         <div className="min-w-0 lg:self-stretch lg:pt-2">
@@ -239,7 +231,7 @@ export function SessionHero({
           )}
           <div className="hidden lg:mt-6 lg:block">
             <Steps blocks={blocks} at={at} started={started} />
-            <Button variant="primary" size="lg" icon={done && !customDay ? FastForward : Play} className="mt-5 min-w-64" onClick={begin}>
+            <Button variant="primary" size="lg" icon={done && !isOtherStep ? FastForward : Play} className="mt-5 min-w-64" onClick={begin}>
               {label}
             </Button>
           </div>
@@ -257,11 +249,15 @@ export function SessionHero({
 
       <div className="lg:hidden">
         <Steps blocks={blocks} at={at} started={started} />
-        <Button variant="primary" size="lg" block icon={done && !customDay ? FastForward : Play} className="mt-4" onClick={begin}>
+        <Button variant="primary" size="lg" block icon={done && !isOtherStep ? FastForward : Play} className="mt-4" onClick={begin}>
           {label}
         </Button>
       </div>
-      {done && !customDay && <p className="mt-2 text-center text-sm text-mute lg:text-start">بلا حد أقصى. ويمكنك الرجوع لليوم السابق أو إعادة جلسة اليوم من الأعلى في أي وقت.</p>}
+      <p className="mt-2 text-center text-xs text-mute lg:text-start">
+        {isOtherStep
+          ? 'إعادة أو تصفّح جلسة من الدورة — لن يضيع دورك في الجلسة الحالية.'
+          : 'تنتقل للجلسة التالية فقط عند إنهاء الحالية؛ غيابك يومين أو أكثر لا يُفوّت عليك أي محور.'}
+      </p>
     </section>
   );
 }
@@ -321,7 +317,7 @@ function SessionDone({ work, sessions, counted }: { work: string[]; sessions: nu
     <div className="mb-5 flex items-center gap-3 rounded-2xl bg-brand/18 p-3.5">
       <CircleCheckBig size={40} className="shrink-0 text-brand-hi" aria-hidden />
       <div className="min-w-0">
-        <h2 className="text-lg leading-tight font-black">{sessions > 1 ? `أنهيت ${countNoun(sessions, 'جلسة', 'جلستين', 'جلسات', 'جلسة')} اليوم` : 'أنهيت جلسة اليوم'}</h2>
+        <h2 className="text-lg leading-tight font-black">{sessions > 1 ? `أنهيت ${countNoun(sessions, 'جلسة', 'جلستين', 'جلسات', 'جلسة')} اليوم` : 'أنهيت جلستك وتقدّمت في الدورة!'}</h2>
         {work.length > 0 && <p className="text-sm text-soft">{work.join('، ')}</p>}
         {!counted && <p className="text-sm text-soft">تدرّب 10 دقائق في اليوم على الأقل ليُحسب ضمن أيامك المتتالية.</p>}
       </div>

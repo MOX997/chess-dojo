@@ -3,6 +3,7 @@ import { tierCompletion } from './endgames';
 import { REPERTOIRE, type OpeningProgress } from './openings';
 import { needsBoardDrill } from './rating';
 import { countsForStreak } from './session';
+import { selectDiagnosticGames } from './timeControl';
 
 /** The road from beginner to 2500: four steps of 500 points, each with gates that show what is still missing. */
 export interface Stage {
@@ -91,13 +92,10 @@ export interface GameStats {
   accuracy: number;
 }
 
-/** Averages over the player's last ten analysed games. */
+/** Averages over the player's last ten serious analysed games (excluding bullet/3-min distortion when rapid games exist). */
 export function recentStats(games: readonly GameRecord[], limit = 10): GameStats {
-  const rows = games
-    .filter((g) => g.analysis && !g.deletedAt && g.sans.length >= 20)
-    .sort((a, b) => b.createdAt - a.createdAt)
-    .slice(0, limit)
-    .map((g) => (g.playerColor === 'w' ? g.analysis!.white : g.analysis!.black));
+  const { games: selected } = selectDiagnosticGames(games, { minPlies: 20, includeEndgames: true });
+  const rows = selected.slice(0, limit).map((g) => (g.playerColor === 'w' ? g.analysis!.white : g.analysis!.black));
   if (!rows.length) return { analysed: 0, blundersPerGame: 0, accuracy: 0 };
   const mean = (pick: (r: (typeof rows)[number]) => number) => rows.reduce((s, r) => s + pick(r), 0) / rows.length;
   return { analysed: rows.length, blundersPerGame: mean((r) => r.badges.blunder), accuracy: mean((r) => r.accuracy) };
@@ -155,6 +153,9 @@ export function weekActivity(logs: readonly DailyLog[], dayIds: readonly string[
   const map = new Map(logs.filter((l) => !l.deletedAt).map((l) => [l.id, l]));
   return dayIds.map((id) => {
     const log = map.get(id);
-    return { id, minutes: Math.round((log?.totalSec ?? 0) / 60), counted: log ? countsForStreak(log) : false };
+    const sec = log?.totalSec ?? 0;
+    // Floor minutes so "10" never appears without the 10-minute streak checkmark (e.g. 9m45s stays 9).
+    const minutes = sec > 0 && sec < 60 ? 1 : Math.floor(sec / 60);
+    return { id, minutes, counted: log ? countsForStreak(log) : false };
   });
 }

@@ -189,8 +189,8 @@ export async function blockTarget(kind: BlockKind, adaptive: AdaptiveHints | und
   return fallback;
 }
 
-/** Starts or resumes the guided session and returns the page to open. */
-export async function enterSession(mode: SessionMode, adaptive?: AdaptiveHints, customDay = false): Promise<string> {
-  const log = customDay ? await startDayPlan(mode, adaptive) : await startSession(mode, adaptive);
+/** Starts or resumes the guided session (or replays a chosen cycle step) and returns the page to open. */
+export async function enterSession(mode: SessionMode, adaptive?: AdaptiveHints, isReplay = false): Promise<string> {
+  const log = isReplay ? await startDayPlan(mode, adaptive, true) : await startSession(mode, adaptive);
   return (await blockTarget(log.blocks[log.current].kind, adaptive)).route;
 }

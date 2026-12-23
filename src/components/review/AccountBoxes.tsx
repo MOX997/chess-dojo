@@ -1,7 +1,7 @@
 import { Check, CircleAlert, Download, LoaderCircle, RefreshCw, Sparkles } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { countNoun } from '@/coach/arabic';
-import { Button, Card, cx, Segmented } from '@/components/ui';
+import { Button, Card, cx, Segmented, Toggle } from '@/components/ui';
 import { ACCOUNT_FIELD, cleanUsername, deepScanOnline, fetchLatest, FetchGamesError, SITE_NAME, trimFetchedWaiting, type Site } from '@/lib/onlineGames';
 import { markChecked } from '@/lib/newGames';
 import { updateSettings, useSettings } from '@/lib/settings';
@@ -73,10 +73,18 @@ export function AccountBoxes() {
         <AccountBox site="chesscom" refreshTick={refreshTick} />
         <AccountBox site="lichess" refreshTick={refreshTick} />
       </div>
+      <div className="mt-2 border-t border-white/6 pt-2">
+        <Toggle
+          checked={settings.rapidOnlyFetch}
+          onChange={(rapidOnlyFetch) => void updateSettings({ rapidOnlyFetch })}
+          label="مباريات رابيد فقط (تجاهل الـ 3 دقائق والبولت)"
+          hint="يجلب مباريات 10 دقائق فأكثر فقط حتى يكون تحليل المدرب وتقييمك دقيقًا 100%."
+        />
+      </div>
       {hasSavedAccount && (
         <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl bg-brand/10 px-3 py-2.5">
           <div className="min-w-0 flex-1 text-sm text-soft">
-            <b className="text-ink">تشخيص المدرب العميق:</b> حلّل آخر 15 مباراة في الخلفية لاكتشاف نقاط ضعفك وقوتك بدقة بدون زحمة قائمة المراجعة.
+            <b className="text-ink">تشخيص المدرب العميق:</b> يحلّل آخر 15 مباراة رابيد (10+ د) فقط — بدون الـ 3 دقائق والبولت — لاكتشاف نقاط ضعفك وقوتك بدقة 100%.
           </div>
           <Button size="sm" variant="soft" icon={scanStatus.kind === 'busy' ? LoaderCircle : Sparkles} disabled={scanStatus.kind === 'busy'} onClick={() => void runDeepScan()}>
             {scanStatus.kind === 'busy' ? 'جارٍ الجلب…' : 'فحص 15 مباراة'}
@@ -119,7 +127,7 @@ function AccountBox({ site, refreshTick }: { site: Site; refreshTick: number }) 
       setStatus({ kind: 'busy' });
       const count = countOverride ?? settings.fetchCount;
       try {
-        const { found, added } = await fetchLatest(site, user, count, control.signal);
+        const { found, added } = await fetchLatest(site, user, count, control.signal, false, settings.rapidOnlyFetch);
         if (user !== saved) await updateSettings({ [ACCOUNT_FIELD[site]]: user });
         markChecked(site, user);
         setStatus({
@@ -135,7 +143,7 @@ function AccountBox({ site, refreshTick }: { site: Site; refreshTick: number }) 
         setStatus({ kind: 'bad', text: error instanceof FetchGamesError ? error.message : 'حدث خطأ غير متوقع. حاول مرة أخرى.' });
       }
     },
-    [saved, settings.fetchCount, site, user],
+    [saved, settings.fetchCount, settings.rapidOnlyFetch, site, user],
   );
 
   // When the user increases fetchCount (e.g. 3 → 5), fetch the saved account right away.

@@ -3,6 +3,7 @@ import { isTacticMotif, type Motif } from '@/coach/motifs';
 import type { DailyLog, GameRecord, MistakeCard } from '@/db/dojoDb';
 import type { Color, Phase } from './chessUtils';
 import { dayId } from '@/db/dojoDb';
+import { selectDiagnosticGames } from './timeControl';
 
 const mine = (g: GameRecord) => (g.playerColor === 'w' ? g.analysis!.white : g.analysis!.black);
 const mean = (xs: readonly number[]): number => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
@@ -44,7 +45,9 @@ function trend(newestFirst: readonly number[]): Trend {
 }
 
 export function buildInsights(all: readonly GameRecord[], cards: readonly MistakeCard[]): Insights {
-  const games = all.filter((g) => g.analysis && !g.deletedAt && g.source !== 'endgame' && g.sans.length >= 10).sort((a, b) => b.createdAt - a.createdAt);
+  const diag = selectDiagnosticGames(all, { minPlies: 10 });
+  const games = diag.games;
+  const knownGameIds = new Set(all.filter((g) => !g.deletedAt).map((g) => g.id));
   const sides = games.map(mine);
   const decided = games.filter((g) => g.outcome !== 'unknown');
 
@@ -55,7 +58,12 @@ export function buildInsights(all: readonly GameRecord[], cards: readonly Mistak
   });
 
   const counts = new Map<Motif, number>();
-  for (const c of cards) if (!c.deletedAt) counts.set(c.motif, (counts.get(c.motif) ?? 0) + 1);
+  for (const c of cards) {
+    if (c.deletedAt) continue;
+    // Ignore mistake cards from Bullet or excluded Blitz games when Rapid games are diagnosing.
+    if (knownGameIds.has(c.gameId) && !diag.gameIds.has(c.gameId)) continue;
+    counts.set(c.motif, (counts.get(c.motif) ?? 0) + 1);
+  }
 
   const byOpening = new Map<string, OpeningRow & { points: number; sum: number }>();
   for (const g of games) {
