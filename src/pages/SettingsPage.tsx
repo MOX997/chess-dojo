@@ -730,20 +730,12 @@ function TrainingCard() {
         />
       </div>
       <Toggle checked={s.antiTilt} onChange={(v) => set({ antiTilt: v })} label="قفل التوتر" hint="لا تبدأ مباراة صارمة ثانية قبل مراجعة أخطاء الأولى." />
-      <div className="my-2">
-        <div className="mb-1.5 font-semibold">منع التخمين في التكتيك</div>
-        <Segmented<'auto' | 'on' | 'off'>
-          label="منع التخمين"
-          value={antiGuessMode(s.antiGuess)}
-          onChange={(v) => set({ antiGuess: v })}
-          options={[
-            { value: 'auto', label: 'تلقائي من 1100' },
-            { value: 'on', label: 'دائمًا' },
-            { value: 'off', label: 'مغلق' },
-          ]}
-        />
-        <p className="mt-1 text-sm text-mute">تتوقّع رد الخصم قبل أن تُلعب نقلتك لبناء عضلة الحساب مبكرًا.</p>
-      </div>
+      <Toggle
+        checked={antiGuessMode(s.antiGuess) === 'on'}
+        onChange={(v) => set({ antiGuess: v ? 'on' : 'off' })}
+        label="توقّع رد الخصم يدويًا في التكتيك"
+        hint="مغلق افتراضيًا حتى يردّ الخصم تلقائيًا. فعّله فقط إذا أردت تحريك رد الخصم بنفسك."
+      />
       <Toggle checked={s.tidyGames} onChange={(v) => set({ tidyGames: v })} label="تنظيف قائمة المباريات" hint="بعد 10 مباريات محللة يخرج الأقدم وحده. أخطاؤه ونتيجته تبقى محفوظة." />
       <Toggle checked={s.timeCoach} onChange={(v) => set({ timeCoach: v })} label="مدرب الوقت الصامت" hint="إشارة هادئة على ساعتك إذا أطلت التفكير." />
     </Card>

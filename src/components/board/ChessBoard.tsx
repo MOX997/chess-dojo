@@ -544,7 +544,7 @@ export function ChessBoard({
           }}
           onCancel={() => {
             setPromotion(null);
-            syncRef.current();
+            syncRef.current(true);
           }}
         />
       )}

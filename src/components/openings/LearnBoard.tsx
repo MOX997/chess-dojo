@@ -21,27 +21,31 @@ export function LearnBoard({ opening, line, progress, title, tabs, restart, onDr
   const { fens, moves } = useLinePositions(line);
   const [ply, setPly] = useState(0);
   const [seen, setSeen] = useState(0);
+  const [browsing, setBrowsing] = useState(false);
   const [nope, setNope] = useState(false);
   const total = moves.length;
   const atEnd = ply >= total;
   const mine = !atEnd && isUserPly(opening, ply);
 
-  /* The opponent answers on their own while new ground is being covered. */
+  /* The opponent answers on their own whenever the player is actively walking through the line. */
   useEffect(() => {
-    if (atEnd || mine || ply < seen) return;
+    if (atEnd || mine || browsing) return;
     const timer = setTimeout(() => {
       playSound(soundForSan(moves[ply].san));
       setPly(ply + 1);
-      setSeen(ply + 1);
+      setSeen((s) => Math.max(s, ply + 1));
     }, ply === 0 ? 700 : 900);
     return () => clearTimeout(timer);
-  }, [ply, seen, atEnd, mine, moves]);
+  }, [ply, browsing, atEnd, mine, moves]);
 
   useEffect(() => {
     if (atEnd) void markLearned(line.id);
   }, [atEnd, line.id]);
 
-  const go = (next: number) => setPly(Math.max(0, Math.min(seen, next)));
+  const go = (next: number) => {
+    setBrowsing(true);
+    setPly(Math.max(0, Math.min(seen, next)));
+  };
   useBoardKeys({ prev: () => go(ply - 1), next: () => go(ply + 1), first: () => go(0), last: () => go(seen) });
 
   const onMove = (m: BoardMove) => {
@@ -50,6 +54,7 @@ export function LearnBoard({ opening, line, progress, title, tabs, restart, onDr
       playSound(soundForSan(played.san));
       haptic('move');
       setNope(false);
+      setBrowsing(false);
       setPly(ply + 1);
       setSeen((s) => Math.max(s, ply + 1));
     } else {
@@ -125,6 +130,13 @@ export function LearnBoard({ opening, line, progress, title, tabs, restart, onDr
                     </p>
                     {nope && <p className="mt-1 text-sm text-gold">اتبع السهم الأخضر في وضع التعلّم.</p>}
                   </>
+                ) : browsing ? (
+                  <div className="space-y-2">
+                    <p className="text-soft">أنت تتصفّح الخط. دور الخصم هنا.</p>
+                    <Button size="sm" variant="primary" onClick={() => setBrowsing(false)}>
+                      أكمل رد الخصم
+                    </Button>
+                  </div>
                 ) : (
                   <p className="text-soft">الخصم يرد…</p>
                 )}

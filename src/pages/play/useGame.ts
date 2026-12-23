@@ -284,30 +284,57 @@ export function useGame(config: GameConfig, resume: ResumeData | null, onFinish:
     setThinking(true);
     void (async () => {
       const game = chess.current;
+      const fenAtStart = game.fen();
       const moves = game.history({ verbose: true }).map(toUci);
-      const answer = await botFor(botElo).chooseMove({
-        fen: game.fen(),
-        startFen,
-        history: moves,
-        elo: botElo ?? 3190,
-        remainingMs: clock ? clock.time(botColor) : null,
-        signal: abort.signal,
-      });
-      if (abort.signal.aborted) return;
-      let uci = answer?.uci;
-      if (!uci) {
-        // The engine could not start twice in a row. Keep the game alive with any legal move.
-        const legal = game.moves({ verbose: true });
-        const pick = legal.find((m) => m.captured) ?? legal[Math.floor(Math.random() * legal.length)];
-        if (!pick) return;
-        uci = toUci(pick);
-        setNotice('تعذر تشغيل المحرك على هذا الجهاز، فيلعب البوت الآن نقلات بسيطة.');
+      let answer: Awaited<ReturnType<ReturnType<typeof botFor>['chooseMove']>> = null;
+      let timedOut = false;
+      const limitMs = 12_000;
+      let ceiling: ReturnType<typeof setTimeout> | null = null;
+      try {
+        answer = await Promise.race([
+          botFor(botElo).chooseMove({
+            fen: fenAtStart,
+            startFen,
+            history: moves,
+            elo: botElo ?? 3190,
+            remainingMs: clock ? clock.time(botColor) : null,
+            signal: abort.signal,
+          }),
+          new Promise<null>((resolve) => {
+            ceiling = setTimeout(() => {
+              timedOut = true;
+              resolve(null);
+            }, limitMs);
+            abort.signal.addEventListener('abort', () => resolve(null), { once: true });
+          }),
+        ]);
+      } catch {
+        answer = null;
+      } finally {
+        if (ceiling) clearTimeout(ceiling);
       }
+      if (abort.signal.aborted || ended.current || chess.current.fen() !== fenAtStart) return;
+
+      const pickFallback = () => {
+        const legal = game.moves({ verbose: true });
+        return legal.find((m) => m.captured) ?? legal[Math.floor(Math.random() * legal.length)] ?? null;
+      };
+
+      let uci = answer?.uci ?? null;
+      let parsed = uci ? moveUci(new Chess(fenAtStart), uci) : null;
+      if (!parsed) {
+        // Engine failed, timed out, or returned a mismatched move: never leave the bot frozen.
+        const pick = pickFallback();
+        if (!pick) {
+          setThinking(false);
+          return;
+        }
+        parsed = pick;
+        if (!answer || timedOut) setNotice('تأخر المحرك على هذا الجهاز، فلعب البوت نقلة سريعة لمواصلة المباراة.');
+      }
+
       await wait(Math.max(0, (answer?.thinkMs ?? 700) - (performance.now() - began)), abort.signal);
-      if (abort.signal.aborted || ended.current) return;
-      const probe = new Chess(game.fen());
-      const parsed = moveUci(probe, uci);
-      if (!parsed) return;
+      if (abort.signal.aborted || ended.current || chess.current.fen() !== fenAtStart) return;
       setThinking(false);
       commit({ from: parsed.from, to: parsed.to, promotion: parsed.promotion });
     })();

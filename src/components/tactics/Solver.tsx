@@ -94,9 +94,21 @@ export function Solver({ task, antiGuess, onResult, onNext, nextLabel = 'الل�
   const [trial, setTrial] = useState<{ fen: string; last: readonly [string, string] } | null>(null);
   const [why, setWhy] = useState('');
   const trials = useRef(0);
+  const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const schedule = useCallback((fn: () => void, ms: number) => {
+    const id = setTimeout(() => {
+      timers.current = timers.current.filter((t) => t !== id);
+      fn();
+    }, ms);
+    timers.current.push(id);
+  }, []);
   useEffect(() => {
     warmUpEngine();
-    return () => void trials.current++; // an answer that arrives later finds nobody
+    return () => {
+      trials.current++; // an answer that arrives later finds nobody
+      for (const id of timers.current) clearTimeout(id);
+      timers.current = [];
+    };
   }, []);
 
   /* Every position along the solution. */
@@ -156,12 +168,12 @@ export function Solver({ task, antiGuess, onResult, onNext, nextLabel = 'الل�
       setFlash({ square: mine.to, mark: 'good' });
       if (from + 1 >= line.moves.length) {
         setStep(from + 1);
-        setTimeout(() => solved(sawReply), 180);
+        schedule(() => solved(sawReply), 180);
         return;
       }
       setStep(from + 1);
       setStage('replying');
-      setTimeout(() => {
+      schedule(() => {
         setFlash(null);
         playSound(soundForSan(line.moves[from + 1].san));
         setStep(from + 2);
@@ -169,7 +181,7 @@ export function Solver({ task, antiGuess, onResult, onNext, nextLabel = 'الل�
         else setStage('think');
       }, 520);
     },
-    [line, solved],
+    [line, schedule, solved],
   );
 
   const onMove = (move: BoardMove) => {
@@ -198,7 +210,7 @@ export function Solver({ task, antiGuess, onResult, onNext, nextLabel = 'الل�
       // An equally good first move, or another mate: accept it and show the main line.
       setFlash({ square: move.to, mark: 'good' });
       setStep(line.moves.length);
-      setTimeout(() => solved(foresaw), 250);
+      schedule(() => solved(foresaw), 250);
       return;
     }
     if (askReply && step === 0 && foresaw === undefined) {
@@ -331,14 +343,29 @@ export function Solver({ task, antiGuess, onResult, onNext, nextLabel = 'الل�
         />
       }
       toolbar={
-        <div className="flex min-h-11 items-center justify-between">
+        <div className="flex min-h-11 items-center justify-between gap-2">
           <PenTools pen={pen} onChange={setPen} onClear={() => board.current?.clearDrawings()} />
           {done ? (
             <MoveNav current={at} total={line.moves.length} onSelect={setView} />
+          ) : stage === 'foresee' ? (
+            <div className="flex min-w-0 flex-1 items-center justify-end gap-2">
+              <span className="truncate text-xs font-extrabold text-gold sm:text-sm">حرّك رد الخصم المتوقّع</span>
+              <Button
+                size="sm"
+                variant="soft"
+                onClick={() => {
+                  setForesaw(false);
+                  setStaged(null);
+                  advance(step, false);
+                }}
+              >
+                دع الخصم يرد
+              </Button>
+            </div>
           ) : (
             <span className="flex items-center gap-2 px-2 text-sm font-bold text-soft">
               <span className={cx('size-3.5 rounded-sm border border-black/40', solverSide === 'white' ? 'bg-[#f4f3f1]' : 'bg-[#4a4c4f]')} aria-hidden />
-              {solverSide === 'white' ? 'الأبيض يلعب' : 'الأسود يلعب'}
+              {stage === 'replying' ? 'الخصم يرد…' : solverSide === 'white' ? 'الأبيض يلعب' : 'الأسود يلعب'}
             </span>
           )}
         </div>

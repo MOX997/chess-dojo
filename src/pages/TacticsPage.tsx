@@ -2,7 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { FileUp, Flame, SlidersHorizontal } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
-import { Button, Card, Chip, IconButton, Modal, Segmented, Spinner, Stat } from '@/components/ui';
+import { Button, Card, Chip, IconButton, Modal, Spinner, Stat, Toggle } from '@/components/ui';
 import { Solver, type SolverResult, type SolverTask } from '@/components/tactics/Solver';
 import { isTacticMotif, MOTIF_AR, TACTIC_MOTIFS, type TacticMotif } from '@/coach/motifs';
 import { countNoun } from '@/coach/arabic';
@@ -136,7 +136,7 @@ export default function TacticsPage() {
       <Solver
         key={current.task.key}
         task={current.task}
-        antiGuess={antiGuessActive(settings, profile.rating) && current.kind === 'puzzle'}
+        antiGuess={antiGuessActive(settings) && current.kind === 'puzzle'}
         onResult={onResult}
         onNext={() => void serve(puzzles, motif)}
         extra={
@@ -179,7 +179,7 @@ export default function TacticsPage() {
         onClose={() => setPanel(false)}
         motif={motif}
         total={puzzles.length}
-        antiGuess={antiGuessMode(settings.antiGuess)}
+        antiGuess={antiGuessMode(settings.antiGuess) === 'on'}
         onMotif={(m) => {
           setMotif(m);
           setPanel(false);
@@ -206,7 +206,7 @@ function OptionsModal({
   onClose: () => void;
   motif: TacticMotif | null;
   total: number;
-  antiGuess: 'auto' | 'on' | 'off';
+  antiGuess: boolean;
   onMotif: (motif: TacticMotif | null) => void;
   onImported: () => Promise<void>;
 }) {
@@ -237,18 +237,12 @@ function OptionsModal({
     <Modal open={open} onClose={onClose} title="خيارات التكتيك">
       <div className="space-y-5">
         <div>
-          <div className="mb-1.5 font-bold">منع التخمين (توقّع رد الخصم)</div>
-          <Segmented<'auto' | 'on' | 'off'>
-            label="منع التخمين"
-            value={antiGuess}
-            onChange={(value) => void updateSettings({ antiGuess: value })}
-            options={[
-              { value: 'auto', label: 'تلقائي من 1100' },
-              { value: 'on', label: 'دائمًا' },
-              { value: 'off', label: 'مغلق' },
-            ]}
+          <Toggle
+            checked={antiGuess}
+            onChange={(value) => void updateSettings({ antiGuess: value ? 'on' : 'off' })}
+            label="توقّع رد الخصم يدويًا (منع التخمين)"
+            hint="مغلق افتراضيًا حتى يردّ الخصم تلقائيًا. فعّله فقط إذا أردت تحريك رد الخصم بنفسك."
           />
-          <p className="mt-1 text-sm text-mute">قبل أن تُلعب نقلتك الأولى، تلعب أنت رد الخصم الذي تتوقعه.</p>
         </div>
         <div>
           <h3 className="mb-2 font-bold">الموضوع</h3>

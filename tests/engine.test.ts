@@ -5,7 +5,8 @@ import { plain } from '@/coach/arabic';
 import { analyzeGame } from '@/engine/gameAnalyzer';
 import { MASTER_GAMES } from '@/data/masterGames';
 import { chooseHumanMove, humanProfile, StockfishHumanBot, THINK_MAX_MS, THINK_MIN_MS, thinkingDelay, uciEloFor } from '@/engine/humanBot';
-import { parseInfo } from '@/engine/uci';
+import { parseInfo, UciEngine } from '@/engine/uci';
+import type { EngineTransport } from '@/engine/stockfishWorker';
 import { cardsFromAnalysis } from '@/lib/mistakes';
 import { START_FEN, toUci } from '@/lib/chessUtils';
 import { testEngine } from './engine';
@@ -37,6 +38,40 @@ describe('UCI controller', () => {
     expect((await long).stopped).toBe(true);
     expect((await next).lines.length).toBeGreaterThan(0);
     expect(Date.now() - began).toBeLessThan(4_000);
+  });
+
+  it('recovers cleanly if the worker crashes during initial boot', async () => {
+    let attempts = 0;
+    const uci = new UciEngine(() => {
+      attempts++;
+      const run = attempts;
+      let onLine: (l: string) => void = () => undefined;
+      let onCrash: (r: string) => void = () => undefined;
+      const transport: EngineTransport = {
+        send(cmd) {
+          if (run === 1 && cmd === 'uci') {
+            setTimeout(() => onCrash('boot boom'), 10);
+            return;
+          }
+          if (cmd === 'uci') setTimeout(() => onLine('uciok'), 5);
+          else if (cmd === 'isready') setTimeout(() => onLine('readyok'), 5);
+          else if (cmd.startsWith('go ')) {
+            setTimeout(() => {
+              onLine('info depth 4 multipv 1 score cp 20 pv e2e4');
+              onLine('bestmove e2e4');
+            }, 5);
+          }
+        },
+        onLine: (fn) => (onLine = fn),
+        onCrash: (fn) => (onCrash = fn),
+        terminate: () => undefined,
+      };
+      return transport;
+    });
+    const res = await uci.search({ fen: START_FEN, depth: 4 });
+    expect(attempts).toBe(2);
+    expect(res.bestMove).toBe('e2e4');
+    uci.dispose();
   });
 });
 

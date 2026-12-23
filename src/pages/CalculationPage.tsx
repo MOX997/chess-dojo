@@ -346,27 +346,33 @@ function CandidateCalculation({ puzzles }: { puzzles: readonly Puzzle[] }) {
     setChecks({ threat: false, candidates: false, reply: false });
   };
 
-  if (!puzzle) return null;
+  const task = useMemo<SolverTask | null>(
+    () =>
+      puzzle
+        ? {
+            key: `calc:${puzzle.id}:${round}`,
+            fen: puzzle.fen,
+            setup: puzzle.moves[0],
+            solution: puzzle.moves.slice(1),
+            motifs: puzzle.motifs,
+            heading: (
+              <>
+                <Eye size={16} className="text-gold" aria-hidden />
+                <span>{threatened ? 'قطعتك مهددة: اختر الرد' : 'حساب صارم (توقّع الرد إجباري)'}</span>
+                <bdi dir="ltr" className="num font-bold">
+                  {puzzle.rating}
+                </bdi>
+              </>
+            ),
+            prompt: threatened
+              ? 'إحدى قطعك مهددة. قارن ثلاثة حلول: تهرب، أو تحمي، أو تهدد ما هو أغلى. ثم احسب رد الخصم.'
+              : 'استخرج 2–3 نقلات مرشّحة، ثم احسب أقوى رد للخصم قبل أن تلمس القطعة.',
+          }
+        : null,
+    [puzzle, round, threatened],
+  );
 
-  const task: SolverTask = {
-    key: `calc:${puzzle.id}:${round}`,
-    fen: puzzle.fen,
-    setup: puzzle.moves[0],
-    solution: puzzle.moves.slice(1),
-    motifs: puzzle.motifs,
-    heading: (
-      <>
-        <Eye size={16} className="text-gold" aria-hidden />
-        <span>{threatened ? 'قطعتك مهددة: اختر الرد' : 'حساب صارم (توقّع الرد إجباري)'}</span>
-        <bdi dir="ltr" className="num font-bold">
-          {puzzle.rating}
-        </bdi>
-      </>
-    ),
-    prompt: threatened
-      ? 'إحدى قطعك مهددة. قارن ثلاثة حلول: تهرب، أو تحمي، أو تهدد ما هو أغلى. ثم احسب رد الخصم.'
-      : 'استخرج 2–3 نقلات مرشّحة، ثم احسب أقوى رد للخصم قبل أن تلمس القطعة.',
-  };
+  if (!puzzle || !task) return null;
 
   const onResult = (r: SolverResult) => {
     setStats((s) => ({

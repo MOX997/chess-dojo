@@ -154,9 +154,10 @@ describe('2.0 fixes: session duration, antiGuess auto, endgame SRS', () => {
     expect(stripped.blocks.reduce((s, b) => s + b.targetSec, 0)).toBe(30 * 60);
   });
 
-  it('activates antiGuess automatically from 1100 and respects explicit overrides', () => {
+  it('keeps automatic opponent replies on by default (including legacy auto) and respects explicit on', () => {
     expect(antiGuessActive(DEFAULT_SETTINGS, 900)).toBe(false);
-    expect(antiGuessActive(DEFAULT_SETTINGS, 1100)).toBe(true);
+    expect(antiGuessActive(DEFAULT_SETTINGS, 1500)).toBe(false);
+    expect(antiGuessActive({ antiGuess: 'auto' }, 1500)).toBe(false);
     expect(antiGuessActive({ antiGuess: 'off' }, 1800)).toBe(false);
     expect(antiGuessActive({ antiGuess: 'on' }, 700)).toBe(true);
     expect(antiGuessActive({ antiGuess: false }, 1800)).toBe(false);

@@ -273,7 +273,7 @@ export async function chooseHumanMove(
 
   if (ply < profile.bookPlies) {
     const book = pickBookMove(fen, random);
-    if (book) return { uci: book, source: 'book', line: null };
+    if (book && moveUci(new Chess(fen), book)) return { uci: book, source: 'book', line: null };
   }
 
   const legal = chess.moves({ verbose: true });
@@ -290,9 +290,10 @@ export async function chooseHumanMove(
     if (slip) return { uci: toUci(slip), source: 'human', line: null };
   }
 
-  const result = await engine.search({ fen: startFen, moves: history, depth: profile.depth, multiPV: 5, fresh: true, signal });
-  if (!result.lines.length) return result.bestMove ? { uci: result.bestMove, source: 'human', line: null } : null;
-  const line = softmaxChoice(chess, result.lines, profile, lastTo, ply, context.elo, random);
+  const result = await engine.search({ fen: startFen, moves: history, depth: profile.depth, movetime: 2500, multiPV: 5, fresh: true, signal });
+  const validLines = result.lines.filter((l) => Boolean(l.pv[0]));
+  if (!validLines.length) return result.bestMove ? { uci: result.bestMove, source: 'human', line: null } : null;
+  const line = softmaxChoice(chess, validLines, profile, lastTo, ply, context.elo, random);
   return { uci: line.pv[0], source: 'human', line };
 }
 
@@ -353,7 +354,8 @@ export class StockfishHumanBot implements BotEngineInterface {
       if (choice) ({ uci, source, line } = choice);
     } else {
       const bookPlies = 8 + Math.round((context.elo - HUMAN_SELECTOR_MAX) / 150);
-      const book = context.history.length < bookPlies ? pickBookMove(context.fen, this.random) : null;
+      const rawBook = context.history.length < bookPlies ? pickBookMove(context.fen, this.random) : null;
+      const book = rawBook && moveUci(new Chess(context.fen), rawBook) ? rawBook : null;
       if (book) {
         uci = book;
         source = 'book';

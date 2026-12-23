@@ -85,7 +85,7 @@ export class UciEngine {
   private current: Job | null = null;
   private readonly queue: Job[] = [];
   private readonly options = new Map<string, string>();
-  private waiters: { match: string; resolve: () => void }[] = [];
+  private waiters: { match: string; resolve: () => void; reject: (error: Error) => void }[] = [];
 
   constructor(
     private readonly spawn: () => EngineTransport,
@@ -107,15 +107,17 @@ export class UciEngine {
     transport.onLine((line) => this.handleLine(line));
     transport.onCrash((reason) => this.handleCrash(reason));
     try {
-      await this.command('uci', 'uciok', 45_000);
+      await this.command('uci', 'uciok', 20_000);
       for (const option of this.bootOptions()) transport.send(option);
-      await this.command('isready', 'readyok', 45_000);
-      this.onStatus('ready');
+      await this.command('isready', 'readyok', 20_000);
+      if (this.transport === transport) this.onStatus('ready');
     } catch (error) {
       transport.terminate();
-      this.transport = null;
-      this.booting = null;
-      this.onStatus('error');
+      if (this.transport === transport) {
+        this.transport = null;
+        this.booting = null;
+        this.onStatus('error');
+      }
       throw error;
     }
   }
@@ -131,6 +133,10 @@ export class UciEngine {
         resolve: () => {
           clearTimeout(timer);
           resolve();
+        },
+        reject: (error: Error) => {
+          clearTimeout(timer);
+          reject(error);
         },
       };
       this.waiters.push(waiter);
@@ -217,13 +223,15 @@ export class UciEngine {
   }
 
   private async run(job: Job): Promise<void> {
+    const attempt = job.retried;
     try {
       await this.ready();
     } catch {
+      if (job.retried !== attempt || this.current !== job) return;
       this.finish(job, null);
       return;
     }
-    if (this.current !== job) return;
+    if (this.current !== job || job.retried !== attempt) return;
     if (job.stopped) {
       this.finish(job, null);
       return;
@@ -303,11 +311,14 @@ export class UciEngine {
     this.pump();
   }
 
-  private handleCrash(_reason: string): void {
+  private handleCrash(reason: string): void {
     this.transport?.terminate();
     this.transport = null;
     this.booting = null;
+    const pendingWaiters = this.waiters;
     this.waiters = [];
+    const err = new Error(reason || 'engine crashed');
+    for (const w of pendingWaiters) w.reject(err);
     const job = this.current;
     this.current = null;
     if (!job) {
