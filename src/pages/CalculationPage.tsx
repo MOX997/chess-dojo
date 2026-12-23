@@ -470,6 +470,33 @@ function WoodpeckerDrill({ puzzles }: { puzzles: readonly Puzzle[] }) {
     setActive(true);
   };
 
+  const currentPuzzle = wp ? byId.get(wp.puzzleIds[wp.index]) : undefined;
+  const wpId = wp?.id ?? '';
+  const wpCycle = wp?.cycle ?? 1;
+  const wpIndex = wp?.index ?? 0;
+  const wpTotal = wp?.puzzleIds.length ?? 0;
+
+  // Keep task object identity stable across 1-second timer ticks so Solver/ChessBoard never reset mid-drag.
+  const task = useMemo<SolverTask | null>(() => {
+    if (!currentPuzzle) return null;
+    return {
+      key: `wp:${wpId}:${wpCycle}:${wpIndex}`,
+      fen: currentPuzzle.fen,
+      setup: currentPuzzle.moves[0],
+      solution: currentPuzzle.moves.slice(1),
+      motifs: currentPuzzle.motifs,
+      heading: (
+        <>
+          <Flame size={16} className="text-gold" aria-hidden />
+          <span>
+            نقّار الخشب · الدورة <bdi className="num">{wpCycle}</bdi> ({wpIndex + 1}/{wpTotal})
+          </span>
+        </>
+      ),
+      prompt: 'تعرّف على النمط بسرعة ودقة، واحسب للنهاية.',
+    };
+  }, [currentPuzzle, wpId, wpCycle, wpIndex, wpTotal]);
+
   const solved = wp ? wp.index + (wp.answered ? 1 : 0) : 0;
   if (!wp || !active) {
     return (
@@ -561,26 +588,9 @@ function WoodpeckerDrill({ puzzles }: { puzzles: readonly Puzzle[] }) {
     );
   }
 
-  const currentPuzzle = byId.get(wp.puzzleIds[wp.index]);
-  if (!currentPuzzle) return null;
+  if (!currentPuzzle || !task) return null;
 
   const isLast = wp.index + 1 >= wp.puzzleIds.length;
-  const task: SolverTask = {
-    key: `wp:${wp.id}:${wp.cycle}:${wp.index}`,
-    fen: currentPuzzle.fen,
-    setup: currentPuzzle.moves[0],
-    solution: currentPuzzle.moves.slice(1),
-    motifs: currentPuzzle.motifs,
-    heading: (
-      <>
-        <Flame size={16} className="text-gold" aria-hidden />
-        <span>
-          نقّار الخشب · الدورة <bdi className="num">{wp.cycle}</bdi> ({wp.index + 1}/{wp.puzzleIds.length})
-        </span>
-      </>
-    ),
-    prompt: 'تعرّف على النمط بسرعة ودقة، واحسب للنهاية.',
-  };
 
   const handleResult = (r: SolverResult) => {
     const clean = r.score === 1 ? 1 : 0;

@@ -127,7 +127,7 @@ export function SessionHero({
   const played = today ? today.gameIds.length - (today.gamesBefore ?? 0) : 0;
   const games = block?.games ?? gamesInPlan(mode);
   const detail = !block ? '' : block.kind === 'play' && played > 0 && started ? `لعبت ${Math.min(played, games)} من ${games}` : (found?.detail ?? BLOCK_INFO[block.kind].text);
-  const begin = () => void enterSession(mode, adaptive, isOtherStep).then((route) => navigate(route));
+  const begin = (startAt?: number) => void enterSession(mode, adaptive, isOtherStep, startAt).then((route) => navigate(route));
 
   const stepNum = stepIdx + 1;
   const heading = isPrevStep
@@ -230,15 +230,15 @@ export function SessionHero({
             </>
           )}
           <div className="hidden lg:mt-6 lg:block">
-            <Steps blocks={blocks} at={at} started={started} />
-            <Button variant="primary" size="lg" icon={done && !isOtherStep ? FastForward : Play} className="mt-5 min-w-64" onClick={begin}>
+            <Steps blocks={blocks} at={at} started={started} onPick={(i) => begin(i)} />
+            <Button variant="primary" size="lg" icon={done && !isOtherStep ? FastForward : Play} className="mt-5 min-w-64" onClick={() => begin()}>
               {label}
             </Button>
           </div>
         </div>
         <button
           type="button"
-          onClick={begin}
+          onClick={() => begin()}
           aria-label={label}
           className="overflow-hidden rounded-xl shadow-[0_14px_34px_rgb(0_0_0/0.45)] ring-2 transition-transform duration-200 hover:-translate-y-0.5"
           style={{ ['--tw-ring-color' as string]: step && `color-mix(in srgb, ${step.color} 60%, transparent)` }}
@@ -248,8 +248,8 @@ export function SessionHero({
       </div>
 
       <div className="lg:hidden">
-        <Steps blocks={blocks} at={at} started={started} />
-        <Button variant="primary" size="lg" block icon={done && !isOtherStep ? FastForward : Play} className="mt-4" onClick={begin}>
+        <Steps blocks={blocks} at={at} started={started} onPick={(i) => begin(i)} />
+        <Button variant="primary" size="lg" block icon={done && !isOtherStep ? FastForward : Play} className="mt-4" onClick={() => begin()}>
           {label}
         </Button>
       </div>
@@ -273,8 +273,8 @@ const HEADLINE: Record<Exclude<BlockKind, 'play'>, string> = {
   review: 'راجع مباراتك',
 };
 
-/** The session at a glance. Once it has begun, any step opens with one tap. */
-function Steps({ blocks, at, started }: { blocks: SessionBlock[]; at: number; started: boolean }) {
+/** The session at a glance. Every step opens directly in one tap, whether started or not. */
+function Steps({ blocks, at, started, onPick }: { blocks: SessionBlock[]; at: number; started: boolean; onPick: (index: number) => void }) {
   const navigate = useNavigate();
   return (
     <ol className="mt-4 flex items-start" aria-label="خطوات الجلسة">
@@ -287,13 +287,16 @@ function Steps({ blocks, at, started }: { blocks: SessionBlock[]; at: number; st
             <li className="shrink-0">
               <button
                 type="button"
-                disabled={!started}
                 aria-current={current ? 'step' : undefined}
                 onClick={() => {
-                  const target = goToBlock(i);
-                  if (target) void blockTarget(target.kind).then((t) => navigate(t.route));
+                  if (started) {
+                    const target = goToBlock(i);
+                    if (target) void blockTarget(target.kind).then((t) => navigate(t.route));
+                  } else {
+                    onPick(i);
+                  }
                 }}
-                className="flex w-[46px] flex-col items-center rounded-lg disabled:cursor-default sm:w-14"
+                className="flex w-[46px] flex-col items-center rounded-lg transition-transform hover:-translate-y-0.5 sm:w-14"
               >
                 <span
                   className={cx('grid size-9 place-items-center rounded-full sm:size-11', current && !b.done && 'ring-2 ring-current ring-offset-2 ring-offset-card sm:ring-offset-3')}

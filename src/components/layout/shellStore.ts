@@ -1,10 +1,10 @@
-import { useEffect } from 'react';
+import { useLayoutEffect } from 'react';
 import { createStore, useStore } from '@/lib/store';
 
 const shell = createStore<{ immersive: number; titled: number }>({ immersive: 0, titled: 0 });
 
 function useFlag(name: 'immersive' | 'titled', active: boolean): void {
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!active) return;
     shell.set((s) => ({ [name]: s[name] + 1 }));
     return () => shell.set((s) => ({ [name]: s[name] - 1 }));

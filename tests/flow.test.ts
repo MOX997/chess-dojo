@@ -6,7 +6,7 @@ import { ENDGAMES, positionKeyOf } from '@/lib/endgames';
 import { buildInsights, trainingCalendar } from '@/lib/insights';
 import { backAction } from '@/lib/native';
 import { branchPly, dueLines, findLine, knownLines, lineFens, lineStatus, movesText, nextLine, recommendedMoves, REPERTOIRE, summarise, type OpeningProgress } from '@/lib/openings';
-import { blockTarget, nextEndgame } from '@/lib/plan';
+import { blockTarget, enterSession, nextEndgame } from '@/lib/plan';
 import { databaseName, readPlayers, scoped } from '@/lib/players';
 import { rankFor, RANKS, trainingTime } from '@/lib/ranks';
 import { openRatingFor, STAGES } from '@/lib/roadmap';
@@ -87,6 +87,16 @@ describe('the plan names the exact next step', () => {
     const { route, detail } = await blockTarget('openings');
     expect(findLine(route.replace('/openings/', ''))).not.toBeNull();
     expect(detail).toBeTruthy();
+  });
+  it('opens tactics directly without detouring into lessons, and lets enterSession start at any step', async () => {
+    await db.dailyLogs.clear();
+    sessionStore.set({ log: null, running: false });
+    const target = await blockTarget('tactics');
+    expect(target.route).toMatch(/^\/tactics\?daily=1/);
+    const playRoute = await enterSession(30, undefined, false, 2);
+    expect(playRoute).toBe('/play?mode=thematic');
+    expect(sessionStore.get().log?.current).toBe(2);
+    expect(sessionStore.get().running).toBe(true);
   });
 });
 

@@ -296,8 +296,11 @@ function Lobby({
 
   const blocked = mode === 'strict' && !preset && Boolean(locked);
 
+  const startLabel = mode === 'thematic' && !preset ? 'ابدأ التطبيق من هذا الموقف' : 'ابدأ المباراة';
+  const startDisabled = mode === 'thematic' && !preset && !chosenScenario;
+
   return (
-    <div className="mx-auto w-full max-w-3xl space-y-4 p-4 lg:p-6">
+    <div className="mx-auto w-full max-w-3xl space-y-4 p-4 pb-6 lg:p-6">
       <PageTitle title={preset ? preset.title : 'العب'} subtitle={preset ? 'المباراة تبدأ من هذا الوضع مباشرة' : 'طبّق ما تعلّمته اليوم مباشرة، أو العب مباراة كاملة ضد بوتات ذكية من 500 إلى 2500'} />
 
       {resumable && !preset && (
@@ -527,8 +530,8 @@ function Lobby({
               />
             )}
 
-            <Button variant="primary" size="lg" block icon={Play} disabled={mode === 'thematic' && !preset && !chosenScenario} onClick={start}>
-              {mode === 'thematic' && !preset ? 'ابدأ التطبيق من هذا الموقف' : 'ابدأ المباراة'}
+            <Button variant="primary" size="lg" block icon={Play} disabled={startDisabled} onClick={start} className="hidden lg:inline-flex">
+              {startLabel}
             </Button>
           </div>
         </Card>
@@ -538,6 +541,14 @@ function Lobby({
         <p className="flex items-center justify-center gap-2 text-sm text-mute">
           <ShieldCheck size={16} aria-hidden /> بعد المباراة تبدأ المراجعة بعقلك قبل المحرك
         </p>
+      )}
+
+      {!blocked && (
+        <div className="sticky-foot sticky bottom-2 z-20 -mx-1 rounded-xl border border-white/10 bg-panel/95 p-2 shadow-2xl backdrop-blur-md lg:hidden">
+          <Button variant="primary" size="lg" block icon={Play} disabled={startDisabled} onClick={start}>
+            {startLabel}
+          </Button>
+        </div>
       )}
     </div>
   );

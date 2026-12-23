@@ -37,11 +37,13 @@ export default function App() {
     return () => document.removeEventListener('gesturestart', stop);
   }, []);
 
-  // Warm up core bottom-tab chunks quietly after initial paint so first tab switches never pause.
+  // Warm up all core bottom-tab chunks quietly after initial paint so switching to Play, Tactics, Learn, or Home never pauses.
   useEffect(() => {
     if (!onboarded || authLocked) return;
     const timer = setTimeout(() => {
       void import('@/pages/DashboardPage');
+      void import('@/pages/PlayPage');
+      void import('@/pages/TacticsPage');
       void import('@/pages/HubPages');
     }, 400);
     return () => clearTimeout(timer);

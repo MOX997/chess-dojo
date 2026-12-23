@@ -14,7 +14,6 @@ import type { AdaptiveHints } from './coachReport';
 import { dueEndgames, ENDGAMES, endgameProgress, positionKeyOf, type EndgameDrill } from './endgames';
 import { pendingReview } from './games';
 import { hasFullAnalysis, shelfDate } from './gameShelf';
-import { demoOf, lessonOfTheDay } from './lessons';
 import { masterProgress, parseMasterGame } from './masterGames';
 import { dueCards } from './mistakes';
 import { dueLines, findLine, linePosition, nextLine, openingProgress } from './openings';
@@ -148,14 +147,7 @@ export async function blockTarget(kind: BlockKind, adaptive: AdaptiveHints | und
       return { route: `/endgames/${drill.id}`, detail: drill.title, board: { fen: position.fen, side: sideOf(position.side) } };
     }
     if (kind === 'tactics') {
-      // On dedicated weakness-repair sessions, real game mistakes & leaking motifs come BEFORE general daily lessons.
-      if (!adaptive?.isWeaknessSession) {
-        const lesson = await lessonOfTheDay(profile.rating, startOfDay(Date.now()));
-        if (lesson) {
-          const { fens, side } = demoOf(lesson);
-          return { route: `/lessons/${lesson.motif}`, detail: `درس قصير: ${MOTIF_AR[lesson.motif]}، ثم ألغاز`, board: { fen: fens[0], side: sideOf(side) } };
-        }
-      }
+      // Go directly to Tactics puzzles (with due mistakes & weak-motif priority) instead of detouring through Learn lessons.
       const due = await dueCards();
       if (due.length) {
         return {
@@ -173,13 +165,6 @@ export async function blockTarget(kind: BlockKind, adaptive: AdaptiveHints | und
           detail: `مخصص لأضعف نمط في مبارياتك: ${MOTIF_AR[weak]}`,
           board: { fen, side: sideOf(turnOf(fen)) },
         };
-      }
-      if (adaptive?.isWeaknessSession) {
-        const lesson = await lessonOfTheDay(profile.rating, startOfDay(Date.now()));
-        if (lesson) {
-          const { fens, side } = demoOf(lesson);
-          return { route: `/lessons/${lesson.motif}`, detail: `درس قصير: ${MOTIF_AR[lesson.motif]}، ثم ألغاز`, board: { fen: fens[0], side: sideOf(side) } };
-        }
       }
       const next = await puzzleInWaiting(profile.tacticsRating);
       if (!next) return fallback;
@@ -208,8 +193,8 @@ export async function blockTarget(kind: BlockKind, adaptive: AdaptiveHints | und
   return fallback;
 }
 
-/** Starts or resumes the guided session (or replays a chosen cycle step) and returns the page to open. */
-export async function enterSession(mode: SessionMode, adaptive?: AdaptiveHints, isReplay = false): Promise<string> {
-  const log = isReplay ? await startDayPlan(mode, adaptive, true) : await startSession(mode, adaptive);
+/** Starts or resumes the guided session (or jumps straight to a chosen step) and returns the page to open. */
+export async function enterSession(mode: SessionMode, adaptive?: AdaptiveHints, isReplay = false, startAt?: number): Promise<string> {
+  const log = isReplay ? await startDayPlan(mode, adaptive, true, startAt) : await startSession(mode, adaptive, startAt);
   return (await blockTarget(log.blocks[log.current].kind, adaptive)).route;
 }

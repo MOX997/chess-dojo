@@ -82,11 +82,11 @@ describe('tactic lessons', () => {
     expect(nextLesson(progress)?.motif).toBe('mateIn1');
   });
 
-  it('open the daily tactics once a day, for players who still need them', async () => {
+  it('schedules one daily lesson for players who still need them, without blocking direct tactics', async () => {
     const today = startOfDay(Date.now());
     expect((await lessonOfTheDay(1200, today))?.motif).toBe('hangingPiece');
     expect(await lessonOfTheDay(1500, today)).toBeNull();
-    expect((await blockTarget('tactics')).route).toBe('/lessons/hangingPiece');
+    expect((await blockTarget('tactics')).route).toMatch(/^\/tactics\?daily=1/);
     await recordLesson('hangingPiece', 6);
     expect(await lessonOfTheDay(1200, today)).toBeNull();
     expect((await blockTarget('tactics')).route).toMatch(/^\/tactics\?daily=1/);

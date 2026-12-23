@@ -181,32 +181,51 @@ export function ChessBoard({
   const live = useRef({ onMove, onDraw, fen, position, moverSide, settings, premoves });
   live.current = { onMove, onDraw, fen, position, moverSide, settings, premoves };
 
-  const sync = useCallback(() => {
-    const api = cg.current;
-    if (!api) return;
-    const list = queueRef.current;
-    const classes: SquareClasses = new Map();
-    if (marks) for (const [square, mark] of Object.entries(marks)) classes.set(square as Key, `mark-${mark}`);
-    for (const m of list) {
-      classes.set(m.from as Key, 'premove');
-      classes.set(m.to as Key, 'premove');
-    }
-    const shapes = api.state.drawable.shapes;
-    const placement = hidePieces ? '8/8/8/8/8/8/8/8' : list.length ? applyPremoves(fen, list) : fen;
-    const premoving = premoves && interactive && !pen && moverSide !== null && (moverSide !== position.turn || list.length > 0);
-    api.set({
-      fen: placement,
-      orientation,
-      // With moves queued the board must keep treating the user as "waiting", even for the instant it is their turn.
-      turnColor: premoving && moverSide ? (moverSide === 'white' ? 'black' : 'white') : position.turn,
-      check: showCheck && !hidePieces && !list.length && position.chess?.inCheck() ? position.turn : false,
-      lastMove: lastMove ? [lastMove[0] as Key, lastMove[1] as Key] : undefined,
-      highlight: { custom: classes },
-      movable: { color: interactive && !pen && moverSide ? moverSide : undefined, dests },
-      premovable: { enabled: premoving },
-      drawable: { shapes },
-    });
-  }, [fen, orientation, lastMove, marks, position, moverSide, interactive, premoves, pen, dests, hidePieces, showCheck]);
+  const lastFrom = lastMove?.[0];
+  const lastTo = lastMove?.[1];
+  const marksKey = useMemo(
+    () => (marks ? Object.entries(marks).sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => `${k}:${v}`).join('|') : ''),
+    [marks],
+  );
+  const lastPlacement = useRef('');
+
+  const sync = useCallback(
+    (forceFen = false) => {
+      const api = cg.current;
+      if (!api) return;
+      api.state.dom.bounds.clear();
+      const list = queueRef.current;
+      const classes: SquareClasses = new Map();
+      if (marksKey) {
+        for (const pair of marksKey.split('|')) {
+          const [square, mark] = pair.split(':');
+          if (square && mark) classes.set(square as Key, `mark-${mark}`);
+        }
+      }
+      for (const m of list) {
+        classes.set(m.from as Key, 'premove');
+        classes.set(m.to as Key, 'premove');
+      }
+      const shapes = api.state.drawable.shapes;
+      const placement = hidePieces ? '8/8/8/8/8/8/8/8' : list.length ? applyPremoves(fen, list) : fen;
+      const fenChanged = forceFen || placement !== lastPlacement.current;
+      lastPlacement.current = placement;
+      const premoving = premoves && interactive && !pen && moverSide !== null && (moverSide !== position.turn || list.length > 0);
+      api.set({
+        ...(fenChanged ? { fen: placement } : {}),
+        orientation,
+        // With moves queued the board must keep treating the user as "waiting", even for the instant it is their turn.
+        turnColor: premoving && moverSide ? (moverSide === 'white' ? 'black' : 'white') : position.turn,
+        check: showCheck && !hidePieces && !list.length && position.chess?.inCheck() ? position.turn : false,
+        lastMove: lastFrom && lastTo ? [lastFrom as Key, lastTo as Key] : undefined,
+        highlight: { custom: classes },
+        movable: { color: interactive && !pen && moverSide ? moverSide : undefined, dests },
+        premovable: { enabled: premoving },
+        drawable: { shapes },
+      });
+    },
+    [fen, orientation, lastFrom, lastTo, marksKey, position, moverSide, interactive, premoves, pen, dests, hidePieces, showCheck],
+  );
 
   const syncRef = useRef(sync);
   syncRef.current = sync;
@@ -242,7 +261,11 @@ export function ChessBoard({
           },
         },
       },
-      draggable: { enabled: true, distance: 4, showGhost: true },
+      draggable: {
+        enabled: true,
+        distance: typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches ? 8 : 4,
+        showGhost: true,
+      },
       drawable: {
         enabled: true,
         visible: true,
@@ -299,6 +322,7 @@ export function ChessBoard({
     return () => {
       api.destroy();
       cg.current = null;
+      lastPlacement.current = '';
     };
     // The board is created once; later changes go through sync().
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -307,21 +331,28 @@ export function ChessBoard({
   /* Push every change to chessground. */
   useLayoutEffect(() => sync(), [sync, queue]);
 
+  /* Clear cached board bounds after first paint in case headers or bars settled asynchronously. */
+  useEffect(() => {
+    const raf = requestAnimationFrame(() => cg.current?.state.dom.bounds.clear());
+    return () => cancelAnimationFrame(raf);
+  }, []);
+
   /* Play the first queued move the moment it is our turn. */
   const servedFen = useRef('');
   useEffect(() => {
     if (!queue.length || !moverSide || !position.chess) return;
     if (moverSide !== position.turn || servedFen.current === fen) return;
-    servedFen.current = fen;
     const [next, ...rest] = queueRef.current;
     const legal = position.chess.moves({ verbose: true, square: next.from }).some((m) => m.to === next.to);
     if (!legal) {
+      servedFen.current = fen;
       setPremoveQueue([]);
       playSound('illegal');
       return;
     }
     // One frame apart, so the opponent's move is seen before ours answers it.
     const timer = setTimeout(() => {
+      servedFen.current = fen;
       setPremoveQueue(rest);
       live.current.onMove?.({ from: next.from, to: next.to, promotion: next.promotion }, { premove: true });
     }, 60);
@@ -348,7 +379,7 @@ export function ChessBoard({
     () => ({
       reset: () => {
         setPromotion(null);
-        syncRef.current();
+        syncRef.current(true);
       },
       clearDrawings: () => cg.current?.setShapes([]),
       clearPremoves: () => setPremoveQueue([]),
@@ -357,35 +388,48 @@ export function ChessBoard({
   );
 
   /* ---------------------------------------------------------------- */
-  /* Touch: lift the piece above the finger                            */
+  /* Touch & bounds accuracy: fresh rect before every tap/drag         */
   /* ---------------------------------------------------------------- */
 
   useEffect(() => {
     const el = root.current;
     if (!el) return;
     let start: [number, number] | null = null;
+    // Capture phase runs BEFORE chessground reads s.dom.bounds(), so any vertical shift
+    // from headers/bars/scrolls can never cause a 1-square hitbox offset.
+    const refreshBounds = () => {
+      cg.current?.state.dom.bounds.clear();
+    };
     const onStart = (e: TouchEvent) => {
+      refreshBounds();
       const t = e.touches[0];
       start = t ? [t.clientX, t.clientY] : null;
     };
     const onMoveTouch = (e: TouchEvent) => {
       const t = e.touches[0];
       if (!start || !t) return;
-      if (Math.hypot(t.clientX - start[0], t.clientY - start[1]) > 6) el.classList.add('touch-lift');
+      if (Math.hypot(t.clientX - start[0], t.clientY - start[1]) > 10) el.classList.add('touch-lift');
     };
     const onEnd = () => {
       start = null;
       el.classList.remove('touch-lift');
     };
-    el.addEventListener('touchstart', onStart, { passive: true });
+    // Chessground does not bind touchcancel; cancel any interrupted drag so the next tap works cleanly.
+    const onCancel = () => {
+      onEnd();
+      if (cg.current?.state.draggable.current) cg.current.cancelMove();
+    };
+    el.addEventListener('touchstart', onStart, { capture: true, passive: true });
+    el.addEventListener('mousedown', refreshBounds, { capture: true, passive: true });
     window.addEventListener('touchmove', onMoveTouch, { passive: true });
     window.addEventListener('touchend', onEnd, { passive: true });
-    window.addEventListener('touchcancel', onEnd, { passive: true });
+    window.addEventListener('touchcancel', onCancel, { passive: true });
     return () => {
-      el.removeEventListener('touchstart', onStart);
+      el.removeEventListener('touchstart', onStart, true);
+      el.removeEventListener('mousedown', refreshBounds, true);
       window.removeEventListener('touchmove', onMoveTouch);
       window.removeEventListener('touchend', onEnd);
-      window.removeEventListener('touchcancel', onEnd);
+      window.removeEventListener('touchcancel', onCancel);
     };
   }, []);
 

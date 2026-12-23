@@ -264,6 +264,7 @@ interface SessionState {
 
 export const sessionStore = createStore<SessionState>({ log: null, running: false });
 export const useSession = (): SessionState => useStore(sessionStore, (s) => s);
+export const useSessionRunning = (): boolean => useStore(sessionStore, (s) => s.running);
 
 let dirtySeconds = 0;
 let activeAdaptive: AdaptiveHints | undefined;
@@ -348,7 +349,7 @@ export async function previewPlan(mode: SessionMode, adaptive?: AdaptiveHints): 
   return planForRound(safeMode, today?.completed ? roundOf(today) + 1 : roundOf(today), await endgameDayNow(), getProfile().rating, adaptive ?? activeAdaptive);
 }
 
-export async function startSession(mode: SessionMode, adaptive?: AdaptiveHints): Promise<DailyLog> {
+export async function startSession(mode: SessionMode, adaptive?: AdaptiveHints, startAt?: number): Promise<DailyLog> {
   const safeMode = normalizeSessionMode(mode);
   const hints = adaptive ?? activeAdaptive;
   if (adaptive) activeAdaptive = adaptive;
@@ -356,8 +357,10 @@ export async function startSession(mode: SessionMode, adaptive?: AdaptiveHints):
   const hasProgress = Boolean(log && (log.current > 0 || log.blocks.some((b) => b.done || b.spentSec > 0)));
   // A replay in progress is another step of the cycle: finishing it would not count for this one.
   if (log && log.id === dayId() && normalizeSessionMode(log.mode) === safeMode && !log.completed && !log.isReplay && log.blocks.length && hasProgress) {
-    commit(log, true);
-    return log;
+    const nextCurrent = startAt !== undefined && log.blocks[startAt] ? startAt : log.current;
+    const targetLog = nextCurrent === log.current ? log : { ...log, current: nextCurrent };
+    commit(targetLog, true);
+    return targetLog;
   }
   const endgameDay = await endgameDayNow();
   const fresh = emptyLog(safeMode, endgameDay, hints);
@@ -374,12 +377,13 @@ export async function startSession(mode: SessionMode, adaptive?: AdaptiveHints):
     fresh.cycleCredits = cycleCreditsOf(log);
     fresh.isReplay = false;
   }
+  if (startAt !== undefined && fresh.blocks[startAt]) fresh.current = startAt;
   commit(fresh, true);
   return fresh;
 }
 
 /** Starts a specific step from the 7-session cycle (e.g. replaying an earlier step) without losing streak, stats, or skipping the real next step. */
-export async function startDayPlan(mode: SessionMode, adaptive?: AdaptiveHints, isReplay = true): Promise<DailyLog> {
+export async function startDayPlan(mode: SessionMode, adaptive?: AdaptiveHints, isReplay = true, startAt?: number): Promise<DailyLog> {
   const safeMode = normalizeSessionMode(mode);
   const hints = adaptive ?? activeAdaptive;
   if (adaptive) activeAdaptive = adaptive;
@@ -396,6 +400,7 @@ export async function startDayPlan(mode: SessionMode, adaptive?: AdaptiveHints, 
     fresh.endgameDay = log.endgameDay || log.blocks.some((b) => b.swapped);
     fresh.cycleCredits = cycleCreditsOf(log);
   }
+  if (startAt !== undefined && fresh.blocks[startAt]) fresh.current = startAt;
   commit(fresh, true);
   return fresh;
 }

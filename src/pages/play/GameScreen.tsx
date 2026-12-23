@@ -32,7 +32,7 @@ export function GameScreen({ config, resume, onFinish, extra }: Props) {
   const board = useRef<ChessBoardHandle>(null);
   const mySide = sideOf(config.playerColor);
   const [orientation, setOrientation] = useState<Side>(mySide);
-  const [viewPly, setViewPly] = useState(game.history.length);
+  const [browsePly, setBrowsePly] = useState<number | null>(null);
   const [pen, setPen] = useState<PenColor | null>(null);
   const [confirm, setConfirm] = useState<'resign' | null>(null);
   const [sheet, setSheet] = useState(false);
@@ -43,13 +43,14 @@ export function GameScreen({ config, resume, onFinish, extra }: Props) {
 
   useImmersive(!over);
 
-  // Jump back to the live position whenever a move is made.
+  // Jump back to the live position whenever a new move is made while browsing history.
   useEffect(() => {
-    setViewPly(total);
+    setBrowsePly(null);
     setHintArrows([]);
   }, [total]);
 
-  const atLive = viewPly >= total;
+  const viewPly = browsePly === null ? total : Math.min(browsePly, total);
+  const atLive = browsePly === null || viewPly >= total;
   const shown = viewPly === 0 ? null : game.history[viewPly - 1];
   const fen = atLive ? game.fen : shown ? shown.after : (game.history[0]?.before ?? game.fen);
   const pending = atLive ? game.guard?.move : undefined;
@@ -57,7 +58,10 @@ export function GameScreen({ config, resume, onFinish, extra }: Props) {
   const lastMove = pending ? ([pending.from, pending.to] as const) : shown ? ([shown.from, shown.to] as const) : null;
   const myTurn = !over && turnOf(game.fen) === config.playerColor;
 
-  const go = (ply: number) => setViewPly(Math.max(0, Math.min(total, ply)));
+  const go = (ply: number) => {
+    const clamped = Math.max(0, Math.min(total, ply));
+    setBrowsePly(clamped >= total ? null : clamped);
+  };
   useBoardKeys({
     prev: () => go(viewPly - 1),
     next: () => go(viewPly + 1),
@@ -199,42 +203,46 @@ export function GameScreen({ config, resume, onFinish, extra }: Props) {
           </div>
         }
         below={
-          <div className="w-(--board) border-t border-white/6 lg:hidden">
-            {goalBox && <div className="mx-3 mt-2">{goalBox}</div>}
-            {game.notice && (
-              <div className="mx-3 mt-2 flex items-center gap-2 rounded-xl bg-gold/16 px-3 py-2 text-sm font-semibold" role="status">
-                <span className="min-w-0 flex-1">{game.notice}</span>
-                <IconButton icon={X} label="إغلاق الإشعار" size={16} className="size-8!" onClick={game.clearNotice} />
-              </div>
-            )}
-            <MoveList moves={game.history} current={viewPly} onSelect={go} firstPly={firstPly} firstMoveNumber={firstMoveNumber} />
-            {coached && !over && (
-              <button type="button" onClick={() => setSheet(true)} className="mx-3 mt-2 flex w-[calc(100%-1.5rem)] items-center gap-3 rounded-xl bg-card px-3 py-2.5 text-start">
-                <span className="grid size-10 shrink-0 place-items-center rounded-full bg-brand">
-                  <GraduationCap size={24} aria-hidden />
-                </span>
-                <span className="min-w-0 flex-1 text-sm leading-snug font-semibold">
-                  {game.checking ? 'لحظة، أفحص النقلة…' : myTurn ? 'دورك. افحص الكشات والأخذات أولًا.' : 'فكّر في أقوى رد عند الخصم.'}
-                </span>
-                <span className="shrink-0 rounded-lg bg-raised px-3 py-1.5 text-sm font-bold">المدرب</span>
-              </button>
-            )}
-          </div>
+          !desktop ? (
+            <div className="w-(--board) border-t border-white/6">
+              {goalBox && <div className="mx-3 mt-2">{goalBox}</div>}
+              {game.notice && (
+                <div className="mx-3 mt-2 flex items-center gap-2 rounded-xl bg-gold/16 px-3 py-2 text-sm font-semibold" role="status">
+                  <span className="min-w-0 flex-1">{game.notice}</span>
+                  <IconButton icon={X} label="إغلاق الإشعار" size={16} className="size-8!" onClick={game.clearNotice} />
+                </div>
+              )}
+              <MoveList moves={game.history} current={viewPly} onSelect={go} firstPly={firstPly} firstMoveNumber={firstMoveNumber} />
+              {coached && !over && (
+                <button type="button" onClick={() => setSheet(true)} className="mx-3 mt-2 flex w-[calc(100%-1.5rem)] items-center gap-3 rounded-xl bg-card px-3 py-2.5 text-start">
+                  <span className="grid size-10 shrink-0 place-items-center rounded-full bg-brand">
+                    <GraduationCap size={24} aria-hidden />
+                  </span>
+                  <span className="min-w-0 flex-1 text-sm leading-snug font-semibold">
+                    {game.checking ? 'لحظة، أفحص النقلة…' : myTurn ? 'دورك. افحص الكشات والأخذات أولًا.' : 'فكّر في أقوى رد عند الخصم.'}
+                  </span>
+                  <span className="shrink-0 rounded-lg bg-raised px-3 py-1.5 text-sm font-bold">المدرب</span>
+                </button>
+              )}
+            </div>
+          ) : undefined
         }
         side={
           <div className="flex flex-col gap-4">
             {extra}
-            {goalBox && <div className="hidden lg:block">{goalBox}</div>}
-            <div className="hidden lg:block">{coach}</div>
-            {!coached && message && <p className="hidden rounded-xl bg-card px-4 py-3 text-sm font-semibold lg:block">{message.text}</p>}
-            <section className="card hidden flex-col lg:flex">
-              <h2 className="border-b border-white/6 px-4 py-2.5 font-bold">{config.title ?? 'المباراة'}</h2>
-              <MoveList moves={game.history} current={viewPly} onSelect={go} firstPly={firstPly} firstMoveNumber={firstMoveNumber} className="h-[min(38dvh,24rem)]" />
-              <div className="space-y-1 border-t border-white/6 p-2">
-                <MoveNav current={viewPly} total={total} onSelect={go} />
-                {actions}
-              </div>
-            </section>
+            {desktop && goalBox}
+            {desktop && coach}
+            {desktop && !coached && message && <p className="rounded-xl bg-card px-4 py-3 text-sm font-semibold">{message.text}</p>}
+            {desktop && (
+              <section className="card flex flex-col">
+                <h2 className="border-b border-white/6 px-4 py-2.5 font-bold">{config.title ?? 'المباراة'}</h2>
+                <MoveList moves={game.history} current={viewPly} onSelect={go} firstPly={firstPly} firstMoveNumber={firstMoveNumber} className="h-[min(38dvh,24rem)]" />
+                <div className="space-y-1 border-t border-white/6 p-2">
+                  <MoveNav current={viewPly} total={total} onSelect={go} />
+                  {actions}
+                </div>
+              </section>
+            )}
           </div>
         }
       />

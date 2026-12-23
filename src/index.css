@@ -246,8 +246,8 @@
 .dojo-board square.mark-blue { background: rgb(72 139 199 / 0.62); }
 .dojo-board square.mark-ring { box-shadow: inset 0 0 0 5px rgb(247 198 49 / 0.95); }
 
-/* While a finger drags a piece it floats above the fingertip, enlarged. */
-.dojo-board.touch-lift piece.dragging { width: 20%; height: 20%; margin: -3.75% 0 0 -3.75%; translate: 0 -46%; }
+/* While a finger drags a piece it floats slightly above the fingertip without misaligning the drop square. */
+.dojo-board.touch-lift piece.dragging { width: 17%; height: 17%; margin: -2.25% 0 0 -2.25%; translate: 0 -16%; }
 .dojo-board .cg-wrap piece.ghost { opacity: 0.35; }
 
 /* Right-click squares are drawn as filled squares, not circles. */
