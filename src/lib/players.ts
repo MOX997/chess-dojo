@@ -49,14 +49,17 @@ export function rememberName(name: string): void {
 
 const restart = (): void => location.assign(import.meta.env.BASE_URL);
 
-export function switchPlayer(id: string): void {
+/** `prepare` leaves things for the other player to find when the page has reloaded. */
+export function switchPlayer(id: string, prepare?: (id: string) => void): void {
+  prepare?.(id);
   write({ ...readPlayers(), active: id });
   restart();
 }
 
-export function addPlayer(name: string): void {
+export function addPlayer(name: string, prepare?: (id: string) => void): void {
   const state = readPlayers();
   const id = `p${Date.now().toString(36)}`;
+  prepare?.(id);
   write({ active: id, list: [...state.list, { id, name }] });
   restart();
 }

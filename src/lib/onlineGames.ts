@@ -44,6 +44,18 @@ interface ChessComGame {
 }
 
 const CHESSCOM = 'https://api.chess.com/pub/player/';
+type Pace = { last?: { rating?: number } } | undefined;
+
+/** The player's own rating there: rapid when they play it, because that is what the training aims at. */
+export async function chessComRating(user: string): Promise<{ rating: number; pace: string }> {
+  const stats = (await (await get(`${CHESSCOM}${encodeURIComponent(user.toLowerCase())}/stats`, 'application/json')).json()) as Record<string, Pace>;
+  for (const [key, pace] of [['chess_rapid', 'الرابيد'], ['chess_blitz', 'البليتز'], ['chess_bullet', 'البولت']] as const) {
+    const rating = stats[key]?.last?.rating;
+    if (rating) return { rating, pace };
+  }
+  throw new FetchGamesError('لا يوجد تقييم بعد لهذا الاسم. اسحب البيدق إلى مستواك.');
+}
+
 /** A player who took a break still gets their last games, without walking through years of months. */
 const MONTHS_BACK = 12;
 

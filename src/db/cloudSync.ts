@@ -1,6 +1,6 @@
 /**
  * Cross-device cloud sync via Supabase (pre-configured for Luffy Chess with optional custom server override).
- * Runs automatically once signed in: debounced 2.5s after any local change, on focus/reconnect, and every 60s.
+ * Runs automatically once signed in: debounced 2.5s after any local change, on focus/reconnect, and every 20s.
  *
  * Merge rule: last write wins, per record, on `updatedAt`, with two exceptions. The logs of one day are
  * joined, so training on both phone and PC never loses minutes or cycle credits, and the rating follows
@@ -8,7 +8,9 @@
  * Deletions travel as tombstones. API keys (the 'secrets' row) are never uploaded.
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { scoped } from '@/lib/players';
+import { unpackCarried } from '@/lib/carry';
+import { isNative } from '@/lib/native';
+import { activePlayer, addPlayer, readPlayers, scoped, switchPlayer } from '@/lib/players';
 import { cycleCreditsOf, reloadToday } from '@/lib/session';
 import { getSettings, loadProfile, profileStore, updateSettings } from '@/lib/settings';
 import { createStore, useStore } from '@/lib/store';
@@ -18,6 +20,9 @@ import { db, SYNC_TABLES, type DailyLog, type DojoDb, type Stamped, type SyncTab
 export const DEFAULT_SYNC_URL = import.meta.env.VITE_SUPABASE_URL || 'https://yxnvchhxbqwxururmglv.supabase.co';
 export const DEFAULT_SYNC_KEY = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_I193hRhrA6AQk_2l9SNt-g_LXGY7enn';
 const AUTH_REDIRECT_URL = 'https://mox997.github.io/chess-dojo/';
+/** Opens the Android app. scripts/configure-android.mjs registers it, starting with this version of the package. */
+export const APP_LINK = 'com.mox997.tarqia://login';
+export const APP_LINK_SINCE = '2.8.0';
 
 type Row = Stamped & { id: string };
 
@@ -244,9 +249,11 @@ interface SyncInfo {
   email: string | null;
   message: string;
   lastAt: number | null;
+  /** Came in through a "forgot password" link, so a new password is due. */
+  recovery: boolean;
 }
 
-const info = createStore<SyncInfo>({ status: 'off', email: null, message: '', lastAt: null });
+const info = createStore<SyncInfo>({ status: 'off', email: null, message: '', lastAt: null, recovery: false });
 export const useSyncInfo = (): SyncInfo => useStore(info, (s) => s);
 
 /** What the account button says: signed out, in step with the server, or cut off from it. */
@@ -265,6 +272,20 @@ export const usingBuiltInSync = (): boolean => !getSettings().supabaseUrl.trim()
 export const syncConfigured = (): boolean => Boolean(activeSyncUrl() && activeSyncKey());
 
 const stateKey = (userId: string): string => scoped(`dojo-sync:${activeSyncUrl()}:${userId}`);
+
+/**
+ * Training on this device belongs to the account it was synced with. Signing in with another account
+ * must not pour one into the other, so that account goes to the player that already holds it, or to a
+ * new one. Training that never had an account joins the first one that signs in.
+ */
+export function playerFor(userId: string, server: string, keys: readonly string[], active: string, players: readonly string[]): string | 'new' {
+  const start = `dojo-sync:${server}:`;
+  const held = keys.filter((k) => k.startsWith(start)).map((k) => k.slice(start.length).split(':')).map(([user, player = '']) => ({ user, player }));
+  if (held.some((h) => h.user === userId && h.player === active)) return active;
+  const there = held.find((h) => h.user === userId && players.includes(h.player));
+  if (there) return there.player;
+  return held.some((h) => h.player === active) ? 'new' : active;
+}
 
 function readState(userId: string): SyncState {
   try {
@@ -286,13 +307,16 @@ export function uploadAllNext(): void {
   }
 }
 
+/** Where the signed-in session is kept. */
+const SESSION_KEY = 'dojo-supabase-auth';
+
 async function connect(): Promise<SupabaseClient> {
   const url = activeSyncUrl();
   const key = activeSyncKey();
   if (!/^https:\/\/[^\s/]+/.test(url) || !key) throw new Error('أدخل رابط المشروع والمفتاح العام أولًا.');
   if (client && clientFor === url + key) return client;
   const { createClient } = await import('@supabase/supabase-js');
-  client = createClient(url, key, { auth: { persistSession: true, autoRefreshToken: true, storageKey: scoped('dojo-supabase-auth') } });
+  client = createClient(url, key, { auth: { persistSession: true, autoRefreshToken: true, storageKey: scoped(SESSION_KEY) } });
   clientFor = url + key;
   return client;
 }
@@ -303,7 +327,8 @@ function arabicError(error: unknown): string {
     return 'زر Google يحتاج تفعيل مرة واحدة من لوحة Supabase ← Authentication ← Providers ← Google. يمكنك الدخول بالبريد وكلمة المرور الآن فورًا.';
   if (/Invalid login credentials/i.test(message)) return 'البريد أو كلمة المرور غير صحيحة.';
   if (/already registered/i.test(message)) return 'هذا البريد مسجّل بالفعل. اضغط «دخول» بدل «حساب جديد».';
-  if (/not authorized/i.test(message)) return 'رسائل التأكيد لا تصل إلى هذا البريد حاليًا. ادخل بحساب Google من الموقع، أو أكمل بدون حساب.';
+  if (/not authorized/i.test(message)) return 'لا نستطيع إرسال رسائل إلى هذا البريد حاليًا. ادخل بحساب Google، أو جرّب بدون حساب.';
+  if (/code verifier|flow state|invalid.*code/i.test(message)) return 'انتهت محاولة الدخول بحساب Google. اضغط الزر مرة أخرى.';
   if (/different from the old password/i.test(message)) return 'هذه هي كلمة مرورك الحالية، ويمكنك الدخول بها مباشرة.';
   if (/reauthenticat/i.test(message)) return 'سجّل الخروج ثم ادخل من جديد، وبعدها غيّر كلمة المرور.';
   if (/Email not confirmed/i.test(message)) return 'أكّد بريدك من الرسالة التي وصلتك في البريد ثم اضغط «دخول».';
@@ -339,6 +364,7 @@ export async function syncNow(force = false): Promise<void> {
       }
       localStorage.setItem(stateKey(user.id), JSON.stringify(result.state));
       if (result.received) {
+        await unpackCarried();
         await loadProfile();
         await reloadToday();
       }
@@ -362,6 +388,36 @@ export function scheduleSync(delayMs = 2_500): void {
   }, delayMs);
 }
 
+const ENTERING_KEY = 'dojo-entering';
+
+/** Moves the fresh session to the right player. True when the page is about to reload as that player. */
+async function moveToOwnPlayer(): Promise<boolean> {
+  if (!usingBuiltInSync()) return false; // A player's own server is written in that player's settings.
+  const { data } = await (await connect()).auth.getSession();
+  if (!data.session) return false;
+  const to = playerFor(data.session.user.id, activeSyncUrl(), Object.keys(localStorage), activePlayer(), readPlayers().list.map((p) => p.id));
+  if (to === activePlayer()) return false;
+  const hand = (id: string) => {
+    localStorage.setItem(scoped(SESSION_KEY, id), localStorage.getItem(scoped(SESSION_KEY)) ?? '');
+    localStorage.setItem(scoped(ENTERING_KEY, id), info.get().recovery ? 'recovery' : 'yes');
+    localStorage.removeItem(scoped(SESSION_KEY));
+  };
+  if (to === 'new') addPlayer('', hand);
+  else switchPlayer(to, hand);
+  return true;
+}
+
+/** After any sign-in: first bring what the account already holds, then switch syncing on. */
+async function enter(): Promise<void> {
+  if (await moveToOwnPlayer()) return;
+  // Pull cloud profile/progress BEFORE enabling sync locally so a fresh device never overwrites an older real profile.
+  await syncNow(true);
+  if (info.get().email && !getSettings().syncEnabled) {
+    await updateSettings({ syncEnabled: true });
+    await syncNow(true);
+  }
+}
+
 export async function signIn(email: string, password: string, create: boolean): Promise<string | null> {
   try {
     const supabase = await connect();
@@ -372,20 +428,55 @@ export async function signIn(email: string, password: string, create: boolean): 
     // The server hides that an address is taken: it answers with a user that has no way to sign in.
     if (create && !data.session && data.user?.identities?.length === 0) return 'هذا البريد مسجّل بالفعل. اضغط «تسجيل الدخول»، أو ادخل بحساب Google إن كان مسجّلًا به.';
     if (create && !data.session) return 'أرسلنا رسالة تأكيد إلى بريدك. افتحها واضغط رابط التأكيد ثم عد واضغط «دخول».';
-    // Pull cloud profile/progress BEFORE enabling sync locally so a fresh device never overwrites an older real profile.
-    await syncNow(true);
-    if (!getSettings().syncEnabled) {
-      await updateSettings({ syncEnabled: true });
-      await syncNow(true);
-    }
+    await enter();
     return null;
   } catch (error) {
     return arabicError(error);
   }
 }
 
+/**
+ * The Android app cannot show Google's page itself, so the phone's browser does. Google answers the
+ * website with a one-time code, the website hands it to the app (components/auth/AppReturn.tsx),
+ * and only this app can use it, because the other half of the key never left the phone.
+ */
+const GOOGLE_KEY = scoped('dojo-google');
+
+async function googleClient(): Promise<SupabaseClient> {
+  const { createClient } = await import('@supabase/supabase-js');
+  return createClient(activeSyncUrl(), activeSyncKey(), {
+    auth: { flowType: 'pkce', storageKey: GOOGLE_KEY, persistSession: true, autoRefreshToken: false, detectSessionInUrl: false },
+  });
+}
+
+/** Called with the address that opened the app. Anything but an answer we are waiting for is ignored. */
+export async function finishGoogle(address: string): Promise<void> {
+  const code = address.startsWith(APP_LINK) ? new URLSearchParams(address.split('?')[1]).get('code') : null;
+  if (!code || !localStorage.getItem(`${GOOGLE_KEY}-code-verifier`)) return;
+  info.set({ status: 'syncing', message: '' });
+  try {
+    const { data, error } = await (await googleClient()).auth.exchangeCodeForSession(code);
+    if (error) throw error;
+    const { access_token, refresh_token } = data.session;
+    const main = await (await connect()).auth.setSession({ access_token, refresh_token });
+    if (main.error) throw main.error;
+    await enter();
+  } catch (error) {
+    info.set({ status: 'signedOut', message: arabicError(error) });
+  } finally {
+    for (const key of Object.keys(localStorage)) if (key.startsWith(GOOGLE_KEY)) localStorage.removeItem(key);
+  }
+}
+
 export async function signInWithGoogle(): Promise<string | null> {
   try {
+    if (isNative()) {
+      const { data, error } = await (await googleClient()).auth.signInWithOAuth({ provider: 'google', options: { redirectTo: AUTH_REDIRECT_URL, skipBrowserRedirect: true } });
+      if (error) return arabicError(error);
+      // An address outside the app opens in the phone's browser; the app stays as it is behind it.
+      location.assign(data.url);
+      return null;
+    }
     const supabase = await connect();
     const redirectTo =
       typeof location !== 'undefined' && /^https?:\/\/(?!localhost|127\.0\.0\.1)/i.test(location.origin)
@@ -403,10 +494,20 @@ export async function signInWithGoogle(): Promise<string | null> {
   }
 }
 
-/** Gives an account made with Google a password too: the Android app can only sign in with one. */
+export async function requestPasswordReset(email: string): Promise<string | null> {
+  try {
+    const { error } = await (await connect()).auth.resetPasswordForEmail(email, { redirectTo: AUTH_REDIRECT_URL });
+    return error ? arabicError(error) : null;
+  } catch (error) {
+    return arabicError(error);
+  }
+}
+
+/** A new password, after a reset link or for an account that was made with Google. */
 export async function setPassword(password: string): Promise<string | null> {
   try {
     const { error } = await (await connect()).auth.updateUser({ password });
+    if (!error) info.set({ recovery: false });
     return error ? arabicError(error) : null;
   } catch (error) {
     return arabicError(error);
@@ -417,12 +518,12 @@ export async function setPassword(password: string): Promise<string | null> {
 export async function signOut(): Promise<void> {
   await client?.auth.signOut({ scope: 'local' }).catch(() => undefined);
   await updateSettings({ syncEnabled: false });
-  info.set({ status: 'signedOut', email: null, lastAt: null, message: '' });
+  info.set({ status: 'signedOut', email: null, lastAt: null, message: '', recovery: false });
 }
 
 let hooksInstalled = false;
 
-/** Starts live background sync: immediately on data changes (2.5s debounce), on launch/focus/reconnect, and every 60s. */
+/** Starts live background sync: immediately on data changes (2.5s debounce), on launch/focus/reconnect, and every 20s. */
 export function installSync(): void {
   if (!hooksInstalled) {
     hooksInstalled = true;
@@ -437,7 +538,7 @@ export function installSync(): void {
     }
   }
   const hasAuthCallback =
-    typeof location !== 'undefined' && /(?:\?|#|&)(?:code|access_token)=/.test(`${location.search}${location.hash}`);
+    typeof location !== 'undefined' && /[#&]access_token=/.test(location.hash);
   // A confirmation link that expired or was used before comes back with an error instead of a session.
   if (typeof location !== 'undefined' && /[#&?]error_description=/.test(`${location.search}${location.hash}`)) {
     info.set({ message: 'انتهت صلاحية الرابط أو استُخدم من قبل. سجّل الدخول من جديد.' });
@@ -446,18 +547,16 @@ export function installSync(): void {
   const run = () => {
     if (getSettings().syncEnabled && syncConfigured() && navigator.onLine) void syncNow();
   };
-  if (hasAuthCallback && syncConfigured() && navigator.onLine) {
-    void (async () => {
-      await syncNow(true);
-      if (info.get().email && !getSettings().syncEnabled) {
-        await updateSettings({ syncEnabled: true });
-        await syncNow(true);
-      }
-    })();
+  // Signed in a moment ago as another player, and brought here.
+  const entering = localStorage.getItem(scoped(ENTERING_KEY));
+  localStorage.removeItem(scoped(ENTERING_KEY));
+  if ((hasAuthCallback || entering) && syncConfigured() && navigator.onLine) {
+    info.set({ status: 'syncing', recovery: entering === 'recovery' || /[#&]type=recovery\b/.test(location.hash) });
+    void enter().catch((error: unknown) => info.set({ status: 'signedOut', message: arabicError(error) }));
   } else {
     run();
   }
   window.addEventListener('online', run);
   document.addEventListener('visibilitychange', run);
-  setInterval(() => document.visibilityState === 'visible' && run(), 60_000);
+  setInterval(() => document.visibilityState === 'visible' && run(), 20_000);
 }

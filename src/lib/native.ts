@@ -135,6 +135,11 @@ export async function installNative(): Promise<void> {
         void App.minimizeApp();
     }
   });
+  // Back from Google: with the app still open, or started again by the link.
+  const { finishGoogle } = await import('@/db/cloudSync');
+  await App.addListener('appUrlOpen', ({ url }) => void finishGoogle(url));
+  const launch = await App.getLaunchUrl();
+  if (launch?.url) void finishGoogle(launch.url);
   await App.addListener('pause', () => void autoBackup());
   void autoBackup();
 }

@@ -1,8 +1,8 @@
 import { ChevronsLeft, ChevronsRight, Cloud, Flame, RefreshCw } from 'lucide-react';
-import { Fragment, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Fragment, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { NavLink, useLocation } from 'react-router';
 import { useRegisterSW } from 'virtual:pwa-register/react';
-import { AuthModal } from '@/components/auth/AuthModal';
+import { AccountDialog } from '@/components/auth/AuthScreen';
 import { Button, cx, IconButton, ProgressBar, Spinner } from '@/components/ui';
 import { syncState, useSyncInfo } from '@/db/cloudSync';
 import { APK_URL, openUpdate, useUpdateState, watchForUpdates } from '@/lib/appUpdate';
@@ -34,6 +34,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const titled = useHasOwnTitle();
   const { pathname } = useLocation();
   const [authOpen, setAuthOpen] = useState(false);
+  const closeAuth = useCallback(() => setAuthOpen(false), []);
 
   useEffect(() => {
     document.documentElement.style.setProperty('--sidebar', collapsed ? '4.5rem' : '14.5rem');
@@ -57,7 +58,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </main>
         {!immersive && <BottomNav path={pathname} />}
       </div>
-      <AuthModal open={authOpen} onClose={() => setAuthOpen(false)} />
+      <AccountDialog open={authOpen} onClose={closeAuth} />
       {isNative() ? <PhoneUpdate /> : <SiteUpdate />}
       <AnalysisWorker path={pathname} />
     </div>

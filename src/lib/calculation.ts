@@ -1,6 +1,7 @@
 import { Chess } from 'chess.js';
 import { dayId, db } from '@/db/dojoDb';
 import { moveUci, toUci, turnOf, type Color } from './chessUtils';
+import { carry } from './carry';
 import { activePlayer, scoped } from './players';
 import { loadPuzzles, pickPuzzle, seeded, type Puzzle } from './puzzles';
 import { startOfDay } from './srs';
@@ -174,6 +175,9 @@ export function readWoodpecker(): WoodpeckerState | null {
   }
 }
 
+/** The clock alone is not worth sending to the other devices; a new puzzle, cycle or set is. */
+let carriedAt: string | null = null;
+
 export function saveWoodpecker(state: WoodpeckerState | null): void {
   try {
     if (!state) localStorage.removeItem(wpKey());
@@ -181,6 +185,10 @@ export function saveWoodpecker(state: WoodpeckerState | null): void {
   } catch {
     /* Storage full or unavailable. */
   }
+  const place = state ? `${state.id}:${state.cycle}:${state.index}:${state.answered ?? ''}` : '';
+  if (place === carriedAt) return;
+  carriedAt = place;
+  void carry('woodpecker-set', state).catch(() => undefined);
 }
 
 /** Moves to the next puzzle, or closes the cycle after the last one and opens the following cycle. */

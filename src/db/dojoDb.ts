@@ -222,7 +222,9 @@ export type ProgressKind =
   | 'masterGame'
   | 'woodpecker'
   | 'guard'
-  | 'rating';
+  | 'rating'
+  /** A working state on its way between devices, see lib/carry.ts. */
+  | 'carry';
 
 export interface ProgressRecord extends Stamped {
   /** Random for events; stable ("opening:italian-main") for running totals. */

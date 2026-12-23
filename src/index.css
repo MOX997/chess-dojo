@@ -186,6 +186,11 @@
     background: var(--color-well); color: var(--color-ink); border: 1px solid var(--color-line);
   }
   .field:focus { border-color: var(--color-brand); outline: none; }
+  /* The drawing under it is the slider; this one only listens. */
+  .rating-range { appearance: none; background: transparent; cursor: grab; touch-action: pan-y; margin: 0; }
+  .rating-range:active { cursor: grabbing; }
+  .rating-range::-webkit-slider-thumb { appearance: none; width: 2.75rem; height: 5.25rem; background: transparent; border: 0; }
+  .rating-range::-moz-range-thumb { width: 2.75rem; height: 5.25rem; background: transparent; border: 0; }
   .field::placeholder { color: color-mix(in srgb, var(--color-mute) 78%, transparent); }
 
   .ltr { direction: ltr; unicode-bidi: isolate; }

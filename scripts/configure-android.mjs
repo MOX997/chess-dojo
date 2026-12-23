@@ -98,6 +98,22 @@ writeFileSync(
   `<?xml version="1.0" encoding="utf-8"?>\n<data-extraction-rules>\n    <cloud-backup>${leaveOut}</cloud-backup>\n    <device-transfer>${leaveOut}</device-transfer>\n</data-extraction-rules>\n`,
 );
 if (!manifest.includes('dataExtractionRules')) manifest = manifest.replace('<application', '<application\n        android:fullBackupContent="@xml/backup_rules"\n        android:dataExtractionRules="@xml/data_extraction_rules"');
+
+// 8. Google signs in through the phone's browser, and this address brings the player back (src/db/cloudSync.ts, APP_LINK).
+const link = '<data android:scheme="com.mox997.tarqia" android:host="login" />';
+if (!manifest.includes(link)) {
+  manifest = manifest.replace(
+    '</activity>',
+    `    <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                ${link}
+            </intent-filter>
+        </activity>`,
+  );
+}
+if (!manifest.includes(link) || !manifest.includes('android:launchMode="singleTask"')) throw new Error('the sign-in link could not be added to AndroidManifest.xml');
 writeFileSync(manifestPath, manifest);
 
 console.log(`Android project configured: ${appName} ${version} (build ${code}).`);

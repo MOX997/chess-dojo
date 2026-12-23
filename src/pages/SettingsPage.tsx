@@ -2,14 +2,15 @@ import {
   Cloud,
   Copy,
   Crown,
-  Dumbbell,
   Download,
+  Dumbbell,
   Eye,
   EyeOff,
   Grid3x3,
   Image as ImageIcon,
   Info,
   Layers,
+  LogIn,
   Palette,
   RefreshCw,
   Save,
@@ -23,11 +24,14 @@ import {
   Users,
   Volume2,
 } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { AuthForm } from '@/components/auth/AuthModal';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { AccountCard } from '@/components/auth/AccountCard';
+import { AccountDialog } from '@/components/auth/AuthScreen';
 import { BOARD_THEMES, flatTextureUrl, GLOW_PALETTES, resolveBoardTheme, type BoardThemeId, type GlowColorId } from '@/components/board/boardTheme';
 import { MiniBoard } from '@/components/board/MiniBoard';
 import { PIECE_SETS, pieceDataUrl, resolvePieceSet, type PieceSetId } from '@/components/board/pieceSet';
+import { LEVEL_INFO } from '@/components/rating/levels';
+import { RatingPicker } from '@/components/rating/RatingPicker';
 import { Button, Card, Chip, cx, IconButton, Modal, PageTitle, ProgressBar, Segmented, Toggle } from '@/components/ui';
 import { PROVIDERS, testCoach, type ActiveProvider } from '@/coach/llmCoach';
 import { SCHEMA_SQL, syncState, uploadAllNext, useSyncInfo, usingBuiltInSync } from '@/db/cloudSync';
@@ -40,6 +44,7 @@ import { isIos, useInstall } from '@/lib/install';
 import { isNative, lastAutoBackup, saveTextFile, shareTextFile } from '@/lib/native';
 import { cleanUsername } from '@/lib/onlineGames';
 import { activePlayer, addPlayer, forgetPlayer, readPlayers, switchPlayer } from '@/lib/players';
+import { nearestLevel } from '@/lib/rating';
 import { loadToday } from '@/lib/session';
 import { antiGuessMode, loadProfile, normalizeSessionMode, updateCustomWallpaper, updateProfile, updateSecrets, updateSettings, useCustomWallpaper, useProfile, useSecrets, useSettings } from '@/lib/settings';
 import { playSound } from '@/lib/soundManager';
@@ -90,19 +95,16 @@ function Field({ label, hint, children }: { label: ReactNode; hint?: ReactNode; 
 function ProfileCard() {
   const profile = useProfile();
   const [name, setName] = useState(profile.name);
-  const [rating, setRating] = useState(String(profile.rating));
+  const [rating, setRating] = useState<number | null>(null);
   const [chesscom, setChesscom] = useState(profile.settings.chesscomUser);
   const [lichess, setLichess] = useState(profile.settings.lichessUser);
 
   useEffect(() => {
     setName(profile.name);
-    setRating(String(profile.rating));
     setChesscom(profile.settings.chesscomUser);
     setLichess(profile.settings.lichessUser);
-  }, [profile.name, profile.rating, profile.settings.chesscomUser, profile.settings.lichessUser]);
+  }, [profile.name, profile.settings.chesscomUser, profile.settings.lichessUser]);
 
-  const value = Number(rating);
-  const valid = Number.isFinite(value) && value >= 300 && value <= 2800;
   return (
     <Card title="ملفك" icon={UserRound}>
       <div className="grid gap-4 sm:grid-cols-2">
@@ -115,12 +117,16 @@ function ProfileCard() {
             onBlur={() => void updateProfile({ name: name.trim() || DEFAULT_PLAYER })}
           />
         </Field>
-        <Field label="تقييمك" hint="عدّله إذا كان بعيدًا عن مستواك الحقيقي.">
-          <div className="flex gap-2">
-            <input className="field num text-center" dir="ltr" inputMode="numeric" value={rating} onChange={(e) => setRating(e.target.value.replace(/\D/g, '').slice(0, 4))} />
-            <Button icon={Save} disabled={!valid || value === profile.rating} aria-label="حفظ التقييم" onClick={() => void updateProfile({ rating: value, peakRating: Math.max(profile.peakRating, value) })} />
-          </div>
-        </Field>
+        <div>
+          <span className="mb-1.5 block font-bold">تقييمك</span>
+          <button type="button" className="field flex items-center justify-between gap-3 text-start transition-colors hover:border-brand" onClick={() => setRating(profile.rating)}>
+            <span>
+              <bdi className="num text-lg font-black">{profile.rating}</bdi> <span className="text-sm text-mute">{LEVEL_INFO[nearestLevel(profile.rating)].name}</span>
+            </span>
+            <span className="text-sm font-bold text-brand-hi">عدّله</span>
+          </button>
+          <span className="mt-1 block text-sm leading-snug text-mute">يتغير وحده مع مبارياتك الصارمة.</span>
+        </div>
         <Field label={<>اسمك في <bdi dir="ltr">Chess.com</bdi></>} hint="منه تصل آخر مبارياتك إلى صفحة المراجعة.">
           <input className="field" dir="ltr" autoCapitalize="none" spellCheck={false} value={chesscom} placeholder="username" onChange={(e) => setChesscom(e.target.value)} onBlur={() => set({ chesscomUser: cleanUsername(chesscom) })} />
         </Field>
@@ -128,6 +134,26 @@ function ProfileCard() {
           <input className="field" dir="ltr" autoCapitalize="none" spellCheck={false} value={lichess} placeholder="username" onChange={(e) => setLichess(e.target.value)} onBlur={() => set({ lichessUser: cleanUsername(lichess) })} />
         </Field>
       </div>
+      <Modal open={rating !== null} onClose={() => setRating(null)} title="تقييمك">
+        {rating !== null && (
+          <>
+            <RatingPicker value={rating} onChange={setRating} chesscom={profile.settings.chesscomUser} onChesscom={(user) => set({ chesscomUser: user })} />
+            <Button
+              variant="primary"
+              size="lg"
+              block
+              className="mt-4"
+              disabled={rating === profile.rating}
+              onClick={() => {
+                void updateProfile({ rating, peakRating: Math.max(profile.peakRating, rating) });
+                setRating(null);
+              }}
+            >
+              احفظ التقييم
+            </Button>
+          </>
+        )}
+      </Modal>
     </Card>
   );
 }
@@ -849,6 +875,8 @@ function SyncCard() {
   const secrets = useSecrets();
   const sync = useSyncInfo();
   const [copied, setCopied] = useState(false);
+  const [open, setOpen] = useState(false);
+  const close = useCallback(() => setOpen(false), []);
   const state = syncState(sync);
   const builtIn = usingBuiltInSync();
 
@@ -856,9 +884,19 @@ function SyncCard() {
     <Card
       title="حسابك ومزامنة الكمبيوتر والهاتف"
       icon={Cloud}
-      action={<Chip tone={state === 'failed' ? 'gold' : 'brand'}>{state === 'ok' ? 'متصل تلقائيًا' : state === 'failed' ? 'لم تكتمل المزامنة' : 'جاهزة للربط'}</Chip>}
+      action={<Chip tone={state === 'failed' ? 'gold' : state === 'ok' ? 'brand' : 'plain'}>{state === 'ok' ? 'متصل تلقائيًا' : state === 'failed' ? 'لم تكتمل المزامنة' : 'لم تسجّل الدخول'}</Chip>}
     >
-      <AuthForm />
+      {state === 'out' ? (
+        <>
+          <p className="mb-3 leading-relaxed text-soft">ادخل بنفس الحساب على كل أجهزتك. تدريبك ومبارياتك وإعداداتك تُحفظ فيه، وترجع كما تركتها على أي جهاز جديد.</p>
+          <Button variant="primary" size="lg" block icon={LogIn} onClick={() => setOpen(true)}>
+            تسجيل الدخول أو حساب جديد
+          </Button>
+          <AccountDialog open={open} onClose={close} />
+        </>
+      ) : (
+        <AccountCard />
+      )}
 
       <details className="mt-3 border-t border-white/8 pt-3 text-sm">
         <summary className="cursor-pointer font-semibold text-mute hover:text-ink">
