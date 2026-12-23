@@ -1,0 +1,17 @@
+Chrome on the phone: versionName=124.0.6367.219
+PASS  first screen is the sign-in page
+PASS  the app knows its version
+PASS  Google opens outside the app  [com.android.chrome/org.chromium.chrome.browser.ChromeTabbedActivity]
+PASS  the app waits for its answer  [dojo-google-flow-ad8722e58df26c0dd691f73054b3d44f-code-verifier,dojo-google-code-verifier,dojo-google-flows-code-verifier]
+PASS  the link brings the app back  [com.mox997.tarqia/.MainActivity]
+PASS  the same running app, not a second one
+PASS  it used the code (a made-up one, so the server says no)  [انتهت محاولة الدخول بحساب Google. اضغط الزر مرة أخرى.]
+PASS  nothing left waiting
+PASS  started again by the link, it still uses the code  [انتهت محاولة الدخول بحساب Google. اضغط الزر مرة أخرى.]
+      in front: com.mox997.tarqia/.MainActivity
+PASS  its button opens the app  [com.mox997.tarqia/.MainActivity]
+PASS  and the code arrives  [انتهت محاولة الدخول بحساب Google. اضغط الزر مرة أخرى.]
+PASS  home page
+      page messages: warning: GoTrueClient@dojo-google:1 (2.121.0) 2026-12-23T14:14:56.648Z Multiple GoTrueClient instances detected in the same browser context. It is not an error, but this should be avoided as it may produce undefined behavior when used concurrently under the same storage key. | warning: GoTrueClient@dojo-google:2 (2.121.0) 2026-12-23T14:14:59.035Z Multiple GoTrueClient instances detected in the same browser context. It is not an error, but this should be avoided as it may produce undefined behavior when used concurrently under the same storage key. | warning: GoTrueClient@dojo-google:3 (2.121.0) 2026-12-23T14:15:07.865Z Multiple GoTrueClient instances detected in the same browser context. It is not an error, but this should be avoided as it may produce undefined behavior when used concurrently under the same storage key.
+
+ALL PASSED
