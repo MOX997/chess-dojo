@@ -8,6 +8,7 @@ import { Button } from '@/components/ui';
 import { syncState, useSyncInfo } from '@/db/cloudSync';
 import { importBackup, parseBackup } from '@/db/dojoDb';
 import { DEFAULT_PLAYER } from '@/lib/brand';
+import { checkNewGames } from '@/lib/newGames';
 import { activePlayer, readPlayers, switchPlayer } from '@/lib/players';
 import { nearestLevel } from '@/lib/rating';
 import { loadToday } from '@/lib/session';
@@ -77,6 +78,8 @@ function LevelStep({ onBack }: { onBack?: () => void }) {
       tacticsRating: Math.max(400, rating),
       onboarded: true,
     });
+    // Start the 15-game Rapid diagnosis scan immediately if a Chess.com/Lichess account was linked.
+    void checkNewGames();
   };
 
   return (

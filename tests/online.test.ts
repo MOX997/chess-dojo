@@ -156,6 +156,25 @@ describe('games played since the last visit', () => {
     expect(await db.games.count()).toBe(2);
   });
 
+  it('automatically runs an initial 15-game Rapid scan on first setup when rapidOnlyFetch is enabled', async () => {
+    profileStore.set({ profile: { ...profileStore.get().profile, settings: { ...DEFAULT_SETTINGS, chesscomUser: 'SampleHero', rapidOnlyFetch: true, fetchCount: 3 } } });
+    const rapidGame = (n: number, at: number) =>
+      chessCom(n, at, {
+        pgn: `[Event "Live Chess"]\n[Site "Chess.com"]\n[Date "2026.12.20"]\n[Round "-"]\n[White "SampleHero"]\n[Black "rival${n}"]\n[Result "1-0"]\n[WhiteElo "1240"]\n[BlackElo "1230"]\n[TimeControl "600"]\n[UTCDate "2026.12.20"]\n[UTCTime "18:05:${String(n).padStart(2, '0')}"]\n\n1. e4 {[%clk 0:09:57]} 1... d5 {[%clk 0:09:59]} 2. exd5 {[%clk 0:09:55]} 2... Qxd5 {[%clk 0:09:58]} 1-0\n`,
+        time_control: '600',
+        time_class: 'rapid',
+      });
+    answer({
+      '/games/archives': archive,
+      '/games/2026/12': { games: Array.from({ length: 15 }, (_, i) => rapidGame(i + 1, 1_766_000_000 + (i + 1) * 100)) },
+    });
+    expect(await checkNewGames(Date.now())).toBe(15);
+    const all = await db.games.toArray();
+    expect(all).toHaveLength(15);
+    expect(all.filter((g) => !g.archived)).toHaveLength(3);
+    expect(profileStore.get().profile.rating).toBe(1240);
+  });
+
   it('stay quiet offline, without a name, and when the site is down', async () => {
     answer({}, 500);
     expect(await checkNewGames()).toBe(0);

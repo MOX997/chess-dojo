@@ -86,7 +86,7 @@ function FromChessCom({ name, onFound }: { name: string; onFound: (name: string,
     try {
       const { rating, pace } = await chessComRating(clean);
       onFound(clean, rating);
-      setNote({ text: `تقييمك هناك في ${pace}: ${rating}.`, good: true });
+      setNote({ text: `تقييمك في ${pace}: ${rating} — سيحلّل المدرب آخر 15 مباراة رابيد تلقائيًا لبناء خطتك.`, good: true });
     } catch (e) {
       setNote({ text: e instanceof Error ? e.message : 'تعذر الوصول إلى الموقع.' });
     }
