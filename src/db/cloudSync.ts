@@ -265,6 +265,8 @@ async function connect(): Promise<SupabaseClient> {
 
 function arabicError(error: unknown): string {
   const message = error instanceof Error ? error.message : typeof error === 'object' && error && 'message' in error ? String((error as { message: unknown }).message) : String(error);
+  if (/Unsupported provider|provider is not enabled/i.test(message))
+    return 'زر Google يحتاج تفعيل مرة واحدة من لوحة Supabase ← Authentication ← Providers ← Google. يمكنك الدخول بالبريد وكلمة المرور الآن فورًا.';
   if (/Invalid login credentials/i.test(message)) return 'البريد أو كلمة المرور غير صحيحة.';
   if (/already registered/i.test(message)) return 'هذا البريد مسجّل بالفعل. اضغط «دخول» بدل «حساب جديد».';
   if (/Email not confirmed/i.test(message)) return 'أكّد بريدك من الرسالة التي وصلتك في البريد ثم اضغط «دخول».';
@@ -343,6 +345,25 @@ export async function signIn(email: string, password: string, create: boolean): 
   }
 }
 
+export async function signInWithGoogle(): Promise<string | null> {
+  try {
+    const supabase = await connect();
+    const redirectTo =
+      typeof location !== 'undefined' && /^https?:\/\/(?!localhost|127\.0\.0\.1)/i.test(location.origin)
+        ? `${location.origin}${import.meta.env.BASE_URL}`
+        : AUTH_REDIRECT_URL;
+    const { data, error } = await supabase.auth.signInWithOAuth({
+      provider: 'google',
+      options: { redirectTo },
+    });
+    if (error) return arabicError(error);
+    if (!data?.url) return 'تعذر فتح صفحة تسجيل الدخول بحساب Google. جرّب الدخول بالبريد وكلمة المرور.';
+    return null;
+  } catch (error) {
+    return arabicError(error);
+  }
+}
+
 export async function signOut(): Promise<void> {
   await client?.auth.signOut().catch(() => undefined);
   await updateSettings({ syncEnabled: false });
@@ -365,10 +386,22 @@ export function installSync(): void {
       });
     }
   }
+  const hasAuthCallback =
+    typeof location !== 'undefined' && /(?:\?|#|&)(?:code|access_token)=/.test(`${location.search}${location.hash}`);
   const run = () => {
     if (getSettings().syncEnabled && syncConfigured() && navigator.onLine) void syncNow();
   };
-  run();
+  if (hasAuthCallback && syncConfigured() && navigator.onLine) {
+    void (async () => {
+      await syncNow(true);
+      if (info.get().email && !getSettings().syncEnabled) {
+        await updateSettings({ syncEnabled: true });
+        await syncNow(true);
+      }
+    })();
+  } else {
+    run();
+  }
   window.addEventListener('online', run);
   document.addEventListener('visibilitychange', run);
   setInterval(() => document.visibilityState === 'visible' && run(), 60_000);

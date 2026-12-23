@@ -1,5 +1,6 @@
-import { Download, Smartphone } from 'lucide-react';
+import { Cloud, Download, Smartphone } from 'lucide-react';
 import { useRef, useState } from 'react';
+import { AuthModal } from '@/components/auth/AuthModal';
 import { Button } from '@/components/ui';
 import { importBackup, parseBackup } from '@/db/dojoDb';
 import { APP_NAME, APP_TAGLINE, DEFAULT_PLAYER } from '@/lib/brand';
@@ -22,6 +23,7 @@ export function Onboarding() {
   const [rating, setRating] = useState(1000);
   const [exact, setExact] = useState('');
   const [error, setError] = useState('');
+  const [authOpen, setAuthOpen] = useState(false);
   const file = useRef<HTMLInputElement>(null);
 
   const start = () => {
@@ -55,6 +57,9 @@ export function Onboarding() {
           <LogoIcon size={92} className="mx-auto" aria-hidden />
           <h1 className="mt-3 text-3xl font-extrabold">{APP_NAME}</h1>
           <p className="mt-1 text-soft">{APP_TAGLINE}. من أول نقلة حتى مستوى 2500، وبدون إنترنت.</p>
+          <Button variant="soft" size="sm" icon={Cloud} className="mt-3" onClick={() => setAuthOpen(true)}>
+            سجّل الدخول بحسابك (Google / إيميل) لحفظ ومزامنة تقدّمك
+          </Button>
         </header>
 
         <div>
@@ -109,10 +114,11 @@ export function Onboarding() {
             </Button>
           )}
           <p className="mt-3 flex items-center justify-center gap-1.5 text-xs text-mute">
-            <Smartphone size={14} aria-hidden /> بياناتك تبقى على جهازك
+            <Smartphone size={14} aria-hidden /> بياناتك محفوظة على جهازك ويمكن مزامنتها بحسابك
           </p>
         </div>
       </div>
+      <AuthModal open={authOpen} onClose={() => setAuthOpen(false)} />
     </div>
   );
 }

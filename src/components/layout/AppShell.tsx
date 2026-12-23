@@ -1,8 +1,10 @@
-import { ChevronsLeft, ChevronsRight, Flame, RefreshCw } from 'lucide-react';
+import { ChevronsLeft, ChevronsRight, Cloud, Flame, RefreshCw } from 'lucide-react';
 import { Fragment, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 import { NavLink, useLocation } from 'react-router';
 import { useRegisterSW } from 'virtual:pwa-register/react';
+import { AuthModal } from '@/components/auth/AuthModal';
 import { Button, cx, IconButton, ProgressBar, Spinner } from '@/components/ui';
+import { useSyncInfo } from '@/db/cloudSync';
 import { APK_URL, openUpdate, useUpdateState, watchForUpdates } from '@/lib/appUpdate';
 import { APP_NAME, APP_TAGLINE } from '@/lib/brand';
 import { useStreak } from '@/lib/hooks';
@@ -30,6 +32,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const immersive = useIsImmersive();
   const titled = useHasOwnTitle();
   const { pathname } = useLocation();
+  const [authOpen, setAuthOpen] = useState(false);
 
   useEffect(() => {
     document.documentElement.style.setProperty('--sidebar', collapsed ? '4.5rem' : '14.5rem');
@@ -42,9 +45,9 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <div className="relative z-10 flex h-dvh overflow-hidden">
-      <Sidebar collapsed={collapsed} fixed={narrow} path={pathname} />
+      <Sidebar collapsed={collapsed} fixed={narrow} path={pathname} onOpenAuth={() => setAuthOpen(true)} />
       <div className="flex min-w-0 flex-1 flex-col">
-        {!immersive && (titled ? <div className="glass-bar pt-safe shrink-0 bg-panel lg:hidden" /> : <MobileHeader path={pathname} />)}
+        {!immersive && (titled ? <div className="glass-bar pt-safe shrink-0 bg-panel lg:hidden" /> : <MobileHeader path={pathname} onOpenAuth={() => setAuthOpen(true)} />)}
         <SessionBar />
         <main id="scroller" className="min-h-0 flex-1 overflow-y-auto overscroll-none">
           <ErrorBoundary resetKey={pathname}>
@@ -53,16 +56,19 @@ export function AppShell({ children }: { children: ReactNode }) {
         </main>
         {!immersive && <BottomNav path={pathname} />}
       </div>
+      <AuthModal open={authOpen} onClose={() => setAuthOpen(false)} />
       {isNative() ? <PhoneUpdate /> : <SiteUpdate />}
       <AnalysisWorker path={pathname} />
     </div>
   );
 }
 
-function Sidebar({ collapsed, fixed, path }: { collapsed: boolean; /** No room to expand on this screen. */ fixed: boolean; path: string }) {
+function Sidebar({ collapsed, fixed, path, onOpenAuth }: { collapsed: boolean; /** No room to expand on this screen. */ fixed: boolean; path: string; onOpenAuth: () => void }) {
   const profile = useProfile();
   const streak = useStreak();
   const badges = useBadges();
+  const sync = useSyncInfo();
+  const synced = Boolean(sync.email) && sync.status !== 'signedOut' && sync.status !== 'off';
   return (
     <aside
       className="glass-bar hidden shrink-0 flex-col bg-panel transition-[width] duration-200 lg:flex"
@@ -112,6 +118,19 @@ function Sidebar({ collapsed, fixed, path }: { collapsed: boolean; /** No room t
         ))}
       </nav>
       <div className={cx('space-y-2 p-3', collapsed && 'flex flex-col items-center')}>
+        <button
+          type="button"
+          onClick={onOpenAuth}
+          title={synced ? `متزامن (${sync.email})` : 'سجّل الدخول لحفظ ومزامنة تقدّمك'}
+          className={cx(
+            'flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-extrabold transition-colors',
+            collapsed ? 'size-10 justify-center px-0!' : 'w-full',
+            synced ? 'bg-brand/16 text-brand-hi hover:bg-brand/24' : 'bg-gold/16 text-gold hover:bg-gold/25',
+          )}
+        >
+          <Cloud size={17} className="shrink-0" aria-hidden />
+          {!collapsed && <span className="truncate">{synced ? 'متزامن تلقائيًا' : 'احفظ تقدّمك (دخول)'}</span>}
+        </button>
         {!collapsed && (
           <div className="flex items-center gap-2 rounded-xl bg-black/20 px-3 py-2">
             <div className="min-w-0 flex-1">
@@ -136,14 +155,28 @@ function Sidebar({ collapsed, fixed, path }: { collapsed: boolean; /** No room t
   );
 }
 
-function MobileHeader({ path }: { path: string }) {
+function MobileHeader({ path, onOpenAuth }: { path: string; onOpenAuth: () => void }) {
   const profile = useProfile();
   const streak = useStreak();
+  const sync = useSyncInfo();
+  const synced = Boolean(sync.email) && sync.status !== 'signedOut' && sync.status !== 'off';
   return (
     <header className="glass-bar pt-safe shrink-0 bg-panel lg:hidden">
       <div className="flex h-13 items-center gap-2 px-4">
         <LogoIcon size={30} className="shrink-0" aria-hidden />
         <span className="flex-1 truncate text-lg font-extrabold">{headerTitle(path)}</span>
+        <button
+          type="button"
+          onClick={onOpenAuth}
+          aria-label={synced ? 'حساب المزامنة متصل' : 'تسجيل الدخول لحفظ التقدّم'}
+          className={cx(
+            'inline-flex h-8 items-center gap-1 rounded-lg px-2 text-xs font-extrabold',
+            synced ? 'bg-brand/18 text-brand-hi' : 'bg-gold/18 text-gold',
+          )}
+        >
+          <Cloud size={15} aria-hidden />
+          <span>{synced ? 'متزامن' : 'دخول'}</span>
+        </button>
         <span className="num inline-flex items-center gap-1 text-sm font-extrabold text-gold" aria-label={`${streak.current} يوم متتالٍ`}>
           <Flame size={17} aria-hidden />
           {streak.current}

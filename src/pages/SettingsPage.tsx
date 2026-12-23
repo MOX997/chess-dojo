@@ -10,7 +10,6 @@ import {
   Image as ImageIcon,
   Info,
   Layers,
-  LogOut,
   Palette,
   RefreshCw,
   Save,
@@ -25,12 +24,13 @@ import {
   Volume2,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { AuthForm } from '@/components/auth/AuthModal';
 import { BOARD_THEMES, flatTextureUrl, GLOW_PALETTES, resolveBoardTheme, type BoardThemeId, type GlowColorId } from '@/components/board/boardTheme';
 import { MiniBoard } from '@/components/board/MiniBoard';
 import { PIECE_SETS, pieceDataUrl, resolvePieceSet, type PieceSetId } from '@/components/board/pieceSet';
 import { Button, Card, Chip, cx, IconButton, Modal, PageTitle, ProgressBar, Segmented, Toggle } from '@/components/ui';
 import { PROVIDERS, testCoach, type ActiveProvider } from '@/coach/llmCoach';
-import { SCHEMA_SQL, signIn, signOut, syncNow, uploadAllNext, useSyncInfo, usingBuiltInSync } from '@/db/cloudSync';
+import { SCHEMA_SQL, uploadAllNext, useSyncInfo, usingBuiltInSync } from '@/db/cloudSync';
 import { dayId, db, exportBackup, importBackup, parseBackup, type LlmProvider, type Secrets, type SessionMode, type Settings } from '@/db/dojoDb';
 import { START_FEN } from '@/lib/chessUtils';
 import { APK_URL, checkForUpdate, openUpdate, updateStore, type UpdatePhase } from '@/lib/appUpdate';
@@ -848,74 +848,17 @@ function SyncCard() {
   const s = useSettings();
   const secrets = useSecrets();
   const sync = useSyncInfo();
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [message, setMessage] = useState('');
-  const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
   const signedIn = Boolean(sync.email) && sync.status !== 'signedOut' && sync.status !== 'off';
   const builtIn = usingBuiltInSync();
 
-  const enter = async (create: boolean) => {
-    setBusy(true);
-    setMessage((await signIn(email.trim(), password, create)) ?? '');
-    setPassword('');
-    setBusy(false);
-  };
-
   return (
     <Card
-      title="مزامنة الكمبيوتر والهاتف"
+      title="حسابك ومزامنة الكمبيوتر والهاتف"
       icon={Cloud}
       action={signedIn ? <Chip tone="brand">متصل تلقائيًا</Chip> : <Chip tone="brand">جاهزة للربط</Chip>}
     >
-      {signedIn ? (
-        <div className="space-y-3">
-          <div className="flex flex-wrap items-center gap-2 rounded-xl border border-brand/30 bg-brand/10 p-3">
-            <span className="min-w-0 flex-1">
-              <bdi dir="ltr" className="block truncate font-bold">
-                {sync.email}
-              </bdi>
-              <span className="block text-sm text-soft">
-                {sync.status === 'syncing'
-                  ? 'جارٍ المزامنة الآن…'
-                  : sync.lastAt
-                    ? `تتزامن تلقائيًا · آخر مزامنة ${new Date(sync.lastAt).toLocaleTimeString('ar-EG-u-nu-latn', { hour: 'numeric', minute: '2-digit' })}`
-                    : 'متصلة وجاهزة — أي تمرين على جهاز يظهر على التاني خلال ثوانٍ.'}
-              </span>
-            </span>
-            <Button size="sm" variant="primary" icon={RefreshCw} disabled={sync.status === 'syncing'} onClick={() => void syncNow(true)}>
-              زامن الآن
-            </Button>
-            <IconButton icon={LogOut} label="تسجيل الخروج" onClick={() => void signOut()} />
-          </div>
-          <p className="text-xs text-mute">تتم مزامنة تقدمك، جلساتك الـ 7، الافتتاحيات، النهايات، مباريات Chess.com وتقييمك تلقائيًا بين الموبايل والكمبيوتر.</p>
-        </div>
-      ) : (
-        <form
-          className="space-y-3"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void enter(false);
-          }}
-        >
-          <p className="text-sm leading-relaxed text-soft">
-            سيرفر المزامنة مربوط وجاهز تلقائيًا. أنشئ حسابًا مرة واحدة وسجّل الدخول بنفس البريد وكلمة المرور على الموبايل والكمبيوتر ليتطابق تقدّمك لحظيًا.
-          </p>
-          <input className="field" dir="ltr" type="email" autoComplete="email" placeholder="البريد الإلكتروني (email)" aria-label="البريد" value={email} onChange={(e) => setEmail(e.target.value)} />
-          <input className="field" dir="ltr" type="password" autoComplete="current-password" placeholder="كلمة المرور (6 أحرف فأكثر)" aria-label="كلمة المرور" value={password} onChange={(e) => setPassword(e.target.value)} />
-          <div className="flex gap-2">
-            <Button type="submit" variant="primary" className="flex-1" disabled={busy || !email || password.length < 6}>
-              {busy ? 'جارٍ الاتصال…' : 'دخول'}
-            </Button>
-            <Button className="flex-1" disabled={busy || !email || password.length < 6} onClick={() => void enter(true)}>
-              حساب جديد
-            </Button>
-          </div>
-        </form>
-      )}
-
-      {(message || sync.message) && <p className="mt-3 rounded-lg bg-gold/14 px-3 py-2 text-sm font-semibold">{message || sync.message}</p>}
+      <AuthForm />
 
       <details className="mt-3 border-t border-white/8 pt-3 text-sm">
         <summary className="cursor-pointer font-semibold text-mute hover:text-ink">
