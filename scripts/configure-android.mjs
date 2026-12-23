@@ -24,7 +24,7 @@ for (const entry of readdirSync(res)) {
 // 2. The adaptive icon's background matches the edge of the foreground.
 writeFileSync(
   join(res, 'values/ic_launcher_background.xml'),
-  '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="ic_launcher_background">#0f8f62</color>\n</resources>\n',
+  '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="ic_launcher_background">#141826</color>\n</resources>\n',
 );
 
 // 3. Dark status bar, navigation bar, and splash screen (#262421 / #302e2b) with no white flash.

@@ -1,23 +1,248 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
 <defs>
-<linearGradient id="bg" x1=".1" y1="0" x2=".9" y2="1"><stop offset="0" stop-color="#45d695"/><stop offset=".55" stop-color="#0f8f62"/><stop offset="1" stop-color="#053a30"/></linearGradient>
-<radialGradient id="glow" cx=".5" cy=".28" r=".62"><stop offset="0" stop-color="#fff" stop-opacity=".42"/><stop offset=".5" stop-color="#fff" stop-opacity=".10"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
-<linearGradient id="ivory" x1=".2" y1="0" x2=".7" y2="1"><stop offset="0" stop-color="#fffdf6"/><stop offset="1" stop-color="#f1e3c4"/></linearGradient>
-<linearGradient id="gold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe98a"/><stop offset=".5" stop-color="#ffc93c"/><stop offset="1" stop-color="#f29f05"/></linearGradient>
-<clipPath id="pc"><path d="M256 138c45 0 81 35 81 79 0 25-11 46-29 61h12c11 0 19 8 19 19v5c0 11-8 19-19 19h-17c5 34 25 58 62 74 c16 7 25 20 25 36v3h3c12 0 21 9 21 21v7c0 12-9 21-21 21H119c-12 0-21-9-21-21v-7c0-12 9-21 21-21h3v-3c0-16 9-29 25-36 c37-16 57-40 62-74h-17c-11 0-19-8-19-19v-5c0-11 8-19 19-19h12c-18-15-29-36-29-61 0-44 36-79 81-79z"/></clipPath><clipPath id="cc"><path d="M160 158 L138 62 C136 52 147 46 154 53 L203 95 L245 30 C250 22 262 22 267 30 L309 95 L358 53 C365 46 376 52 374 62 L352 158 C350 167 343 173 334 173 L178 173 C169 173 162 167 160 158 Z"/></clipPath><clipPath id="box"><rect width="512" height="512" rx="116"/></clipPath>
+  <linearGradient id="lq-bg" x1="0.12" y1="0" x2="0.88" y2="1">
+    <stop offset="0" stop-color="#242b42"/>
+    <stop offset="0.52" stop-color="#141826"/>
+    <stop offset="1" stop-color="#220f18"/>
+  </linearGradient>
+  <radialGradient id="lq-halo" cx="0.5" cy="0.38" r="0.58">
+    <stop offset="0" stop-color="#facc15" stop-opacity="0.44"/>
+    <stop offset="0.48" stop-color="#ef4444" stop-opacity="0.20"/>
+    <stop offset="1" stop-color="#000000" stop-opacity="0"/>
+  </radialGradient>
+  
+  <linearGradient id="lq-ivory" x1="0.16" y1="0" x2="0.84" y2="1">
+    <stop offset="0" stop-color="#fffef9"/>
+    <stop offset="0.52" stop-color="#f6e9cc"/>
+    <stop offset="1" stop-color="#cfb27c"/>
+  </linearGradient>
+  <linearGradient id="lq-gold" x1="0.1" y1="0" x2="0.9" y2="1">
+    <stop offset="0" stop-color="#fff3a8"/>
+    <stop offset="0.45" stop-color="#f8c537"/>
+    <stop offset="1" stop-color="#c47708"/>
+  </linearGradient>
+  <linearGradient id="lq-skin" x1="0.3" y1="0" x2="0.7" y2="1">
+    <stop offset="0" stop-color="#ffe5c7"/>
+    <stop offset="0.65" stop-color="#f7c698"/>
+    <stop offset="1" stop-color="#e3a472"/>
+  </linearGradient>
+  <linearGradient id="lq-straw-top" x1="0.2" y1="0" x2="0.85" y2="1">
+    <stop offset="0" stop-color="#ffeb85"/>
+    <stop offset="0.48" stop-color="#f4c232"/>
+    <stop offset="1" stop-color="#c98710"/>
+  </linearGradient>
+  <linearGradient id="lq-straw-brim" x1="0.15" y1="0" x2="0.85" y2="1">
+    <stop offset="0" stop-color="#ffe26d"/>
+    <stop offset="0.55" stop-color="#eab326"/>
+    <stop offset="1" stop-color="#b57209"/>
+  </linearGradient>
+  <linearGradient id="lq-straw-under" x1="0.5" y1="0" x2="0.5" y2="1">
+    <stop offset="0" stop-color="#9e6208"/>
+    <stop offset="1" stop-color="#5c3503"/>
+  </linearGradient>
+  <linearGradient id="lq-ribbon" x1="0.1" y1="0" x2="0.9" y2="1">
+    <stop offset="0" stop-color="#ff4949"/>
+    <stop offset="0.48" stop-color="#dc1b24"/>
+    <stop offset="1" stop-color="#960b14"/>
+  </linearGradient>
+  <linearGradient id="lq-hair" x1="0.3" y1="0" x2="0.7" y2="1">
+    <stop offset="0" stop-color="#2c3140"/>
+    <stop offset="0.45" stop-color="#161820"/>
+    <stop offset="1" stop-color="#0b0c11"/>
+  </linearGradient>
+  <clipPath id="lq-body-clip">
+    <path d="M192 316 C192 356 168 392 132 414 C118 423 112 433 112 444 v5 h-4 c-11 0-19 8-19 18 v5 c0 10 8 18 19 18 h296 c11 0 19-8 19-18 v-5 c0-10-8-18-19-18 h-4 v-5 c0-11-6-21-20-30 c-36-22-60-58-60-98 Z"/>
+  </clipPath>
+
+  <clipPath id="lq-box"><rect width="512" height="512" rx="116"/></clipPath>
 </defs>
-<g clip-path="url(#box)"><rect width="512" height="512" fill="url(#bg)"/><g fill="#000" opacity=".07"></g><g fill="#d9ffe9" opacity="0.1"><path d="M256 150L811.2 76.9L811.2 223.1Z"/><path d="M256 150L773.4 364.3L700.3 490.9Z"/><path d="M256 150L596.9 594.3L470.3 667.4Z"/><path d="M256 150L329.1 705.2L182.9 705.2Z"/><path d="M256 150L41.7 667.4L-84.9 594.3Z"/><path d="M256 150L-188.3 490.9L-261.4 364.3Z"/><path d="M256 150L-299.2 223.1L-299.2 76.9Z"/><path d="M256 150L-261.4 -64.3L-188.3 -190.9Z"/><path d="M256 150L-84.9 -294.3L41.7 -367.4Z"/><path d="M256 150L182.9 -405.2L329.1 -405.2Z"/><path d="M256 150L470.3 -367.4L596.9 -294.3Z"/><path d="M256 150L700.3 -190.9L773.4 -64.3Z"/></g><rect width="512" height="512" fill="url(#glow)"/></g>
-<g transform="translate(17.92 27.36) scale(0.93)"><g>
- <ellipse cx="256" cy="474" rx="176" ry="15" fill="#000" opacity=".28"/>
- <path d="M256 138c45 0 81 35 81 79 0 25-11 46-29 61h12c11 0 19 8 19 19v5c0 11-8 19-19 19h-17c5 34 25 58 62 74 c16 7 25 20 25 36v3h3c12 0 21 9 21 21v7c0 12-9 21-21 21H119c-12 0-21-9-21-21v-7c0-12 9-21 21-21h3v-3c0-16 9-29 25-36 c37-16 57-40 62-74h-17c-11 0-19-8-19-19v-5c0-11 8-19 19-19h12c-18-15-29-36-29-61 0-44 36-79 81-79z" fill="url(#ivory)"/>
- <g clip-path="url(#pc)"><path d="M300 130c34 34 40 100 6 146 4 60 40 106 130 134v80H318c30-60-4-118-22-172 8-60 14-124 4-188z" fill="#cbb183" opacity=".66"/><path d="M196 190c6-14 14-24 26-32-6 22-6 44 2 66-14-4-28-18-28-34z" fill="#fff" opacity=".95"/><path d="M90 426h332v60H90z" fill="#cbb183" opacity=".36"/><path d="M176 150h160v34H176z" fill="#cbb183" opacity=".55"/></g>
- <path d="M256 138c45 0 81 35 81 79 0 25-11 46-29 61h12c11 0 19 8 19 19v5c0 11-8 19-19 19h-17c5 34 25 58 62 74 c16 7 25 20 25 36v3h3c12 0 21 9 21 21v7c0 12-9 21-21 21H119c-12 0-21-9-21-21v-7c0-12 9-21 21-21h3v-3c0-16 9-29 25-36 c37-16 57-40 62-74h-17c-11 0-19-8-19-19v-5c0-11 8-19 19-19h12c-18-15-29-36-29-61 0-44 36-79 81-79z" fill="none" stroke="#04251d" stroke-width="15" stroke-linejoin="round"/>
- <path d="M206 321.500h100M124 434h264" stroke="#04251d" stroke-width="11" stroke-linecap="round" fill="none"/>
- <g transform="rotate(-8 256 190) translate(20.500 -9) scale(.92)">
- <path d="M160 158 L138 62 C136 52 147 46 154 53 L203 95 L245 30 C250 22 262 22 267 30 L309 95 L358 53 C365 46 376 52 374 62 L352 158 C350 167 343 173 334 173 L178 173 C169 173 162 167 160 158 Z" fill="url(#gold)"/>
- <g clip-path="url(#cc)"><path d="M262 10h140v180H262z" fill="#b86b00" opacity=".20"/><path d="M130 142h252v44H130z" fill="#a85b00" opacity=".30"/><path d="M155 72l40 40 8-9-44-40z" fill="#fff" opacity=".6"/><path d="M247 44l-34 54 8 6 34-52z" fill="#fff" opacity=".5"/></g>
- <path d="M160 158 L138 62 C136 52 147 46 154 53 L203 95 L245 30 C250 22 262 22 267 30 L309 95 L358 53 C365 46 376 52 374 62 L352 158 C350 167 343 173 334 173 L178 173 C169 173 162 167 160 158 Z" fill="none" stroke="#04251d" stroke-width="15" stroke-linejoin="round"/>
- <circle cx="256" cy="121" r="14.500" fill="#ef4444" stroke="#04251d" stroke-width="6"/><circle cx="201" cy="128" r="9" fill="#fffbe8" stroke="#04251d" stroke-width="5"/><circle cx="311" cy="128" r="9" fill="#fffbe8" stroke="#04251d" stroke-width="5"/>
+<g clip-path="url(#lq-box)">
+  <rect width="512" height="512" fill="url(#lq-bg)"/>
+  <g fill="#ffe98a" opacity="0.065">
+    <path d="M256 220 L700 120 L700 240 Z"/>
+    <path d="M256 220 L640 440 L530 560 Z"/>
+    <path d="M256 220 L330 700 L182 700 Z"/>
+    <path d="M256 220 L-18 560 L-128 440 Z"/>
+    <path d="M256 220 L-188 240 L-188 120 Z"/>
+    <path d="M256 220 L-128 -60 L-18 -160 Z"/>
+    <path d="M256 220 L182 -240 L330 -240 Z"/>
+    <path d="M256 220 L530 -160 L640 -60 Z"/>
+  </g>
+  <rect width="512" height="512" fill="url(#lq-halo)"/>
+  <g transform="translate(28.16 22.00) scale(0.89)">
+    
+  <!-- Ground shadow -->
+  <ellipse cx="256" cy="494" rx="164" ry="12" fill="#000" opacity="0.34"/>
+
+  <!-- === 1. SCULPTED REGAL CHESS QUEEN BODY === -->
+  <g stroke-linejoin="round" stroke-linecap="round">
+    <!-- Graceful hourglass Chess Queen stem + double-tiered base -->
+    <path
+      d="M192 316 C192 356 168 392 132 414 C118 423 112 433 112 444 v5 h-4 c-11 0-19 8-19 18 v5 c0 10 8 18 19 18 h296 c11 0 19-8 19-18 v-5 c0-10-8-18-19-18 h-4 v-5 c0-11-6-21-20-30 c-36-22-60-58-60-98 Z"
+      fill="url(#lq-ivory)"
+    />
+    <!-- Cel shading, glossy ivory rim & golden pedestal trim -->
+    <g clip-path="url(#lq-body-clip)">
+      <path d="M288 310 C296 364 328 402 416 432 v66 H296 C308 442 284 378 274 310 Z" fill="#bfa068" opacity="0.58"/>
+      <path d="M206 326 C202 362 182 392 150 416 C174 402 194 378 216 332 Z" fill="#ffffff" opacity="0.92"/>
+      <!-- Sleek waist gold accent band -->
+      <path d="M180 356 Q256 366 332 356 L336 370 Q256 380 176 370 Z" fill="url(#lq-gold)" opacity="0.92"/>
+      <!-- Base gold trim band -->
+      <rect x="86" y="448" width="340" height="14" fill="url(#lq-gold)"/>
+      <rect x="86" y="470" width="340" height="24" fill="#9c7e4c" opacity="0.28"/>
+    </g>
+    <!-- Crisp outline of Queen body -->
+    <path
+      d="M192 316 C192 356 168 392 132 414 C118 423 112 433 112 444 v5 h-4 c-11 0-19 8-19 18 v5 c0 10 8 18 19 18 h296 c11 0 19-8 19-18 v-5 c0-10-8-18-19-18 h-4 v-5 c0-11-6-21-20-30 c-36-22-60-58-60-98 Z"
+      fill="none" stroke="#14110f" stroke-width="11"
+    />
+    <!-- Pedestal & waist trim lines -->
+    <path d="M114 449 H398" stroke="#14110f" stroke-width="8"/>
+    <path d="M132 426 Q256 436 380 426" fill="none" stroke="#14110f" stroke-width="6.5" opacity="0.72"/>
+    <path d="M188 358 Q256 368 324 358" fill="none" stroke="#14110f" stroke-width="6" opacity="0.75"/>
+
+    <!-- Sculpted 5-Point Golden Queen Coronet Collar (unmistakably a Queen!) -->
+    <path
+      d="M170 318 L128 248 L184 282 L206 238 L256 274 L306 238 L328 282 L384 248 L342 318 Z"
+      fill="url(#lq-gold)" stroke="#14110f" stroke-width="10"
+    />
+    <!-- Inner golden highlight on crown tips -->
+    <path d="M142 264 L182 290 L176 306 Z M370 264 L330 290 L336 306 Z" fill="#fff5b8" opacity="0.45"/>
+    <!-- Classic Chess Queen pearl orbs (ZERO crosses) -->
+    <circle cx="126" cy="244" r="14" fill="url(#lq-gold)" stroke="#14110f" stroke-width="8"/>
+    <circle cx="386" cy="244" r="14" fill="url(#lq-gold)" stroke="#14110f" stroke-width="8"/>
+    <circle cx="122" cy="240" r="4.5" fill="#fffbe6"/>
+    <circle cx="382" cy="240" r="4.5" fill="#fffbe6"/>
+
+    <!-- Regal Queen collar ring + Luffy red ruby gem -->
+    <rect x="166" y="300" width="180" height="28" rx="14" fill="url(#lq-gold)" stroke="#14110f" stroke-width="10"/>
+    <circle cx="256" cy="314" r="11.5" fill="url(#lq-ribbon)" stroke="#14110f" stroke-width="6"/>
+    <circle cx="253" cy="311" r="3.2" fill="#ffa3a3"/>
+  </g>
+
+  <!-- === 2. STRAW HAT BACK UNDERSIDE (behind head/hair) === -->
+  <g transform="rotate(-4.5 256 156)" stroke-linejoin="round" stroke-linecap="round">
+    <ellipse cx="256" cy="164" rx="192" ry="50" fill="url(#lq-straw-under)" stroke="#14110f" stroke-width="11"/>
+  </g>
+
+  <!-- === 3. LUFFY'S ICONIC ANIME HEAD & FACE (Head of the Queen) === -->
+  <g stroke-linejoin="round" stroke-linecap="round">
+    <!-- Neck -->
+    <path d="M228 270 v32 h56 v-32 Z" fill="#e6ac7b" stroke="#14110f" stroke-width="9"/>
+    <path d="M230 272 Q256 290 282 272 L282 288 Q256 298 230 288 Z" fill="#c78856" opacity="0.65"/>
+
+    <!-- Ears -->
+    <path d="M174 202 C154 200 153 233 175 239" fill="url(#lq-skin)" stroke="#14110f" stroke-width="9"/>
+    <path d="M338 202 C358 200 359 233 337 239" fill="url(#lq-skin)" stroke="#14110f" stroke-width="9"/>
+    <path d="M167 214 C163 219 164 226 170 229" fill="none" stroke="#b5774b" stroke-width="4"/>
+    <path d="M345 214 C349 219 348 226 342 229" fill="none" stroke="#b5774b" stroke-width="4"/>
+
+    <!-- Dynamic Oda-style spiky black hair framing the temples/jaw -->
+    <path
+      d="M172 164 L138 194 L162 200 L144 226 L176 236 L176 174 Z
+         M340 164 L374 194 L350 200 L368 226 L336 236 L336 174 Z"
+      fill="url(#lq-hair)" stroke="#14110f" stroke-width="8"
+    />
+
+    <!-- Face shape (classic Luffy rounded anime jaw & cheeks) -->
+    <path
+      d="M174 172 C172 226 184 264 218 282 C234 290 278 290 294 282 C328 264 340 226 338 172 Z"
+      fill="url(#lq-skin)" stroke="#14110f" stroke-width="10"
+    />
+    <!-- Hat shadow across upper forehead -->
+    <path
+      d="M178 174 Q256 192 334 174 L334 194 Q256 210 178 194 Z"
+      fill="#c98a5b" opacity="0.42"
+    />
+
+    <!-- Authentic Oda-style Luffy Eyes (clean, expressive, cheerful, zero bug-eye look) -->
+    <!-- Left eye (viewer left) -->
+    <ellipse cx="220" cy="214" rx="14.5" ry="15.5" fill="#ffffff" stroke="#14110f" stroke-width="5.8"/>
+    <circle cx="222" cy="214" r="5.6" fill="#121216"/>
+    <circle cx="219" cy="210" r="2.4" fill="#ffffff"/>
+    <!-- Right eye (viewer right) -->
+    <ellipse cx="292" cy="214" rx="14.5" ry="15.5" fill="#ffffff" stroke="#14110f" stroke-width="5.8"/>
+    <circle cx="290" cy="214" r="5.6" fill="#121216"/>
+    <circle cx="287" cy="210" r="2.4" fill="#ffffff"/>
+
+    <!-- Confident Eyebrows -->
+    <path d="M203 194 Q220 187 237 195" fill="none" stroke="#14110f" stroke-width="6"/>
+    <path d="M275 195 Q292 187 309 194" fill="none" stroke="#14110f" stroke-width="6"/>
+
+    <!-- Minimal crisp anime nose -->
+    <path d="M256 222 L252 232 L260 233" fill="none" stroke="#14110f" stroke-width="4.6"/>
+
+    <!-- LUFFY'S SIGNATURE STITCHED SCAR UNDER LEFT EYE (viewer right) -->
+    <path d="M281 237 Q296 242 311 234" fill="none" stroke="#63221c" stroke-width="4.2"/>
+    <path d="M291 235 L289 243 M302 234 L301 242" fill="none" stroke="#63221c" stroke-width="3.2"/>
+
+    <!-- Warm anime cheek blush -->
+    <ellipse cx="198" cy="237" rx="9" ry="4.5" fill="#e87a6a" opacity="0.26"/>
+    <ellipse cx="314" cy="237" rx="9" ry="4.5" fill="#e87a6a" opacity="0.26"/>
+
+    <!-- LUFFY'S CLASSIC ODA BIG TOOTHY GRIN (clean, iconic, crisp even at 28px!) -->
+    <path
+      d="M212 243 Q256 254 300 243 C298 271 279 282 256 282 C233 282 214 271 212 243 Z"
+      fill="#ffffff" stroke="#14110f" stroke-width="6.5"
+    />
+    <!-- Single clean horizontal smile bite line (authentic One Piece cel style) -->
+    <path d="M219 262 Q256 270 293 262" fill="none" stroke="#14110f" stroke-width="3.6" opacity="0.72"/>
+
+    <!-- Spiky Jet-Black Hair Bangs peeking cleanly from under Straw Hat -->
+    <path
+      d="M168 164
+         L160 202 L180 183 L188 205 L204 180
+         L224 200 L239 174 L256 200 L273 174
+         L292 199 L308 179 L322 203 L332 183
+         L352 202 L344 164
+         Q256 146 168 164 Z"
+      fill="url(#lq-hair)" stroke="#14110f" stroke-width="7.5"
+    />
+    <!-- Subtle glossy hair highlights -->
+    <path d="M204 171 L214 183 M255 168 L256 184 M304 171 L295 183" stroke="#4c5570" stroke-width="4" opacity="0.72"/>
+  </g>
+
+  <!-- === 4. LUFFY'S SIGNATURE STRAW HAT (AUTHENTIC YELLOW + VIBRANT CRIMSON BAND) === -->
+  <g transform="rotate(-4.5 256 138)" stroke-linejoin="round" stroke-linecap="round">
+    <!-- Sweeping wide golden straw brim -->
+    <path
+      d="M64 154
+         C88 124 162 112 256 112
+         C350 112 424 124 448 154
+         C416 173 345 181 256 181
+         C167 181 96 173 64 154 Z"
+      fill="url(#lq-straw-brim)" stroke="#14110f" stroke-width="11"
+    />
+    <!-- Soft golden sunlit rim sheen along brim -->
+    <path d="M94 152 C140 165 200 170 256 170 C312 170 372 165 418 152" fill="none" stroke="#fff4b0" stroke-width="4.5" opacity="0.6"/>
+    <path d="M124 142 l-8 14 M160 138 l-5 16 M352 138 l5 16 M388 142 l8 14" stroke="#9e6208" stroke-width="3" opacity="0.35"/>
+
+    <!-- Classic Rounded Straw Hat Dome -->
+    <path
+      d="M146 144
+         C148 70 192 38 256 38
+         C320 38 364 70 366 144
+         Q256 162 146 144 Z"
+      fill="url(#lq-straw-top)" stroke="#14110f" stroke-width="11"
+    />
+    <!-- Bright sunlit highlight & subtle woven straw arcs -->
+    <path d="M174 102 C185 65 216 51 246 50" fill="none" stroke="#fff9c7" stroke-width="10" opacity="0.78"/>
+    <path d="M172 84 Q256 70 340 84 M158 106 Q256 92 354 106" fill="none" stroke="#b5740a" stroke-width="3" opacity="0.28"/>
+    <!-- Warm right-side cel shade -->
+    <path d="M286 44 C334 54 360 86 362 140 Q328 150 308 150 C320 104 312 65 286 44 Z" fill="#a86407" opacity="0.26"/>
+
+    <!-- VIBRANT CRIMSON RED RIBBON BAND -->
+    <path
+      d="M146 118
+         Q256 138 366 118
+         L366 147
+         Q256 166 146 147 Z"
+      fill="url(#lq-ribbon)" stroke="#14110f" stroke-width="9.5"
+    />
+    <!-- Glossy ribbon highlight -->
+    <path d="M168 131 Q212 140 250 140" fill="none" stroke="#ff9494" stroke-width="5.5" opacity="0.68"/>
+  </g>
+
+  </g>
 </g>
-</g></g>
 </svg>
