@@ -3,7 +3,7 @@ import type { DailyLog, GameRecord } from '@/db/dojoDb';
 import { gameK, LEVELS, nextRating } from '@/lib/rating';
 import { gatesFor, recentStats, stageOf, stageProgress, STAGES } from '@/lib/roadmap';
 import { countsForStreak, gamesInPlan, isEndgameDay, planFor, streakOf, weekStart } from '@/lib/session';
-import { computeSkills, fromRating, timeScore, weakestSkill } from '@/lib/skills';
+import { computeSkills, fromRating, strongestSkill, timeScore, weakestSkill } from '@/lib/skills';
 
 const minutes = (mode: 30 | 60 | 90, day = false, rating = 1200) => planFor(mode, day, rating).map((b) => [b.kind, b.targetSec / 60]);
 const at = (y: number, m: number, d: number) => new Date(y, m - 1, d, 20).getTime();
@@ -81,6 +81,12 @@ describe('skill radar', () => {
     expect(skills.map((s) => s.name)).toEqual(['التكتيك', 'تجنب الأخطاء', 'الافتتاحيات', 'وسط المباراة', 'النهايات', 'إدارة الوقت']);
     expect(skills.every((s) => !s.measured && s.value === Math.round(fromRating(1240)))).toBe(true);
     expect(weakestSkill(skills)).toBeNull();
+    // One good measurement among estimates is a strength, one bad one a weakness.
+    const only = (id: string, value: number) => skills.map((s) => (s.id === id ? { ...s, measured: true, value } : s));
+    expect(weakestSkill(only('time', 97))).toBeNull();
+    expect(strongestSkill(only('time', 97))?.id).toBe('time');
+    expect(weakestSkill(only('endgames', 5))?.id).toBe('endgames');
+    expect(strongestSkill(only('endgames', 5))).toBeNull();
     expect(fromRating(2500)).toBe(100);
   });
   it('rewards steady clock use and punishes flagging', () => {

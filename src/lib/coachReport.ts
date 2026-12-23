@@ -337,7 +337,7 @@ export function buildCoachReport({ profile, games, cards, logs = [], progress, e
   }));
 
   const trainableMotif = topMotif && isTacticMotif(topMotif.motif) ? topMotif.motif : undefined;
-  const baseHints = buildStepHints(cycleSchedule, currentStep, weakness, strength, trainableMotif, hangingAlert, false);
+  const baseHints = buildStepHints(cycleSchedule, currentStep, weakness, strength, trainableMotif, hangingAlert);
 
   return {
     analysedGames: analysed.length,
@@ -378,7 +378,6 @@ function buildStepHints(
   strength: CoachFocusItem | null,
   tacticMotif: Motif | undefined,
   hangingAlert: boolean,
-  isCustomStep: boolean,
 ): AdaptiveHints {
   const safeIdx = ((stepIndex % 7) + 7) % 7;
   const slot = schedule[safeIdx];
@@ -387,11 +386,9 @@ function buildStepHints(
 
   let reason: string;
   if (weakness && slot.tag === 'weakness') {
-    reason = isCustomStep
-      ? `${slot.stepName}: علاج أضعف نقطة عندك (${weakness.title})`
-      : `${slot.stepName}: مركّزة على علاج أضعف نقطة عندك (${weakness.title})`;
+    reason = `${slot.stepName}: علاج نقطة ضعفك، ${weakness.title}`;
   } else if (strength && slot.tag === 'strength') {
-    reason = `${slot.stepName}: تنمية نقطة قوتك (${strength.title}) لتحويلها لسلاحك`;
+    reason = `${slot.stepName}: تنمية نقطة قوتك، ${strength.title}`;
   } else if (weakness) {
     reason = `${slot.stepName}: محور «${PILLAR[slot.kind]}» + استمرار علاج ${weakness.title}`;
   } else {
@@ -418,6 +415,5 @@ export function adaptiveForStep(report: CoachReport, stepIndex: number): Adaptiv
     report.strength,
     report.adaptive.tacticMotif,
     report.adaptive.hangingAlert,
-    true,
   );
 }

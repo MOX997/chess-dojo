@@ -141,17 +141,21 @@ export function computeSkills({ profile, games, progress, endgames, openings }: 
   ];
 }
 
-/** The measured skill that lags most; null until something has been measured. */
+/** What the other skills average, estimates included. A first measurement of 97 is no weakness just because it is alone. */
+const beside = (skills: readonly Skill[], one: Skill): number => mean(skills.filter((s) => s.id !== one.id).map((s) => s.value));
+
+/** The measured skill that lags most behind the rest; null until one does. */
 export function weakestSkill(skills: readonly Skill[]): Skill | null {
   const measured = skills.filter((s) => s.measured);
-  return measured.length ? measured.reduce((a, b) => (b.value < a.value ? b : a)) : null;
+  if (!measured.length) return null;
+  const low = measured.reduce((a, b) => (b.value < a.value ? b : a));
+  return low.value <= beside(skills, low) ? low : null;
 }
 
-/** The measured skill that leads most (distinct from weakest when 2+ skills are measured). */
+/** The measured skill that leads the rest most, never the weakest one. */
 export function strongestSkill(skills: readonly Skill[]): Skill | null {
   const measured = skills.filter((s) => s.measured);
-  if (measured.length < 2) return null;
-  const weak = weakestSkill(measured);
+  if (!measured.length) return null;
   const best = measured.reduce((a, b) => (b.value > a.value ? b : a));
-  return weak && best.id === weak.id ? null : best;
+  return best.value >= beside(skills, best) && best.id !== weakestSkill(skills)?.id ? best : null;
 }
