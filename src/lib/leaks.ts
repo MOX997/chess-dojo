@@ -121,6 +121,17 @@ export function worstLeak(c: Compared): Leak | null {
   return known.length ? known.reduce((a, b) => (urgency(b, c) > urgency(a, c) ? b : a)) : null;
 }
 
+/**
+ * Every habit that cost something, the one to fix first on top. It is counted exactly like the habit
+ * the coach names, so the list and the coach can never disagree. Empty as long as none can be named.
+ */
+export function rankLeaks(c: Compared): { leak: Leak; mine: number; theirs: number }[] {
+  if (!worstLeak(c)) return [];
+  return (Object.keys(c.mine) as Leak[])
+    .sort((a, b) => Number(b === worstLeak(c)) - Number(a === worstLeak(c)) || urgency(b, c) - urgency(a, c))
+    .map((leak) => ({ leak, mine: c.mine[leak]!.count, theirs: c.theirs[leak]?.count ?? 0 }));
+}
+
 /** The phase in which the player beats the opponents most clearly. */
 export function bestPhaseOf(c: Compared): Compared['phases'][number] | null {
   if (c.games < ENOUGH) return null;

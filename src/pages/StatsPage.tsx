@@ -10,7 +10,7 @@ import { Better, RankCard } from '@/components/stats/Rank';
 import { Button, Card, cx, EmptyState, PageTitle, Spinner } from '@/components/ui';
 import { db } from '@/db/dojoDb';
 import type { Phase } from '@/lib/chessUtils';
-import { buildCoachReport } from '@/lib/coachReport';
+import { buildCoachReport, type CoachReport } from '@/lib/coachReport';
 import { endgameProgress } from '@/lib/endgames';
 import { trainingCalendar, type CalendarDay, type Insights, type Trend } from '@/lib/insights';
 import { openingProgress } from '@/lib/openings';
@@ -85,7 +85,7 @@ export default function StatsPage() {
       ) : (
         <div className="grid items-start gap-4 lg:grid-cols-2">
           <div className="space-y-4">
-            <Leaks insights={insights} />
+            <Leaks insights={insights} habits={report.habits} />
             <Openings insights={insights} />
           </div>
           <div className="space-y-4">
@@ -191,28 +191,46 @@ function BarRow({ label, share, value, color, action }: { label: ReactNode; shar
   );
 }
 
-function Leaks({ insights }: { insights: Insights }) {
+function Leaks({ insights, habits }: { insights: Insights; habits: CoachReport['habits'] }) {
   const navigate = useNavigate();
-  const top = insights.motifs[0]?.count ?? 1;
+  // Until there are enough games to compare with the opponents, the kinds of mistakes in the bank are shown.
+  const rows = habits.length
+    ? habits.map((h) => ({ ...h, count: h.mine }))
+    : insights.motifs.map((m) => ({
+        title: MOTIF_AR[m.motif],
+        count: m.count,
+        theirs: null,
+        route: m.trainable ? `/tactics?motif=${m.motif}` : m.motif === 'threat' ? '/calculation?tab=candidates&focus=threat' : '/mistakes',
+      }));
+  const top = Math.max(1, ...rows.map((r) => r.count));
   return (
     <Card title="أين تخسر النقاط" icon={Target}>
-      {insights.motifs.length === 0 ? (
+      {rows.length === 0 ? (
         <p className="py-6 text-center text-mute">لا أخطاء فادحة مسجلة حتى الآن.</p>
       ) : (
         <ul className="space-y-2.5">
-          {insights.motifs.map((m) => (
+          {rows.map((r) => (
             <BarRow
-              key={m.motif}
-              label={MOTIF_AR[m.motif]}
-              share={m.count / top}
-              value={String(m.count)}
+              key={r.title}
+              label={
+                <>
+                  {r.title}
+                  {r.theirs !== null && (
+                    <span className="block text-xs font-normal text-mute">
+                      خصومك <span className="num">{r.theirs}</span>
+                    </span>
+                  )}
+                </>
+              }
+              share={r.count / top}
+              value={String(r.count)}
               color="#e58f2a"
               action={
                 <button
                   type="button"
-                  onClick={() => navigate(m.trainable ? `/tactics?motif=${m.motif}` : m.motif === 'threat' ? '/calculation?tab=candidates&focus=threat' : '/mistakes')}
+                  onClick={() => navigate(r.route)}
                   className="grid size-9 shrink-0 place-items-center rounded-lg bg-raised text-soft hover:text-ink"
-                  aria-label={`تدرّب على ${MOTIF_AR[m.motif]}`}
+                  aria-label={`تدرّب على ${r.title}`}
                   title="تدرّب عليها"
                 >
                   <Dumbbell size={17} aria-hidden />

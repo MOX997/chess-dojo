@@ -94,6 +94,14 @@ describe('the coach report on real games', () => {
     expect(r.adaptive.threatFocus).toBe(true);
     expect([r.compared.winning, r.compared.converted]).toEqual([6, 1]);
   });
+  it('lists the same habits with the same numbers as the coach names, that one on top', () => {
+    const r = report(games);
+    const [first] = r.habits;
+    expect(r.weakness!.title.startsWith(first.title)).toBe(true);
+    expect(first.route).toBe(r.weakness!.route);
+    expect(first.mine).toBe(compareSides(games).mine.threat!.count);
+    expect(report(games.slice(0, 5)).habits).toEqual([]);
+  });
   it('does not call endgames weak because no endgame drill was done yet', () => {
     const plain = Array.from({ length: 6 }, (_, i) => game(i, side(80, 72, 82), side(80, 72, 82)));
     const skills = computeSkills({ profile: { rating: 1200, tacticsRating: 1200 }, games: plain, progress: [], endgames: new Map(), openings: new Map() });

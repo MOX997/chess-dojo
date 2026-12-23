@@ -11,7 +11,7 @@ import { isTacticMotif, MOTIF_AR, type Motif } from '@/coach/motifs';
 import type { BlockKind, DailyLog, GameRecord, MistakeCard, ProgressRecord, UserProfile } from '@/db/dojoDb';
 import type { Phase } from './chessUtils';
 import { buildInsights, type Insights, type OpeningRow } from './insights';
-import { bestPhaseOf, compareSides, worstLeak, type Compared, type Leak } from './leaks';
+import { bestPhaseOf, compareSides, rankLeaks, worstLeak, type Compared, type Leak } from './leaks';
 import type { OpeningProgress } from './openings';
 import { needsBoardDrill } from './rating';
 import { BLOCK_SHORT, cycleCreditsOf } from './session';
@@ -76,6 +76,8 @@ export interface CoachReport {
   insights: Insights;
   /** The player beside the opponents of the same games. */
   compared: Compared;
+  /** Where the points go, habit by habit, beside the opponents of the same games. */
+  habits: { title: string; mine: number; theirs: number; route: string }[];
   weakness: CoachFocusItem | null;
   strength: CoachFocusItem | null;
   bestOpening: OpeningRow | null;
@@ -444,6 +446,7 @@ export function buildCoachReport({ profile, games, cards, logs = [], progress, e
     skills,
     insights,
     compared,
+    habits: rankLeaks(compared).map(({ leak: l, mine, theirs }) => ({ title: LEAK_FIX[l].title, mine, theirs, route: LEAK_FIX[l].route })),
     weakness,
     strength,
     bestOpening,
