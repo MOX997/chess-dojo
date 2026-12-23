@@ -1,8 +1,10 @@
 import { ArrowLeft, Check, Pause } from 'lucide-react';
+import { useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router';
 import { Button, cx, IconButton } from '@/components/ui';
 import { blockTarget } from '@/lib/plan';
 import { blockTitle, formatMinutes, nextBlock, pauseSession, useSession } from '@/lib/session';
+import { playSound } from '@/lib/soundManager';
 import { useIsImmersive } from './shellStore';
 
 /** Slim strip that follows a guided session across pages. */
@@ -10,11 +12,20 @@ export function SessionBar() {
   const { log, running } = useSession();
   const immersive = useIsImmersive();
   const navigate = useNavigate();
-  if (!running || !log || immersive) return null;
-  const block = log.blocks[log.current];
-  if (!block) return null;
-  const left = Math.max(0, block.targetSec - block.spentSec);
-  const over = left === 0;
+  const chimedKey = useRef<string | null>(null);
+  const block = running && log ? log.blocks[log.current] : undefined;
+  const left = block ? Math.max(0, block.targetSec - block.spentSec) : 1;
+  const over = Boolean(block && left === 0);
+  const blockKey = log && block ? `${log.id}:${log.round ?? 1}:${log.current}:${block.kind}` : null;
+
+  useEffect(() => {
+    if (over && blockKey && chimedKey.current !== blockKey) {
+      chimedKey.current = blockKey;
+      playSound('puzzleCorrect');
+    }
+  }, [over, blockKey]);
+
+  if (!running || !log || immersive || !block) return null;
   const last = log.blocks.filter((b) => !b.done).length <= 1;
 
   const advance = () => {
@@ -37,7 +48,7 @@ export function SessionBar() {
         <span className={cx('num ltr text-sm font-extrabold', over ? 'text-brand-hi' : 'text-soft')} role="timer">
           {over ? 'انتهى الوقت' : formatMinutes(left)}
         </span>
-        <Button size="sm" variant={over ? 'primary' : 'soft'} icon={last ? Check : ArrowLeft} onClick={advance}>
+        <Button size="sm" variant={over ? 'primary' : 'soft'} icon={last ? Check : ArrowLeft} className={cx(over && 'animate-pulse')} onClick={advance}>
           {last ? 'إنهاء' : 'التالي'}
         </Button>
         <IconButton icon={Pause} label="إيقاف الجلسة مؤقتًا" size={18} className="size-9!" onClick={pauseSession} />

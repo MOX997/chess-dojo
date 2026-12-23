@@ -8,6 +8,7 @@ import { engine } from '@/engine/stockfishService';
 import { analysisDepth } from './deviceUtils';
 import { hasFullAnalysis, KEEP_ANALYSED, tidyGames } from './gameShelf';
 import { withLeaks } from './leaks';
+import { followOnlineLevel } from './level';
 import { cardsFromAnalysis, storeCards } from './mistakes';
 import { createStore, useStore } from './store';
 
@@ -17,9 +18,13 @@ interface QueueState {
   gameId: string | null;
   /** 0–1 through the current game. */
   progress: number;
+  /** Games completed in the current active batch. */
+  done: number;
+  /** Total games in the current active batch (done + remaining). */
+  total: number;
 }
 
-const queueStore = createStore<QueueState>({ gameId: null, progress: 0 });
+const queueStore = createStore<QueueState>({ gameId: null, progress: 0, done: 0, total: 0 });
 export const useAnalysisQueue = (): QueueState => useStore(queueStore, (s) => s);
 
 /** Positions already searched in a game whose analysis was interrupted, so opening it goes on from there. */
@@ -97,16 +102,26 @@ export const useEngineResting = (): boolean => useStore(resting, (s) => s.on);
 /** Works through the queue until it is empty or `signal` stops it. */
 export async function runQueue(signal: AbortSignal): Promise<void> {
   const failed = new Set<string>();
+  let completed = 0;
+  let scannedOnline = false;
   try {
     while (!signal.aborted) {
-      const game = (await queuedGames()).find((g) => !failed.has(g.id));
+      const pending = (await queuedGames()).filter((g) => !failed.has(g.id));
+      const game = pending[0];
       if (!game || signal.aborted) return;
-      queueStore.set({ gameId: game.id, progress: 0 });
-      const ok = await analyseAndStore(game, signal, (done, total) => queueStore.set({ progress: done / Math.max(1, total) })).catch(() => false);
-      // A game the engine cannot finish must not block the ones behind it.
-      if (!ok && !signal.aborted) failed.add(game.id);
+      const total = completed + pending.length;
+      queueStore.set({ gameId: game.id, progress: 0, done: completed, total });
+      const ok = await analyseAndStore(game, signal, (done, sum) => queueStore.set({ progress: done / Math.max(1, sum) })).catch(() => false);
+      if (ok) {
+        completed++;
+        if (game.site) scannedOnline = true;
+      } else if (!signal.aborted) {
+        // A game the engine cannot finish must not block the ones behind it.
+        failed.add(game.id);
+      }
     }
   } finally {
-    queueStore.set({ gameId: null, progress: 0 });
+    queueStore.set({ gameId: null, progress: 0, done: 0, total: 0 });
+    if (scannedOnline) void followOnlineLevel(false).catch(() => null);
   }
 }

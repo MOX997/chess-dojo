@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { FileUp, SlidersHorizontal } from 'lucide-react';
+import { FileUp, Flame, SlidersHorizontal } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { Button, Card, Chip, IconButton, Modal, Segmented, Spinner, Stat } from '@/components/ui';
@@ -52,6 +52,7 @@ export default function TacticsPage() {
   useEffect(() => setMotif(topic), [topic]);
   const [panel, setPanel] = useState(false);
   const [change, setChange] = useState<number | null>(null);
+  const [solveStreak, setSolveStreak] = useState(0);
   const weights = useRef<MotifWeights>({});
   const served = useRef(0);
   const seen = useRef(new Set<string>());
@@ -112,6 +113,7 @@ export default function TacticsPage() {
 
   const onResult = (result: SolverResult) => {
     if (!current) return;
+    setSolveStreak((s) => (result.score === 1 ? s + 1 : 0));
     if (current.kind === 'card') {
       void gradeCard(current.card, result);
       return;
@@ -157,6 +159,12 @@ export default function TacticsPage() {
               <Stat label="حللت اليوم" value={today?.count ?? 0} />
               <Stat label="من أول مرة" value={today?.count ? `${Math.round((today.clean / today.count) * 100)}%` : '—'} />
             </div>
+            {solveStreak >= 2 && (
+              <div className="mt-2.5 flex items-center justify-center gap-1.5 rounded-lg bg-gold/15 px-3 py-1.5 text-sm font-extrabold text-gold">
+                <Flame size={16} aria-hidden />
+                <span>سلسلة رائعة: {countNoun(solveStreak, 'لغز واحد متتالٍ', 'لغزان متتاليان', 'ألغاز متتالية', 'لغزًا متتاليًا')} بدون خطأ!</span>
+              </div>
+            )}
             <div className="mt-3 flex items-center gap-2">
               <span className="min-w-0 flex-1 truncate text-sm text-mute">
                 {motif ? `موضوع واحد: ${MOTIF_AR[motif]}` : daily ? 'جلسة اليوم: أخطاؤك المستحقة أولًا ثم نقاط ضعفك' : 'كل المواضيع، والتركيز على نقاط ضعفك'}

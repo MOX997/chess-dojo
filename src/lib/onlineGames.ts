@@ -3,6 +3,7 @@
  * everyone, so a username is enough: no password, no key and no account link.
  */
 import { db, type GameRecord } from '@/db/dojoDb';
+import { followOnlineLevel, type OnlineLevel } from './level';
 import { detectSide, parseMany, parsePgn, toGameRecord, type ParsedGame } from './pgn';
 import { gamePace } from './timeControl';
 
@@ -194,6 +195,29 @@ export async function deepScanOnline(
   const existingToQueue = toQueue.filter((id) => !toPut.some((r) => r.id === id));
   await Promise.all(existingToQueue.map((id, idx) => db.games.update(id, { queuedAt: now + toPut.length + idx, updatedAt: now })));
   return { found: records.length, added, queued: toQueue.length };
+}
+
+/** Runs a 15-game Rapid deep scan across all linked Chess.com / Lichess accounts and calibrates rating + bot level. */
+export async function scanLinkedAccounts(
+  accounts: { chesscomUser?: string; lichessUser?: string; fetchCount?: number },
+  total = 15,
+  onChecked?: (site: Site, user: string) => void,
+): Promise<{ found: number; added: number; queued: number; level: OnlineLevel | null }> {
+  let found = 0;
+  let added = 0;
+  let queued = 0;
+  const visible = accounts.fetchCount ?? 3;
+  for (const site of ['chesscom', 'lichess'] as const) {
+    const user = site === 'chesscom' ? accounts.chesscomUser?.trim() : accounts.lichessUser?.trim();
+    if (!user) continue;
+    const r = await deepScanOnline(site, user, total, visible);
+    onChecked?.(site, user);
+    found += r.found;
+    added += r.added;
+    queued += r.queued;
+  }
+  const level = await followOnlineLevel(true);
+  return { found, added, queued, level };
 }
 
 /**

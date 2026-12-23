@@ -1,6 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Crown, Dumbbell, History, Lock, Play, RotateCcw, ShieldCheck, Sparkles, Swords, Target, Trophy, type LucideIcon } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router';
 import { MiniBoard } from '@/components/board/MiniBoard';
 import { CoachText } from '@/components/coach/CoachText';
@@ -12,6 +12,7 @@ import { BOT_MAX_ELO, BOT_MIN_ELO } from '@/engine/humanBot';
 import { uid, type Color } from '@/lib/chessUtils';
 import { setEngineResting, useAnalysisQueue } from '@/lib/analysisQueue';
 import { pendingReview, saveFinishedGame, type SavedGame } from '@/lib/games';
+import { recommendedBotElo } from '@/lib/level';
 import { LEVELS } from '@/lib/rating';
 import { getActiveAdaptive, useTrainingTimer } from '@/lib/session';
 import { clampRating, guardActive, updateSettings, useProfile } from '@/lib/settings';
@@ -219,7 +220,16 @@ function Lobby({
   const navigate = useNavigate();
   const { settings } = useProfile();
   const [mode, setMode] = useState<Mode>(preset ? 'sparring' : initialMode);
-  const [elo, setElo] = useState(roundTo(clampRating(rating), 50));
+  const botMatch = useLiveQuery(async () => recommendedBotElo(await db.games.toArray(), rating), [rating]);
+  const matchedElo = botMatch?.elo ?? roundTo(clampRating(rating), 50);
+  const [elo, setElo] = useState(matchedElo);
+  const lastMatched = useRef(matchedElo);
+  useEffect(() => {
+    if (matchedElo !== lastMatched.current) {
+      lastMatched.current = matchedElo;
+      setElo(matchedElo);
+    }
+  }, [matchedElo]);
   const [full, setFull] = useState(Boolean(preset?.fullStrength));
   const [color, setColor] = useState<ColorChoice>(preset?.playerColor ?? 'random');
   const defaultStrictTime: TimeChoice = rating >= 1500 ? '15' : '10+5';
@@ -437,10 +447,37 @@ function Lobby({
                   </button>
                 ))}
               </div>
-              <div className="flex justify-between text-sm text-mute">
-                <span>{full ? 'Stockfish بدون حدود' : `${botTitle(elo)}${elo >= 1000 && elo <= 1400 ? `، مثل لاعب ${elo} على Chess.com` : ''}`}</span>
+              <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-mute">
+                <span>
+                  {full
+                    ? 'Stockfish بدون حدود'
+                    : botMatch?.online
+                      ? `${botTitle(elo)} · خصومك على Chess.com حول ${botMatch.online.theirs}`
+                      : `${botTitle(elo)}${elo >= 1000 && elo <= 1400 ? `، مثل لاعب ${elo} على Chess.com` : ''}`}
+                </span>
                 <span className="num">تقييمك {rating}</span>
               </div>
+              {!full && (
+                <div className="mt-2.5 flex flex-wrap gap-1.5">
+                  {[
+                    { label: 'أهدأ للتطبيق', value: Math.max(BOT_MIN_ELO, matchedElo - 100) },
+                    { label: botMatch?.online ? 'بمستوى خصومك' : 'بمستواك', value: matchedElo },
+                    { label: 'تحدٍّ أقوى', value: Math.min(BOT_MAX_ELO, matchedElo + 100) },
+                  ].map((opt) => (
+                    <button
+                      key={opt.label}
+                      type="button"
+                      onClick={() => setElo(opt.value)}
+                      className={cx(
+                        'rounded-lg px-2.5 py-1 text-xs font-extrabold transition-colors',
+                        elo === opt.value ? 'bg-brand/22 text-brand-hi ring-1 ring-brand/50' : 'bg-black/25 text-soft hover:bg-raised-hi hover:text-ink',
+                      )}
+                    >
+                      {opt.label} <bdi className="num">({opt.value})</bdi>
+                    </button>
+                  ))}
+                </div>
+              )}
               {(preset || mode !== 'strict') && <Toggle checked={full} onChange={setFull} label="Stockfish بكامل قوته" />}
             </div>
 

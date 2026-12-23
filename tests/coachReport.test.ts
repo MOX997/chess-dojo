@@ -6,6 +6,7 @@ import { buildVisualizationTask } from '@/lib/calculation';
 import { fenAfter } from '@/lib/chessUtils';
 import { adaptiveForStep, buildCoachReport } from '@/lib/coachReport';
 import { recordLesson } from '@/lib/lessons';
+import { recommendedBotElo } from '@/lib/level';
 import { cardsFromAnalysis } from '@/lib/mistakes';
 import { blockTarget } from '@/lib/plan';
 import { loadPuzzles } from '@/lib/puzzles';
@@ -140,6 +141,8 @@ describe('personal Chess.com coach report, 7-session cycle & 3-min blitz protect
     expect(report.weakness).not.toBeNull();
     expect(report.strength).not.toBeNull();
     expect(report.weakness?.skillId).not.toBe(report.strength?.skillId);
+    expect(report.nextToLearn).not.toBeNull();
+    expect(report.nextToLearn?.route).not.toBe(report.weakness?.route);
     expect(report.bestOpening?.name).toBe('الافتتاح الإيطالي');
     expect(report.adaptive.tacticMotif).toBe('fork');
     expect(report.cycleNumber).toBe(1);
@@ -424,6 +427,17 @@ describe('personal Chess.com coach report, 7-session cycle & 3-min blitz protect
     expect(scenarios[1].sans?.length).toBeGreaterThan(0);
     expect(scenarios[2].badge).toContain('Chess.com');
     expect(scenarios.every((s) => s.goals.length > 0)).toBe(true);
+
+    // Endgame session leads with Endgame; Weakness session leads with Revenge Mistake!
+    const endScenarios = await buildThematicScenarios({ focusKind: 'endgames', extraKind: 'strategy', hangingAlert: false, reason: 'endgame day' });
+    expect(endScenarios[0].kind).toBe('endgame');
+    const weakScenarios = await buildThematicScenarios({ focusKind: 'tactics', extraKind: 'strategy', hangingAlert: false, isWeaknessSession: true, reason: 'weakness day' });
+    expect(weakScenarios[0].kind).toBe('mistake');
+
+    // Recommended bot Elo follows scanned Chess.com rapid opponents when available
+    const bot = recommendedBotElo([{ ...g, playerElo: 1180, opponentElo: 1215 }], 900);
+    expect(bot.elo).toBe(1200);
+    expect(bot.online?.theirs).toBe(1215);
 
     const stubEngine = {
       search: async () => ({

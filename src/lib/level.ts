@@ -34,6 +34,13 @@ export function onlineLevel(all: readonly GameRecord[]): OnlineLevel | null {
   return games.length ? { games: games.length, mine: games[0].playerElo!, theirs: middle(games.map((g) => g.opponentElo!)), at: games[0].createdAt } : null;
 }
 
+/** Recommended bot Elo rounded to 50: matches scanned Chess.com rapid opponents when available, else the player's rating. */
+export function recommendedBotElo(all: readonly GameRecord[], fallbackRating: number): { elo: number; online: OnlineLevel | null } {
+  const online = onlineLevel(all);
+  const target = online ? online.theirs : fallbackRating;
+  return { elo: Math.round(clampRating(target) / 50) * 50, online };
+}
+
 /**
  * Sets the rating here to the one there. By itself that happens once per new game, so games against
  * the bots in between keep moving it; `asked` is the button, which always does it.

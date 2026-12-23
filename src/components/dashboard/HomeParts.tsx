@@ -1,8 +1,7 @@
-import { BookOpen, Castle, Check, ChevronLeft, Download, Flame, GraduationCap, History, RotateCcw, Swords, Target, type LucideIcon } from 'lucide-react';
+import { BookOpen, Castle, Check, ChevronLeft, Flame, History, RotateCcw, Swords, type LucideIcon } from 'lucide-react';
 import { useMemo } from 'react';
 import { Link } from 'react-router';
 import { countNoun } from '@/coach/arabic';
-import { MOTIF_AR } from '@/coach/motifs';
 import type { TrainingData } from '@/components/dashboard/data';
 import { useBadges } from '@/components/layout/badges';
 import { PAGE_COLOR } from '@/components/layout/icons';
@@ -10,7 +9,6 @@ import { LogoIcon } from '@/components/layout/Logo';
 import { RankStrip } from '@/components/stats/Rank';
 import { cx } from '@/components/ui';
 import { dayId } from '@/db/dojoDb';
-import { LESSONS_UP_TO, nextLesson, useLessonProgress } from '@/lib/lessons';
 import { LEVELS } from '@/lib/rating';
 import { stageOf, weekActivity } from '@/lib/roadmap';
 import { STREAK_SECONDS } from '@/lib/session';
@@ -132,31 +130,26 @@ interface Item {
   text: string;
 }
 
-/** Only what really waits: nothing here is a plain menu link. */
-export function Waiting({ data, weak }: { data: TrainingData; weak: Skill | null }) {
+/** Only truly urgent waiting items (max 3) so Home stays focused without duplicating CoachReportCard. */
+export function Waiting({ data }: { data: TrainingData; weak?: Skill | null }) {
   const badges = useBadges();
-  const { settings, rating } = useProfile();
-  const lessons = useLessonProgress();
   const live = readLiveGame();
   const items: Item[] = [];
   if (live) items.push({ to: '/play', icon: Swords, color: PAGE_COLOR.play, title: 'مباراة لم تكتمل', text: `ضد ${live.config.botName}. أكملها من حيث توقفت.` });
   if (data.dueCards) items.push({ to: '/mistakes', icon: RotateCcw, color: PAGE_COLOR.mistakes, title: countNoun(data.dueCards, 'خطأ واحد مستحق', 'خطآن مستحقان', 'أخطاء مستحقة', 'خطأ مستحقًا'), text: 'من مبارياتك. حلّها قبل أن تتكرر.' });
+  const games = badges['/review'] ?? 0;
+  if (games) items.push({ to: '/review', icon: History, color: PAGE_COLOR.review, title: countNoun(games, 'مباراة تنتظر المراجعة', 'مباراتان تنتظران المراجعة', 'مباريات تنتظر المراجعة', 'مباراة تنتظر المراجعة'), text: 'صحّح أخطاءك بنفسك قبل أن ترى الحل.' });
   const lines = badges['/openings'] ?? 0;
   if (lines) items.push({ to: '/openings/run?set=due', icon: BookOpen, color: PAGE_COLOR.openings, title: countNoun(lines, 'خط افتتاح مستحق', 'خطا افتتاح مستحقان', 'خطوط افتتاح مستحقة', 'خط افتتاح مستحقًا'), text: 'دقيقة لكل خط تكفي ليبقى في ذاكرتك.' });
   const endDue = badges['/endgames'] ?? 0;
   if (endDue) items.push({ to: '/endgames', icon: Castle, color: PAGE_COLOR.endgames, title: countNoun(endDue, 'نهاية مستحقة للمراجعة', 'نهايتان مستحقتان للمراجعة', 'نهايات مستحقة للمراجعة', 'نهاية مستحقة للمراجعة'), text: 'راجعها ضد Stockfish لتبقى راسخة في ذاكرتك.' });
-  const games = badges['/review'] ?? 0;
-  if (games) items.push({ to: '/review', icon: History, color: PAGE_COLOR.review, title: countNoun(games, 'مباراة تنتظر المراجعة', 'مباراتان تنتظران المراجعة', 'مباريات تنتظر المراجعة', 'مباراة تنتظر المراجعة'), text: 'صحّح أخطاءك بنفسك قبل أن ترى الحل.' });
-  if (!settings.chesscomUser && !settings.lichessUser) items.push({ to: '/review', icon: Download, color: PAGE_COLOR.stats, title: 'هات مبارياتك', text: 'اكتب اسمك في Chess.com أو Lichess، ونحلل آخر مبارياتك.' });
-  const lesson = nextLesson(lessons);
-  if (lesson && (rating < LESSONS_UP_TO || lessons.size)) items.push({ to: `/lessons/${lesson.motif}`, icon: GraduationCap, color: PAGE_COLOR.lessons, title: `الدرس التالي: ${MOTIF_AR[lesson.motif]}`, text: 'فكرة واحدة تلعبها بنفسك، ثم ستة ألغاز عليها.' });
-  if (weak) items.push({ to: weak.link, icon: Target, color: PAGE_COLOR.review, title: `نقطة ضعفك: ${weak.name}`, text: 'هنا ترفع مستواك أسرع من أي مكان آخر.' });
-  if (!items.length) return null;
+  const visible = items.slice(0, 3);
+  if (!visible.length) return null;
   return (
     <section aria-label="ينتظرك">
       <h2 className="mb-2 px-1 text-lg font-extrabold">ينتظرك</h2>
       <ul className="space-y-2">
-        {items.map((item) => (
+        {visible.map((item) => (
           <li key={item.title}>
             <Link to={item.to} className="card group flex min-h-17 items-center gap-3 px-3.5 py-2.5 transition-colors hover:bg-card-hi">
               <span className="grid size-11 shrink-0 place-items-center rounded-xl" style={{ background: `color-mix(in srgb, ${item.color} 22%, transparent)`, color: item.color }}>

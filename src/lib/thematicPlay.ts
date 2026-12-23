@@ -19,6 +19,7 @@ import { stageOf } from './roadmap';
 import { contentRating, getProfile } from './settings';
 import { startOfDay } from './srs';
 import { nextStrategy, strategyFor, strategyProgress } from './strategy';
+import { gamePace } from './timeControl';
 
 export type ThematicKind = 'opening' | 'strategy' | 'mistake' | 'endgame';
 
@@ -114,16 +115,28 @@ export async function buildThematicScenarios(adaptive?: AdaptiveHints, now = Dat
     });
   }
 
-  // 3) Revenge Match from your own real blunder (prioritizing Chess.com / Lichess games)
+  // 3) Revenge Match from your own real serious blunder (Rapid-only first, matching your #1 diagnosed weakness)
   const gameMap = new Map(allGames.filter((g) => !g.deletedAt).map((g) => [g.id, g]));
-  const candidateCards = allCards
-    .filter((c) => !c.deletedAt && c.srs.reps < 4 && validFen(c.fen))
-    .sort((a, b) => {
-      const aOnline = gameMap.get(a.gameId)?.site ? 1 : 0;
-      const bOnline = gameMap.get(b.gameId)?.site ? 1 : 0;
-      if (aOnline !== bOnline) return bOnline - aOnline;
-      return b.winLoss - a.winLoss || b.createdAt - a.createdAt;
-    });
+  const validCards = allCards.filter((c) => !c.deletedAt && c.srs.reps < 4 && validFen(c.fen));
+  const rapidCards = validCards.filter((c) => {
+    const g = gameMap.get(c.gameId);
+    return !g || gamePace(g.timeControl) === 'rapid';
+  });
+  const poolCards = rapidCards.length ? rapidCards : validCards;
+  const matchesWeakness = (c: (typeof poolCards)[number]): number => {
+    if (adaptive?.threatFocus && c.motif === 'threat') return 2;
+    if (adaptive?.hangingAlert && c.motif === 'hangingPiece') return 2;
+    if (adaptive?.tacticMotif && c.motif === adaptive.tacticMotif) return 2;
+    return 0;
+  };
+  const candidateCards = poolCards.sort((a, b) => {
+    const wDiff = matchesWeakness(b) - matchesWeakness(a);
+    if (wDiff !== 0) return wDiff;
+    const aOnline = gameMap.get(a.gameId)?.site ? 1 : 0;
+    const bOnline = gameMap.get(b.gameId)?.site ? 1 : 0;
+    if (aOnline !== bOnline) return bOnline - aOnline;
+    return b.winLoss - a.winLoss || b.createdAt - a.createdAt;
+  });
   const topCard = candidateCards[0];
   if (topCard) {
     const game = gameMap.get(topCard.gameId);
@@ -178,12 +191,12 @@ export async function buildThematicScenarios(adaptive?: AdaptiveHints, now = Dat
 
   // Order scenarios so the #1 best fit for today's focus is always first
   const preferredOrder: ThematicKind[] =
-    adaptive?.focusKind === 'strategy' || adaptive?.focusKind === 'calculation'
-      ? ['strategy', 'opening', 'mistake', 'endgame']
-      : adaptive?.focusKind === 'vision'
+    adaptive?.focusKind === 'endgames'
+      ? ['endgame', 'opening', 'strategy', 'mistake']
+      : adaptive?.focusKind === 'vision' || adaptive?.threatFocus || adaptive?.isWeaknessSession
         ? ['mistake', 'opening', 'strategy', 'endgame']
-        : adaptive?.focusKind === 'endgames'
-          ? ['opening', 'endgame', 'strategy', 'mistake']
+        : adaptive?.focusKind === 'strategy' || adaptive?.focusKind === 'calculation'
+          ? ['strategy', 'opening', 'mistake', 'endgame']
           : ['opening', 'strategy', 'mistake', 'endgame'];
 
   scenarios.sort((a, b) => preferredOrder.indexOf(a.kind) - preferredOrder.indexOf(b.kind));

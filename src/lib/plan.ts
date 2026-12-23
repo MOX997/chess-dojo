@@ -148,10 +148,13 @@ export async function blockTarget(kind: BlockKind, adaptive: AdaptiveHints | und
       return { route: `/endgames/${drill.id}`, detail: drill.title, board: { fen: position.fen, side: sideOf(position.side) } };
     }
     if (kind === 'tactics') {
-      const lesson = await lessonOfTheDay(profile.rating, startOfDay(Date.now()));
-      if (lesson) {
-        const { fens, side } = demoOf(lesson);
-        return { route: `/lessons/${lesson.motif}`, detail: `درس قصير: ${MOTIF_AR[lesson.motif]}، ثم ألغاز`, board: { fen: fens[0], side: sideOf(side) } };
+      // On dedicated weakness-repair sessions, real game mistakes & leaking motifs come BEFORE general daily lessons.
+      if (!adaptive?.isWeaknessSession) {
+        const lesson = await lessonOfTheDay(profile.rating, startOfDay(Date.now()));
+        if (lesson) {
+          const { fens, side } = demoOf(lesson);
+          return { route: `/lessons/${lesson.motif}`, detail: `درس قصير: ${MOTIF_AR[lesson.motif]}، ثم ألغاز`, board: { fen: fens[0], side: sideOf(side) } };
+        }
       }
       const due = await dueCards();
       if (due.length) {
@@ -170,6 +173,13 @@ export async function blockTarget(kind: BlockKind, adaptive: AdaptiveHints | und
           detail: `مخصص لأضعف نمط في مبارياتك: ${MOTIF_AR[weak]}`,
           board: { fen, side: sideOf(turnOf(fen)) },
         };
+      }
+      if (adaptive?.isWeaknessSession) {
+        const lesson = await lessonOfTheDay(profile.rating, startOfDay(Date.now()));
+        if (lesson) {
+          const { fens, side } = demoOf(lesson);
+          return { route: `/lessons/${lesson.motif}`, detail: `درس قصير: ${MOTIF_AR[lesson.motif]}، ثم ألغاز`, board: { fen: fens[0], side: sideOf(side) } };
+        }
       }
       const next = await puzzleInWaiting(profile.tacticsRating);
       if (!next) return fallback;

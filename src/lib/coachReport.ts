@@ -7,13 +7,20 @@
  *     any pillar and completing all 7 sessions seamlessly starts the next refreshed cycle.
  */
 import { countNoun } from '@/coach/arabic';
-import { isTacticMotif, MOTIF_AR, type Motif } from '@/coach/motifs';
+import { isTacticMotif, MOTIF_AR, type Motif, type TacticMotif } from '@/coach/motifs';
+import { LESSONS } from '@/data/lessons';
+import { MASTER_GAMES } from '@/data/masterGames';
+import { STRATEGY_LESSONS } from '@/data/strategy';
 import type { BlockKind, DailyLog, GameRecord, MistakeCard, ProgressRecord, UserProfile } from '@/db/dojoDb';
 import type { Phase } from './chessUtils';
+import { ENDGAMES, positionKeyOf } from './endgames';
 import { buildInsights, type Insights, type OpeningRow } from './insights';
 import { bestPhaseOf, compareSides, rankLeaks, worstLeak, type Compared, type Leak } from './leaks';
-import type { OpeningProgress } from './openings';
+import { LESSON_PASS } from './lessons';
+import { onlineLevel, type OnlineLevel } from './level';
+import { nextLine, type OpeningProgress } from './openings';
 import { needsBoardDrill } from './rating';
+import { stageOf } from './roadmap';
 import { BLOCK_SHORT, cycleCreditsOf } from './session';
 import { computeSkills, SKILL_NAME, strongestSkill, weakestSkill, type Skill, type SkillId } from './skills';
 import { selectDiagnosticGames, type DiagnosticPaceMode } from './timeControl';
@@ -55,6 +62,8 @@ export interface AdaptiveHints {
   hangingAlert: boolean;
   /** The points go when a piece of the player is attacked, so calculation trains answering that. */
   threatFocus?: boolean;
+  /** True on dedicated weakness-repair steps in the 7-session cycle so drills prioritize real game leaks first. */
+  isWeaknessSession?: boolean;
   /** One-line Arabic explanation shown on the session hero. */
   reason: string;
 }
@@ -62,6 +71,8 @@ export interface AdaptiveHints {
 export interface CoachReport {
   analysedGames: number;
   onlineGames: number;
+  /** Scanned Chess.com rapid rating and median opponent level (anchors player & bot level). */
+  online: OnlineLevel | null;
   /** How games were filtered for pace (rapid_only protects against 3-min Blitz distortion). */
   paceMode: DiagnosticPaceMode;
   /** Count of Bullet / Blitz games excluded from diagnosis so they don't skew accuracy/weakness. */
@@ -80,6 +91,8 @@ export interface CoachReport {
   habits: { title: string; mine: number; theirs: number; route: string }[];
   weakness: CoachFocusItem | null;
   strength: CoachFocusItem | null;
+  /** The exact next new lesson / opening / strategy / endgame tailored to the player's current level. */
+  nextToLearn: CoachFocusItem | null;
   bestOpening: OpeningRow | null;
   weakOpening: OpeningRow | null;
   cycleSchedule: CycleStep[];
@@ -237,12 +250,124 @@ export interface CoachReportInput {
 
 const times = (n: number): string => countNoun(n, 'مرة واحدة', 'مرتين', 'مرات', 'مرة');
 
+/** Picks the single most valuable NEW concept to learn next for the player's current rating stage. */
+function pickNextToLearn(
+  rating: number,
+  progress: readonly ProgressRecord[],
+  endgames: ReadonlyMap<string, { solved: boolean }>,
+  openings: ReadonlyMap<string, OpeningProgress>,
+  weakness: CoachFocusItem | null,
+): CoachFocusItem {
+  const stage = stageOf(rating);
+  const doneLessons = new Map<TacticMotif, number>();
+  const doneStrategy = new Set<string>();
+  const doneMasters = new Set<string>();
+  for (const r of progress) {
+    if (r.deletedAt || !r.ref) continue;
+    if (r.kind === 'lesson' && isTacticMotif(r.ref)) doneLessons.set(r.ref, Math.max(r.score, doneLessons.get(r.ref) ?? 0));
+    if (r.kind === 'strategy' && r.score >= 1) doneStrategy.add(r.ref);
+    if (r.kind === 'masterGame' && r.score > 0) doneMasters.add(r.ref);
+  }
+
+  const weakTacticLesson =
+    weakness?.motif && isTacticMotif(weakness.motif) && (doneLessons.get(weakness.motif) ?? 0) < LESSON_PASS
+      ? LESSONS.find((l) => l.motif === weakness.motif)
+      : undefined;
+  const freshLesson = weakTacticLesson ?? LESSONS.find((l) => (doneLessons.get(l.motif) ?? 0) < LESSON_PASS);
+  const freshOpening = nextLine(openings, rating);
+  const freshStrategy = STRATEGY_LESSONS.find((s) => !doneStrategy.has(s.id));
+  const tier = Math.max(1, Math.min(3, stage.id));
+  const freshEndgame =
+    ENDGAMES.find((d) => d.tier <= tier && d.positions.some((_, i) => !endgames.get(positionKeyOf(d, i))?.solved)) ??
+    ENDGAMES.find((d) => d.positions.some((_, i) => !endgames.get(positionKeyOf(d, i))?.solved));
+  const freshMaster = MASTER_GAMES.find((m) => !doneMasters.has(m.id));
+
+  const asLesson = (): CoachFocusItem | null =>
+    freshLesson
+      ? {
+          title: `درس جديد: ${MOTIF_AR[freshLesson.motif]}`,
+          detail: `${freshLesson.what} فكرة واحدة تلعبها بنفسك ثم 6 ألغاز لتثبيتها.`,
+          actionLabel: 'ابدأ الدرس الآن',
+          route: `/lessons/${freshLesson.motif}`,
+          blockKind: 'tactics',
+          motif: freshLesson.motif,
+        }
+      : null;
+
+  const asOpening = (): CoachFocusItem | null =>
+    freshOpening
+      ? {
+          title: `افتتاح لمستواك: ${freshOpening.opening.title}`,
+          detail: `تعلّم خط «${freshOpening.line.title}» بالأفكار والخطط — مناسب لمرحلة ${stage.title}.`,
+          actionLabel: 'تعلّم هذا الخط',
+          route: `/openings/${freshOpening.line.id}`,
+          blockKind: 'openings',
+        }
+      : null;
+
+  const asStrategy = (): CoachFocusItem | null =>
+    freshStrategy
+      ? {
+          title: `مبدأ وسط مباراة: ${freshStrategy.title}`,
+          detail: `${freshStrategy.summary} مع تطبيق عملي مباشر ضد البوت.`,
+          actionLabel: 'افتح درس الاستراتيجية',
+          route: `/strategy/${freshStrategy.id}`,
+          blockKind: 'strategy',
+        }
+      : null;
+
+  const asEndgame = (): CoachFocusItem | null =>
+    freshEndgame
+      ? {
+          title: `نهاية جديدة: ${freshEndgame.title}`,
+          detail: `${freshEndgame.idea} ثبّتها عمليًا ضد Stockfish.`,
+          actionLabel: 'تدرّب على النهاية',
+          route: `/endgames/${freshEndgame.id}`,
+          blockKind: 'endgames',
+        }
+      : null;
+
+  const asMaster = (): CoachFocusItem | null =>
+    freshMaster
+      ? {
+          title: `مباراة أستاذ: ${freshMaster.title}`,
+          detail: `خمّن نقلات ${freshMaster.players} لتفهم الخطط العميقة في وسط المباراة والنهاية.`,
+          actionLabel: 'ادرس المباراة',
+          route: `/masters/${freshMaster.id}`,
+          blockKind: 'masters',
+        }
+      : null;
+
+  const candidates = (
+    stage.id === 0
+      ? [asLesson(), asEndgame(), asOpening()]
+      : stage.id === 1
+        ? [weakTacticLesson ? asLesson() : null, asOpening(), asLesson(), asStrategy(), asEndgame()]
+        : stage.id === 2
+          ? [asStrategy(), asOpening(), asEndgame(), asMaster()]
+          : [asMaster(), asEndgame(), asStrategy(), asOpening()]
+  ).filter((x): x is CoachFocusItem => Boolean(x));
+
+  const distinct = candidates.find((c) => c.route !== weakness?.route);
+  return (
+    distinct ??
+    candidates[0] ?? {
+      title: 'حساب ذهني أعمق',
+      detail: 'أتممت الدروس الأساسية لمستواك — ارفع دقة حسابك بالتصوّر الذهني بدون تحريك القطع.',
+      actionLabel: 'ابدأ التصوّر الذهني',
+      route: '/calculation',
+      blockKind: 'calculation',
+    }
+  );
+}
+
 export function buildCoachReport({ profile, games, cards, logs = [], progress, endgames, openings }: CoachReportInput): CoachReport {
   const skills = computeSkills({ profile, games, progress, endgames, openings });
   const insights = buildInsights(games, cards);
   const diag = selectDiagnosticGames(games, { minPlies: 10 });
   const analysed = diag.games;
   const onlineGames = analysed.filter((g) => Boolean(g.site)).length;
+  const online = onlineLevel(games);
 
   const weakSkill = weakestSkill(skills);
   const strongSkill = strongestSkill(skills);
@@ -432,12 +557,14 @@ export function buildCoachReport({ profile, games, cards, logs = [], progress, e
     current: stepIndex === currentStep,
   }));
 
+  const nextToLearn = pickNextToLearn(profile.rating, progress, endgames, openings, weakness);
   const trainableMotif = topMotif && isTacticMotif(topMotif.motif) ? topMotif.motif : undefined;
   const baseHints = buildStepHints(cycleSchedule, currentStep, weakness, strength, trainableMotif, hangingAlert, leak === 'threat');
 
   return {
     analysedGames: analysed.length,
     onlineGames,
+    online,
     paceMode: diag.mode,
     excludedFastGames: diag.excludedFastCount,
     cycleNumber,
@@ -449,6 +576,7 @@ export function buildCoachReport({ profile, games, cards, logs = [], progress, e
     habits: rankLeaks(compared).map(({ leak: l, mine, theirs }) => ({ title: LEAK_FIX[l].title, mine, theirs, route: LEAK_FIX[l].route })),
     weakness,
     strength,
+    nextToLearn,
     bestOpening,
     weakOpening,
     cycleSchedule,
@@ -500,6 +628,7 @@ function buildStepHints(
     tacticMotif,
     hangingAlert,
     threatFocus,
+    isWeaknessSession: slot.tag === 'weakness',
     reason,
   };
 }

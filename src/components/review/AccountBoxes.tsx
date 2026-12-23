@@ -1,8 +1,9 @@
 import { Check, CircleAlert, Download, LoaderCircle, RefreshCw, Sparkles } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { countNoun } from '@/coach/arabic';
-import { Button, Card, cx, Segmented, Toggle } from '@/components/ui';
-import { ACCOUNT_FIELD, cleanUsername, deepScanOnline, fetchLatest, FetchGamesError, SITE_NAME, trimFetchedWaiting, type Site } from '@/lib/onlineGames';
+import { Button, Card, cx, ProgressBar, Segmented, Toggle } from '@/components/ui';
+import { useAnalysisQueue } from '@/lib/analysisQueue';
+import { ACCOUNT_FIELD, cleanUsername, deepScanOnline, fetchLatest, FetchGamesError, scanLinkedAccounts, SITE_NAME, trimFetchedWaiting, type Site } from '@/lib/onlineGames';
 import { followOnlineLevel } from '@/lib/level';
 import { markChecked } from '@/lib/newGames';
 import { updateSettings, useSettings } from '@/lib/settings';
@@ -14,6 +15,7 @@ const TINT: Record<Site, string> = { chesscom: '#81b64c', lichess: '#d7d2c9' };
 /** One box per site: type the name, confirm, and the latest games land in the list below. */
 export function AccountBoxes() {
   const settings = useSettings();
+  const queue = useAnalysisQueue();
   const [refreshTick, setRefreshTick] = useState(0);
   const [scanStatus, setScanStatus] = useState<Status>({ kind: 'idle' });
   const hasSavedAccount = Boolean(settings.chesscomUser || settings.lichessUser);
@@ -30,24 +32,14 @@ export function AccountBoxes() {
   const runDeepScan = async () => {
     if (!hasSavedAccount || scanStatus.kind === 'busy') return;
     setScanStatus({ kind: 'busy' });
-    let totalFound = 0;
-    let totalQueued = 0;
     try {
-      for (const site of ['chesscom', 'lichess'] as const) {
-        const user = settings[ACCOUNT_FIELD[site]];
-        if (!user) continue;
-        const r = await deepScanOnline(site, user, 15, settings.fetchCount);
-        markChecked(site, user);
-        totalFound += r.found;
-        totalQueued += r.queued;
-      }
-      const level = await followOnlineLevel(true);
-      const set = level ? `ضبطت مستواك على ${level.mine}، والبوت الآن مثل خصومك هناك (${level.theirs}). ` : '';
+      const { found, queued, level } = await scanLinkedAccounts(settings, 15, markChecked);
+      const set = level ? `ضبطت مستواك على ${level.mine}، والبوت الآن بمستوى خصومك (${level.theirs}). ` : '';
       setScanStatus({
         kind: 'ok',
-        text: set + (totalQueued
-          ? `جاري تحليل ${countNoun(totalQueued, 'مباراة', 'مباراتين', 'مباريات', 'مباراة')} في الخلفية لتشخيص نقاط ضعفك وقوتك (دون زحمة قائمة المراجعة).`
-          : `آخر ${countNoun(totalFound, 'مباراة', 'مباراتين', 'مباريات', 'مباراة')} محلّلة بالفعل وتقرير المدرب محدّث!`),
+        text: set + (queued
+          ? `جاري تحليل ${countNoun(queued, 'مباراة', 'مباراتين', 'مباريات', 'مباراة')} في الخلفية لتشخيص نقاط ضعفك وقوتك وخطتك (دون زحمة قائمة المراجعة).`
+          : `آخر ${countNoun(found, 'مباراة', 'مباراتين', 'مباريات', 'مباراة')} محلّلة بالفعل وتقرير المدرب محدّث!`),
       });
     } catch (error) {
       setScanStatus({ kind: 'bad', text: error instanceof FetchGamesError ? error.message : 'تعذر إكمال الفحص العميق.' });
@@ -97,6 +89,15 @@ export function AccountBoxes() {
               {scanStatus.text}
             </p>
           )}
+          {queue.gameId && (
+            <div className="w-full pt-1">
+              <div className="mb-1 flex justify-between text-xs font-bold text-brand-hi">
+                <span>جارٍ تحليل المباريات ({Math.min(queue.done + 1, Math.max(1, queue.total))} من {Math.max(1, queue.total)})</span>
+                <span className="num">{Math.round(queue.progress * 100)}%</span>
+              </div>
+              <ProgressBar value={(queue.done + queue.progress) / Math.max(1, queue.total)} />
+            </div>
+          )}
         </div>
       )}
       <p className="mt-3 text-sm text-mute">
@@ -130,9 +131,28 @@ function AccountBox({ site, refreshTick }: { site: Site; refreshTick: number }) 
       setStatus({ kind: 'busy' });
       const count = countOverride ?? settings.fetchCount;
       try {
+        const isFirstLink = user.toLowerCase() !== saved.toLowerCase();
+        if (isFirstLink) {
+          // On linking a new account, immediately run a 15-game Rapid scan + calibrate level & bot Elo!
+          try {
+            const { found, queued } = await deepScanOnline(site, user, 15, count, control.signal);
+            await updateSettings({ [ACCOUNT_FIELD[site]]: user });
+            markChecked(site, user);
+            const level = await followOnlineLevel(true);
+            const set = level ? `ضبطت مستواك على ${level.mine} والبوت على ${level.theirs}. ` : '';
+            setStatus({
+              kind: 'ok',
+              text: `${set}${queued ? `تم جلب ${countNoun(found, 'مباراة رابيد', 'مباراتين رابيد', 'مباريات رابيد', 'مباراة رابيد')} وبدأ تشخيص نقاط ضعفك وقوتك.` : `آخر ${countNoun(found, 'مباراة', 'مباراتين', 'مباريات', 'مباراة')} جاهزة ومحلّلة.`}`,
+            });
+            return;
+          } catch (deepErr) {
+            if (control.signal.aborted || settings.rapidOnlyFetch) throw deepErr;
+          }
+        }
         const { found, added } = await fetchLatest(site, user, count, control.signal, false, settings.rapidOnlyFetch);
         if (user !== saved) await updateSettings({ [ACCOUNT_FIELD[site]]: user });
         markChecked(site, user);
+        if (added) await followOnlineLevel(false).catch(() => null);
         setStatus({
           kind: 'ok',
           text: added
