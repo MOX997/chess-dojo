@@ -142,7 +142,7 @@ function ProfileCard() {
               variant="primary"
               size="lg"
               block
-              className="mt-4"
+              className="mt-4 mb-2"
               disabled={rating === profile.rating}
               onClick={() => {
                 void updateProfile({ rating, peakRating: Math.max(profile.peakRating, rating) });
