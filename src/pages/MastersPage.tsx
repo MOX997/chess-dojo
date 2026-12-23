@@ -132,6 +132,9 @@ function GameStudy({ game }: { game: MasterGame }) {
   const parsed = useMemo(() => parseMasterGame(game), [game]);
   const [mode, setMode] = useState<StudyMode>('guess');
   const [ply, setPly] = useState(0);
+  /** The list of moves must not give the next answer away. */
+  const [reached, setReached] = useState(0);
+  useEffect(() => setReached((r) => Math.max(r, ply)), [ply]);
   const [solved, setSolved] = useState<Record<number, 'right' | 'shown'>>({});
   const [hintOpen, setHintOpen] = useState(false);
   const [wrongMsg, setWrongMsg] = useState('');
@@ -212,7 +215,7 @@ function GameStudy({ game }: { game: MasterGame }) {
 
     playSound('puzzleWrong');
     haptic('error');
-    setWrongMsg(`لعبت {{${played.san}}}. فكرة جديرة بالاحترام، لكن الأستاذ لعب نقلة أقوى. جرّب مرة أخرى أو اطلب تلميحًا.`);
+    setWrongMsg(`لعبت {{${played.san}}}. فكرة تستحق التجربة، لكن الأستاذ اختار نقلة أخرى. جرّب مرة أخرى أو اطلب تلميحًا.`);
     setFlash({ [m.to]: 'bad' });
     setTimeout(() => {
       setFlash({});
@@ -230,6 +233,8 @@ function GameStudy({ game }: { game: MasterGame }) {
   };
 
   const last = ply > 0 ? parsed.moves[ply - 1] : null;
+  const moreAhead = mode === 'guess' && game.questions.some((q) => q.ply > ply && !solved[q.ply]);
+  const filler = ply >= total ? 'هكذا انتهت المباراة.' : moreAhead ? 'واصل التقدم لتصل إلى اللحظة الحاسمة التالية.' : 'تابع المباراة نقلة نقلة حتى نهايتها.';
   const arrows: BoardArrow[] = answeredQuestion ? [{ from: parsed.moves[answeredQuestion.ply - 1].from, to: parsed.moves[answeredQuestion.ply - 1].to, color: 'green' }] : [];
 
   const title = (
@@ -333,7 +338,7 @@ function GameStudy({ game }: { game: MasterGame }) {
                   </div>
                 ) : (
                   <p className="text-[15px] leading-relaxed text-soft">
-                    <CoachText text={game.notes[ply] ?? (ply === 0 ? game.intro : 'واصل التقدم لتصل إلى اللحظة الحاسمة التالية.')} />
+                    <CoachText text={game.notes[ply] ?? (ply === 0 ? game.intro : filler)} />
                   </p>
                 )}
 
@@ -351,6 +356,7 @@ function GameStudy({ game }: { game: MasterGame }) {
                       onClick={() => {
                         setSolved({});
                         setPly(0);
+                        setReached(0);
                       }}
                     >
                       أعد التحدي
@@ -361,7 +367,7 @@ function GameStudy({ game }: { game: MasterGame }) {
                     <Button variant="primary" className="flex-1" icon={ChevronLeft} disabled={ply >= total} onClick={() => go(ply + 1)}>
                       النقلة التالية
                     </Button>
-                    {mode === 'guess' && game.questions.some((q) => q.ply > ply && !solved[q.ply]) && (
+                    {moreAhead && (
                       <Button icon={ArrowLeft} onClick={jumpToNextQuestion}>
                         للّحظة الحاسمة
                       </Button>
@@ -373,7 +379,7 @@ function GameStudy({ game }: { game: MasterGame }) {
           </Card>
 
           <Card>
-            <MoveList moves={parsed.moves} current={ply} onSelect={(n) => (!waitingForGuess || n <= ply) && go(n)} className="lg:max-h-56" />
+            <MoveList moves={mode === 'browse' ? parsed.moves : parsed.moves.slice(0, Math.max(reached, ply))} current={ply} onSelect={(n) => (!waitingForGuess || n <= ply) && go(n)} className="lg:max-h-56" />
           </Card>
         </div>
       }

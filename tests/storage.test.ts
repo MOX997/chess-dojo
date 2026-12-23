@@ -128,6 +128,65 @@ describe('two-device sync', () => {
     expect(merged.totalSec).toBe(1500);
     expect(merged.cycleCredits).toBe(2);
     expect(merged.gameIds.sort()).toEqual(['g-pc', 'g-phone']);
+    // The phone lacked the game played on the PC, so the joined day goes back to it.
+    await syncOnce(phone, server, { cursor: '1', pushedAt: 1_000 }, 400_000);
+    expect((await phone.dailyLogs.get('2026-12-23'))!.gameIds.sort()).toEqual(['g-pc', 'g-phone']);
+  });
+
+  it('sends back what an older log of the day adds to a newer one, and then settles', async () => {
+    const server = new MemoryServer();
+    const day = (patch: object) => ({ id: '2026-12-23', mode: 60, blocks: [], current: 0, completed: false, round: 1, ...patch }) as never;
+    await phone.dailyLogs.put(day({ totalSec: 300, cycleCredits: 0, gameIds: [], updatedAt: 900 }));
+    const phoneState = (await syncOnce(phone, server, NEW, 1_000)).state;
+    await desktop.dailyLogs.put(day({ totalSec: 1800, cycleCredits: 1, gameIds: ['g'], updatedAt: 500 }));
+    const pcState = (await syncOnce(desktop, server, NEW, 2_000)).state;
+    await syncOnce(phone, server, phoneState, 3_000);
+    expect(await phone.dailyLogs.get('2026-12-23')).toMatchObject({ totalSec: 1800, cycleCredits: 1, gameIds: ['g'] });
+    const before = [...server.rows.values()].map((r) => r.updated_at);
+    await syncOnce(desktop, server, pcState, 4_000);
+    await syncOnce(phone, server, phoneState, 5_000);
+    expect([...server.rows.values()].map((r) => r.updated_at)).toEqual(before);
+  });
+
+  it('never lets the empty profile of a new device replace one with training behind it', async () => {
+    const server = new MemoryServer();
+    // The phone signed in first, before its owner chose a name and a level.
+    await phone.userProfile.put({ ...profile(1000, 0, 900), onboarded: false } as UserProfile);
+    await syncOnce(phone, server, NEW, 1_000);
+    expect(server.rows.size).toBe(0);
+    // Even if it did finish the first screen, the device with the training history wins.
+    await phone.userProfile.put(profile(1000, 0, 950));
+    await syncOnce(phone, server, NEW, 1_100);
+    await desktop.userProfile.put(profile(1345, 0, 500));
+    await desktop.games.put(game('a', 400));
+    await syncOnce(desktop, server, NEW, 2_000);
+    expect(await desktop.userProfile.get('me')).toMatchObject({ rating: 1345 });
+    expect(server.rows.get('userProfile:me')?.data).toMatchObject({ rating: 1345 });
+  });
+
+  it('does not bring back its own old profile in the round after the very first one', async () => {
+    const server = new MemoryServer();
+    await desktop.userProfile.put({ ...profile(1300, 0, 100), settings: { syncEnabled: false } } as unknown as UserProfile);
+    const { state } = await syncOnce(desktop, server, NEW, 1_000); // the server was empty
+    await desktop.userProfile.put({ ...profile(1300, 0, 1_100), settings: { syncEnabled: true, boardTheme: 'green' } } as unknown as UserProfile);
+    await syncOnce(desktop, server, state, 1_200);
+    expect(await desktop.userProfile.get('me')).toMatchObject({ settings: { syncEnabled: true, boardTheme: 'green' } });
+  });
+
+  it('keeps a rated game when the other device only changed a setting later', async () => {
+    const server = new MemoryServer();
+    const settings = (patch: object) => ({ settings: { syncEnabled: true, boardTheme: 'wood', ...patch } }) as object;
+    await desktop.userProfile.put({ ...profile(1300, 5, 100), ...settings({}) } as UserProfile);
+    const pcState = (await syncOnce(desktop, server, NEW, 1_000)).state;
+    await phone.userProfile.put({ ...profile(1300, 5, 100), ...settings({}) } as UserProfile);
+    const phoneState = (await syncOnce(phone, server, NEW, 1_100)).state;
+    await phone.userProfile.put({ ...profile(1312, 6, 2_000), ...settings({}) } as UserProfile); // a win, offline
+    await desktop.userProfile.put({ ...profile(1300, 5, 3_000), ...settings({ boardTheme: 'green', syncEnabled: false }) } as UserProfile);
+    await syncOnce(desktop, server, pcState, 400_000);
+    await syncOnce(phone, server, phoneState, 400_100);
+    expect(await phone.userProfile.get('me')).toMatchObject({ rating: 1312, ratedGames: 6, settings: { boardTheme: 'green', syncEnabled: true } });
+    await syncOnce(desktop, server, pcState, 400_200);
+    expect(await desktop.userProfile.get('me')).toMatchObject({ rating: 1312, ratedGames: 6, settings: { boardTheme: 'green', syncEnabled: false } });
   });
 });
 

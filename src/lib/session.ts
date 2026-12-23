@@ -24,6 +24,19 @@ export const BLOCK_INFO: Record<BlockKind, { title: string; route: string; text:
   review: { title: 'مراجعة بعقلك أولًا', route: '/review', text: 'صحّح أخطاءك قبل أن ترى المحرك' },
 };
 
+/** One word per block, for the row of steps and the week. */
+export const BLOCK_SHORT: Record<BlockKind, string> = {
+  vision: 'معلّقة',
+  tactics: 'تكتيك',
+  calculation: 'حساب',
+  strategy: 'خطط',
+  endgames: 'نهايات',
+  openings: 'افتتاح',
+  masters: 'أساتذة',
+  play: 'تطبيق',
+  review: 'مراجعة',
+};
+
 /** "مباراة تطبيقية" or "مباراتان تطبيقيتان", and the plain title for every other block. */
 export const blockTitle = (b: Pick<SessionBlock, 'kind' | 'games'>): string =>
   b.kind === 'play' ? (b.games === 1 ? 'مباراة تطبيقية لما تعلّمته' : 'مباراتان تطبيقيتان لما تعلّمته') : BLOCK_INFO[b.kind].title;
@@ -132,16 +145,24 @@ export function planFor(mode: SessionMode, endgameDay: boolean, rating: number, 
       const chosen = pickDistinct(adaptive.focusKind, 'openings', new Set<BlockKind>(['tactics']));
       rows[1] = [chosen, rows[1][1]];
     } else if (safeMode === 60) {
-      // Slot 2 (10m) follows the Coach Report across endgames, strategy, calculation, vision, masters (openings already in slot 0).
-      const target = adaptive.focusKind === 'openings' ? adaptive.extraKind : adaptive.focusKind;
-      const chosen = pickDistinct(target, 'endgames', new Set<BlockKind>(['tactics', 'openings']));
-      rows[2] = [chosen, rows[2][1]];
+      // Slot 2 (10m) follows the Coach Report across endgames, strategy, calculation, vision, masters.
+      // Openings have a block already, so in their own session it takes the slot's minutes too.
+      if (adaptive.focusKind === 'openings') rows.splice(0, 3, ['openings', rows[0][1] + rows[2][1]], rows[1]);
+      else rows[2] = [pickDistinct(adaptive.focusKind, 'endgames', new Set<BlockKind>(['tactics', 'openings'])), rows[2][1]];
     } else {
       // 90m already has openings (0), tactics (1), endgames (3); slot 2 (14m) adapts to strategy / calculation / masters / vision!
-      const target = adaptive.focusKind === 'endgames' || adaptive.focusKind === 'openings' ? adaptive.extraKind : adaptive.focusKind;
-      const chosen = pickDistinct(target, 'strategy', new Set<BlockKind>(['tactics', 'openings', 'endgames']));
-      rows[2] = [chosen, rows[2][1]];
+      // In the session of openings or endgames their own block grows by half of it.
+      const own = rows.findIndex(([kind]) => kind === adaptive.focusKind && (kind === 'openings' || kind === 'endgames'));
+      const half = own >= 0 ? rows[2][1] / 2 : 0;
+      if (own >= 0) rows[own] = [rows[own][0], rows[own][1] + half];
+      rows[2] = [pickDistinct(own >= 0 ? adaptive.extraKind : adaptive.focusKind, 'strategy', new Set<BlockKind>(['tactics', 'openings', 'endgames'])), rows[2][1] - half];
     }
+  } else if (adaptive && (adaptive.focusKind === 'openings' || adaptive.focusKind === 'endgames')) {
+    // Beginners keep their own plan, and the session's pillar still gets its place in it.
+    const focus = adaptive.focusKind;
+    if (safeMode === 30) rows.splice(0, 2, [focus, 6], ['tactics', 7]);
+    else if (safeMode === 60) rows[2] = [focus, rows[2][1]];
+    else rows.splice(2, 2, ['openings', focus === 'openings' ? 18 : 8], ['endgames', focus === 'endgames' ? 18 : 8]);
   } else if (!beginner && endgameDay && safeMode === 30) {
     rows[1] = ['endgames', rows[1][1]];
   }
@@ -306,6 +327,14 @@ export async function loadToday(): Promise<void> {
   sessionStore.set({ log: log && !log.deletedAt ? withoutBoardDrill(log, getProfile().rating) : null, running: false });
 }
 
+/** The log changed underneath, by a sync for one. A session that is running keeps running. */
+export async function reloadToday(): Promise<void> {
+  const before = sessionStore.get();
+  await loadToday();
+  const { log } = sessionStore.get();
+  if (before.running && log && log.id === before.log?.id && !log.completed) sessionStore.set({ running: true });
+}
+
 async function endgameDayNow(): Promise<boolean> {
   const recent = await db.dailyLogs.where('id').aboveOrEqual(dayId(weekStart(Date.now()))).toArray();
   return isEndgameDay(Date.now(), recent);
@@ -325,7 +354,8 @@ export async function startSession(mode: SessionMode, adaptive?: AdaptiveHints):
   if (adaptive) activeAdaptive = adaptive;
   const { log } = sessionStore.get();
   const hasProgress = Boolean(log && (log.current > 0 || log.blocks.some((b) => b.done || b.spentSec > 0)));
-  if (log && log.id === dayId() && normalizeSessionMode(log.mode) === safeMode && !log.completed && log.blocks.length && hasProgress) {
+  // A replay in progress is another step of the cycle: finishing it would not count for this one.
+  if (log && log.id === dayId() && normalizeSessionMode(log.mode) === safeMode && !log.completed && !log.isReplay && log.blocks.length && hasProgress) {
     commit(log, true);
     return log;
   }

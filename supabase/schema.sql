@@ -13,6 +13,9 @@ create index if not exists dojo_records_changes on public.dojo_records (user_id,
 
 alter table public.dojo_records enable row level security;
 
+revoke all on table public.dojo_records from public, anon;
+grant select, insert, update, delete on table public.dojo_records to authenticated;
+
 drop policy if exists "dojo own rows" on public.dojo_records;
 create policy "dojo own rows" on public.dojo_records
   for all to authenticated
@@ -27,7 +30,7 @@ security invoker
 set search_path = ''
 as $$
   insert into public.dojo_records (user_id, tbl, id, data, updated_at, server_at)
-  select auth.uid(), r ->> 'tbl', r ->> 'id', r -> 'data', (r ->> 'updated_at')::bigint, clock_timestamp()
+  select (select auth.uid()), r ->> 'tbl', r ->> 'id', r -> 'data', (r ->> 'updated_at')::bigint, clock_timestamp()
   from jsonb_array_elements(records) as r
   on conflict (user_id, tbl, id) do update
     set data = excluded.data, updated_at = excluded.updated_at, server_at = excluded.server_at

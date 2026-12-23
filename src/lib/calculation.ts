@@ -1,7 +1,9 @@
 import { Chess } from 'chess.js';
+import { dayId, db } from '@/db/dojoDb';
 import { moveUci, toUci, turnOf, type Color } from './chessUtils';
 import { activePlayer, scoped } from './players';
-import { pickPuzzle, type Puzzle } from './puzzles';
+import { loadPuzzles, pickPuzzle, seeded, type Puzzle } from './puzzles';
+import { startOfDay } from './srs';
 
 /* ------------------------------------------------------------------ */
 /* Blind-Ahead Visualization (calculate 1-2 moves without moving pieces) */
@@ -61,10 +63,11 @@ export function buildVisualizationTask(puzzle: Puzzle, depthPlies: 2 | 4 = 2): V
   fens.push(afterAns.fen());
 
   // Build 3 tempting distractors (checks/captures first, then other legal moves) for optional quick-pick.
+  // A second mate is as good as the first, so it is never offered as a wrong choice.
   const distractors = legal
-    .filter((m) => toUci(m) !== answerUci)
+    .filter((m) => toUci(m) !== answerUci && !m.san.includes('#'))
     .sort((a, b) => {
-      const score = (x: typeof a) => (x.san.includes('#') ? 4 : x.san.includes('+') ? 3 : x.captured ? 2 : 1);
+      const score = (x: typeof a) => (x.san.includes('+') ? 3 : x.captured ? 2 : 1);
       return score(b) - score(a);
     })
     .slice(0, 3)
@@ -88,6 +91,20 @@ export function buildVisualizationTask(puzzle: Puzzle, depthPlies: 2 | 4 = 2): V
   };
 }
 
+/** The move of the solution, or another move that mates just as well. */
+export function solvesVisualization(task: Pick<VisualizationTask, 'targetFen' | 'answerUci' | 'answerSan'>, uci: string): boolean {
+  if (uci.slice(0, 4) === task.answerUci.slice(0, 4)) return true;
+  if (!task.answerSan.includes('#')) return false;
+  const chess = new Chess(task.targetFen);
+  return Boolean(moveUci(chess, uci.length === 4 ? withPromotion(chess, uci) : uci)) && chess.isCheckmate();
+}
+
+/** Two taps on the board name no piece for a promotion; it is a queen. */
+const withPromotion = (chess: Chess, uci: string): string => {
+  const needs = chess.moves({ verbose: true }).some((m) => m.promotion && toUci(m).startsWith(uci));
+  return needs ? `${uci}q` : uci;
+};
+
 function hashStr(s: string): number {
   let h = 2166136261;
   for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
@@ -99,11 +116,22 @@ export function pickVisualizationTask(
   targetRating: number,
   exclude: ReadonlySet<string>,
   depthPlies: 2 | 4 = 2,
+  random?: () => number,
 ): VisualizationTask | null {
   const minMoves = 1 + depthPlies + 1;
   const eligible = puzzles.filter((p) => p.moves.length >= minMoves);
-  const picked = pickPuzzle(eligible, { target: targetRating, exclude, weights: {} });
+  const picked = pickPuzzle(eligible, { target: targetRating, exclude, weights: {} }, random);
   return picked ? buildVisualizationTask(picked, depthPlies) : null;
+}
+
+export const calculationDepth = (rating: number): 2 | 4 => (rating >= 1800 ? 4 : 2);
+
+/** The exercise that waits now, so the home page shows the very position that opens. */
+export async function visualizationInWaiting(rating: number, tacticsRating: number, now = Date.now()): Promise<VisualizationTask | null> {
+  const [list, rows] = await Promise.all([loadPuzzles(), db.progressRecords.where('kind').equals('calculation').toArray()]);
+  const today = rows.filter((r) => r.at >= startOfDay(now)).length;
+  const seen = new Set(rows.sort((a, b) => b.at - a.at).slice(0, 250).map((r) => r.ref ?? ''));
+  return pickVisualizationTask(list, tacticsRating, seen, calculationDepth(rating), seeded(`calculation:${dayId(now)}:${today}`));
 }
 
 /* ------------------------------------------------------------------ */
@@ -126,6 +154,8 @@ export interface WoodpeckerState {
   cycle: number;
   index: number;
   correctInCycle: number;
+  /** The puzzle at `index` is solved and counted, and the player has not moved on yet. */
+  answered?: boolean;
   elapsedSec: number;
   history: WoodpeckerCycleStat[];
 }
@@ -151,6 +181,28 @@ export function saveWoodpecker(state: WoodpeckerState | null): void {
   } catch {
     /* Storage full or unavailable. */
   }
+}
+
+/** Moves to the next puzzle, or closes the cycle after the last one and opens the following cycle. */
+export function advanceWoodpecker(state: WoodpeckerState, elapsedSec: number, now = Date.now()): { state: WoodpeckerState; finished: WoodpeckerCycleStat | null } {
+  if (state.index + 1 < state.puzzleIds.length) return { state: { ...state, index: state.index + 1, answered: false, elapsedSec }, finished: null };
+  const finished = { cycle: state.cycle, correct: state.correctInCycle, total: state.puzzleIds.length, durationSec: elapsedSec, finishedAt: now };
+  return {
+    state: { ...state, cycle: state.cycle + 1, index: 0, correctInCycle: 0, answered: false, elapsedSec: 0, history: [...state.history, finished] },
+    finished,
+  };
+}
+
+/** Drops puzzles that left the collection since the set was made, and keeps the player's place in it. */
+export function withKnownPuzzles(state: WoodpeckerState | null, puzzles: readonly Pick<Puzzle, 'id'>[]): WoodpeckerState | null {
+  if (!state) return null;
+  const known = new Set(puzzles.map((p) => p.id));
+  const puzzleIds = state.puzzleIds.filter((id) => known.has(id));
+  if (puzzleIds.length === state.puzzleIds.length && state.index < puzzleIds.length) return state;
+  if (!puzzleIds.length) return null;
+  const index = state.puzzleIds.slice(0, state.index).filter((id) => known.has(id)).length;
+  const here = known.has(state.puzzleIds[state.index]);
+  return { ...state, puzzleIds, index: Math.min(index, puzzleIds.length - 1), correctInCycle: Math.min(state.correctInCycle, index), answered: here && state.answered };
 }
 
 /** Builds a fresh Woodpecker set of `size` puzzles slightly below to slightly above player's rating. */

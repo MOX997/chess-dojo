@@ -2,13 +2,14 @@
  * Cross-device cloud sync via Supabase (pre-configured for Luffy Chess with optional custom server override).
  * Runs automatically once signed in: debounced 2.5s after any local change, on focus/reconnect, and every 60s.
  *
- * Merge rule: last write wins, per record, on `updatedAt`, with smart same-day DailyLog merging so
- * training on both phone and PC on the same day never loses streak minutes or 7-session cycle credits.
+ * Merge rule: last write wins, per record, on `updatedAt`, with two exceptions. The logs of one day are
+ * joined, so training on both phone and PC never loses minutes or cycle credits, and the rating follows
+ * the device with more rated games, so changing a colour on one never undoes a game played on the other.
  * Deletions travel as tombstones. API keys (the 'secrets' row) are never uploaded.
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { scoped } from '@/lib/players';
-import { cycleCreditsOf, loadToday } from '@/lib/session';
+import { cycleCreditsOf, reloadToday } from '@/lib/session';
 import { getSettings, loadProfile, profileStore, updateSettings } from '@/lib/settings';
 import { createStore, useStore } from '@/lib/store';
 import { db, SYNC_TABLES, type DailyLog, type DojoDb, type Stamped, type SyncTable, type UserProfile } from './dojoDb';
@@ -64,38 +65,64 @@ function mergeDailyLogs(mine: DailyLog, remote: DailyLog, remoteUpdatedAt: numbe
   };
 }
 
+/** Whether this device syncs, and with which server, is its own business and never comes from another one. */
+function withOwnSettings(profile: UserProfile, mine: UserProfile): UserProfile {
+  const { syncEnabled, supabaseUrl } = mine.settings ?? {};
+  return { ...profile, settings: { ...profile.settings, ...(syncEnabled === undefined ? {} : { syncEnabled }), ...(supabaseUrl === undefined ? {} : { supabaseUrl }) } };
+}
+
+const HISTORY: readonly SyncTable[] = ['games', 'progressRecords', 'dailyLogs'];
+
 /**
  * Applies server records that are newer than the local ones. Returns how many changed.
  *
  * A device that syncs for the first time has just written a brand-new profile, which would win on
- * date alone and wipe the real one. So on `first` the profile with more rated games is kept.
+ * date alone and wipe the real one. So on `first` the profile that has been used more is kept.
  */
 export async function applyRemote(database: DojoDb, records: readonly RemoteRecord[], first = false, now = Date.now()): Promise<number> {
   let changed = 0;
   await database.transaction('rw', SYNC_TABLES.map((t) => database.table(t)), async () => {
+    const myHistory = first ? (await Promise.all(HISTORY.map((t) => database.table(t).count()))).reduce((a, b) => a + b, 0) : 0;
+    const theirHistory = records.filter((r) => HISTORY.includes(r.tbl)).length;
     for (const r of records) {
       if (!isSyncTable(r.tbl) || !r.data?.id || r.id === 'secrets' || r.id === 'wallpaper') continue;
       const table = database.table<Row, string>(r.tbl);
       const mine = await table.get(r.id);
       if (mine && r.tbl === 'dailyLogs' && !mine.deletedAt && !r.data.deletedAt) {
         const merged = mergeDailyLogs(mine as DailyLog, r.data as DailyLog, r.updated_at);
-        if (
-          merged.totalSec !== (mine as DailyLog).totalSec ||
-          merged.cycleCredits !== cycleCreditsOf(mine as DailyLog) ||
-          merged.gameIds.length !== ((mine as DailyLog).gameIds?.length ?? 0) ||
-          r.updated_at > (mine.updatedAt ?? 0)
-        ) {
-          await table.put(merged);
-          changed++;
-        }
+        const complete = (log: DailyLog) => merged.totalSec === (log.totalSec ?? 0) && merged.cycleCredits === cycleCreditsOf(log) && merged.gameIds.length === (log.gameIds?.length ?? 0);
+        if (r.updated_at <= (mine.updatedAt ?? 0) && complete(mine as DailyLog)) continue;
+        // What the other device does not have yet must travel back, so the joined log counts as new.
+        await table.put(complete(r.data as DailyLog) ? merged : { ...merged, updatedAt: Math.max(now, r.updated_at + 1) });
+        changed++;
         continue;
       }
-      if (mine && first && r.tbl === 'userProfile') {
-        if (ratedGames(mine) > ratedGames(r.data)) {
-          await table.put({ ...mine, updatedAt: Math.max(now, r.updated_at + 1) });
+      if (mine && r.tbl === 'userProfile') {
+        const me = mine as UserProfile;
+        const them = r.data as UserProfile;
+        const more = ratedGames(them) - ratedGames(me);
+        if (first) {
+          const keep = Boolean(me.onboarded) !== Boolean(them.onboarded) ? me.onboarded : more ? more < 0 : myHistory > theirHistory;
+          await table.put(keep ? { ...me, updatedAt: Math.max(now, r.updated_at + 1) } : { ...withOwnSettings(them, me), updatedAt: r.updated_at });
+          if (!keep) changed++;
           continue;
         }
-      } else if (mine && (mine.updatedAt ?? 0) >= r.updated_at) continue;
+        const newer = r.updated_at > (me.updatedAt ?? 0) ? them : me;
+        if (newer === me && more <= 0) continue;
+        const played = more > 0 ? them : more < 0 ? me : newer;
+        const peakRating = Math.max(me.peakRating, them.peakRating);
+        const back = newer === me || played !== them || peakRating !== them.peakRating;
+        await table.put({
+          ...withOwnSettings(newer, me),
+          rating: played.rating,
+          ratedGames: played.ratedGames,
+          peakRating,
+          updatedAt: back ? Math.max(now, r.updated_at + 1) : r.updated_at,
+        } as Row);
+        changed++;
+        continue;
+      }
+      if (mine && (mine.updatedAt ?? 0) >= r.updated_at) continue;
       await table.put({ ...r.data, updatedAt: r.updated_at });
       changed++;
     }
@@ -110,6 +137,8 @@ export async function localChanges(database: DojoDb, since: number): Promise<Rem
     const rows = (await database.table<Row, string>(tbl).toArray()) as Row[];
     for (const row of rows) {
       if (row.id === 'secrets' || row.id === 'wallpaper' || !row.updatedAt || row.updatedAt < since) continue;
+      // The empty profile of the first screen is nobody's yet, and must not replace a real one elsewhere.
+      if (tbl === 'userProfile' && (row as Partial<UserProfile>).onboarded === false) continue;
       out.push({ tbl, id: row.id, data: row, updated_at: row.updatedAt });
     }
   }
@@ -119,7 +148,8 @@ export async function localChanges(database: DojoDb, since: number): Promise<Rem
 /** One full round: download, merge, upload. */
 export async function syncOnce(database: DojoDb, remote: RemoteStore, state: SyncState, now = Date.now()): Promise<{ state: SyncState; received: number; sent: number }> {
   const { records, cursor } = await remote.pull(state.cursor);
-  const received = await applyRemote(database, records, state.cursor === null, now);
+  // An empty server gives no cursor, so the first round is known by what was sent, not by the cursor alone.
+  const received = await applyRemote(database, records, state.cursor === null && state.pushedAt === 0, now);
   const outgoing = await localChanges(database, Math.max(0, state.pushedAt - OVERLAP_MS));
   // What just arrived does not need to go back.
   const fresh = new Map(records.map((r) => [`${r.tbl}:${r.id}`, r.updated_at]));
@@ -219,6 +249,10 @@ interface SyncInfo {
 const info = createStore<SyncInfo>({ status: 'off', email: null, message: '', lastAt: null });
 export const useSyncInfo = (): SyncInfo => useStore(info, (s) => s);
 
+/** What the account button says: signed out, in step with the server, or cut off from it. */
+export const syncState = (sync: Pick<SyncInfo, 'status' | 'email'>): 'out' | 'ok' | 'failed' =>
+  !sync.email || sync.status === 'signedOut' || sync.status === 'off' ? 'out' : sync.status === 'error' ? 'failed' : 'ok';
+
 let client: SupabaseClient | null = null;
 let clientFor = '';
 let running: Promise<void> | null = null;
@@ -269,6 +303,9 @@ function arabicError(error: unknown): string {
     return 'زر Google يحتاج تفعيل مرة واحدة من لوحة Supabase ← Authentication ← Providers ← Google. يمكنك الدخول بالبريد وكلمة المرور الآن فورًا.';
   if (/Invalid login credentials/i.test(message)) return 'البريد أو كلمة المرور غير صحيحة.';
   if (/already registered/i.test(message)) return 'هذا البريد مسجّل بالفعل. اضغط «دخول» بدل «حساب جديد».';
+  if (/not authorized/i.test(message)) return 'رسائل التأكيد لا تصل إلى هذا البريد حاليًا. ادخل بحساب Google من الموقع، أو أكمل بدون حساب.';
+  if (/different from the old password/i.test(message)) return 'هذه هي كلمة مرورك الحالية، ويمكنك الدخول بها مباشرة.';
+  if (/reauthenticat/i.test(message)) return 'سجّل الخروج ثم ادخل من جديد، وبعدها غيّر كلمة المرور.';
   if (/Email not confirmed/i.test(message)) return 'أكّد بريدك من الرسالة التي وصلتك في البريد ثم اضغط «دخول».';
   if (/Password should be at least/i.test(message)) return 'كلمة المرور يجب أن تكون 6 أحرف على الأقل.';
   if (/rate limit|too many requests/i.test(message)) return 'محاولات كثيرة متتالية. انتظر دقيقة وحاول مجددًا.';
@@ -303,7 +340,7 @@ export async function syncNow(force = false): Promise<void> {
       localStorage.setItem(stateKey(user.id), JSON.stringify(result.state));
       if (result.received) {
         await loadProfile();
-        await loadToday();
+        await reloadToday();
       }
       info.set({ status: 'idle', lastAt: Date.now(), message: '' });
     } catch (error) {
@@ -332,6 +369,8 @@ export async function signIn(email: string, password: string, create: boolean): 
       ? await supabase.auth.signUp({ email, password, options: { emailRedirectTo: AUTH_REDIRECT_URL } })
       : await supabase.auth.signInWithPassword({ email, password });
     if (error) return arabicError(error);
+    // The server hides that an address is taken: it answers with a user that has no way to sign in.
+    if (create && !data.session && data.user?.identities?.length === 0) return 'هذا البريد مسجّل بالفعل. اضغط «تسجيل الدخول»، أو ادخل بحساب Google إن كان مسجّلًا به.';
     if (create && !data.session) return 'أرسلنا رسالة تأكيد إلى بريدك. افتحها واضغط رابط التأكيد ثم عد واضغط «دخول».';
     // Pull cloud profile/progress BEFORE enabling sync locally so a fresh device never overwrites an older real profile.
     await syncNow(true);
@@ -364,8 +403,19 @@ export async function signInWithGoogle(): Promise<string | null> {
   }
 }
 
+/** Gives an account made with Google a password too: the Android app can only sign in with one. */
+export async function setPassword(password: string): Promise<string | null> {
+  try {
+    const { error } = await (await connect()).auth.updateUser({ password });
+    return error ? arabicError(error) : null;
+  } catch (error) {
+    return arabicError(error);
+  }
+}
+
+/** Leaves the account on this device only. Without the scope every other device is signed out as well. */
 export async function signOut(): Promise<void> {
-  await client?.auth.signOut().catch(() => undefined);
+  await client?.auth.signOut({ scope: 'local' }).catch(() => undefined);
   await updateSettings({ syncEnabled: false });
   info.set({ status: 'signedOut', email: null, lastAt: null, message: '' });
 }
@@ -388,6 +438,11 @@ export function installSync(): void {
   }
   const hasAuthCallback =
     typeof location !== 'undefined' && /(?:\?|#|&)(?:code|access_token)=/.test(`${location.search}${location.hash}`);
+  // A confirmation link that expired or was used before comes back with an error instead of a session.
+  if (typeof location !== 'undefined' && /[#&?]error_description=/.test(`${location.search}${location.hash}`)) {
+    info.set({ message: 'انتهت صلاحية الرابط أو استُخدم من قبل. سجّل الدخول من جديد.' });
+    history.replaceState(history.state, '', location.pathname);
+  }
   const run = () => {
     if (getSettings().syncEnabled && syncConfigured() && navigator.onLine) void syncNow();
   };

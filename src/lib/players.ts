@@ -63,7 +63,8 @@ export function addPlayer(name: string): void {
 
 /** Takes a player off the list after their database was deleted. Someone else becomes active. */
 export function forgetPlayer(id: string): void {
-  for (const key of Object.keys(localStorage)) if (id ? key.endsWith(`:${id}`) : key.startsWith('dojo-') && !/:p[0-9a-z]{6,10}$/.test(key)) localStorage.removeItem(key);
+  const mine = (key: string) => (id ? key.endsWith(`:${id}`) : /^(dojo|woodpecker)-/.test(key) && !/:p[0-9a-z]{6,10}$/.test(key));
+  for (const key of Object.keys(localStorage)) if (mine(key)) localStorage.removeItem(key);
   const list = readPlayers().list.filter((p) => p.id !== id);
   if (list.length) write({ active: list[0].id, list });
   else localStorage.removeItem(KEY);

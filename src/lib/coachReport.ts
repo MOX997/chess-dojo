@@ -6,12 +6,14 @@
  *     that advances ONLY when you finish a session, so missing 2 days (or a week) never skips
  *     any pillar and completing all 7 sessions seamlessly starts the next refreshed cycle.
  */
+import { countNoun } from '@/coach/arabic';
 import { isTacticMotif, MOTIF_AR, type Motif } from '@/coach/motifs';
 import type { BlockKind, DailyLog, GameRecord, MistakeCard, ProgressRecord, UserProfile } from '@/db/dojoDb';
 import type { Phase } from './chessUtils';
 import { buildInsights, type Insights, type OpeningRow } from './insights';
 import type { OpeningProgress } from './openings';
-import { cycleCreditsOf } from './session';
+import { needsBoardDrill } from './rating';
+import { BLOCK_SHORT, cycleCreditsOf } from './session';
 import { computeSkills, SKILL_NAME, strongestSkill, weakestSkill, type Skill, type SkillId } from './skills';
 import { selectDiagnosticGames, type DiagnosticPaceMode } from './timeControl';
 
@@ -113,7 +115,7 @@ const SKILL_FIX: Record<SkillId, { blockKind: BlockKind; route: string; action: 
   time: {
     blockKind: 'calculation',
     route: '/play?mode=strict',
-    action: 'العب 10+5 بانضباط',
+    action: 'العب بزيادة وقت',
     tip: 'ضغط الوقت يسرق منك الدقة في النقلات الحاسمة. العب بزيادة وقت ووزّع تفكيرك على المواقف الحرجة.',
   },
 };
@@ -128,14 +130,14 @@ const SKILL_GROW: Record<SkillId, { blockKind: BlockKind; route: string; action:
   openings: {
     blockKind: 'masters',
     route: '/masters',
-    action: 'ادرس أدوار الأساتذة',
+    action: 'ادرس مباريات الأساتذة',
     tip: 'افتتاحياتك قوية ومنظمة — نمِّها بدراسة خطط الأساتذة بعد الافتتاح لتستغل أفضليتك المبكرة.',
   },
   middlegame: {
     blockKind: 'masters',
     route: '/masters',
     action: 'خمّن نقلات الأساتذة',
-    tip: 'إحساسك بوسط المباراة ممتاز — اصقله بأدوار الأساتذة ودروس تحويل الأفضلية لإنهاء الخصوم بثقة.',
+    tip: 'إحساسك بوسط المباراة ممتاز — اصقله بمباريات الأساتذة ودروس تحويل الأفضلية لإنهاء الخصوم بثقة.',
   },
   endgames: {
     blockKind: 'endgames',
@@ -167,17 +169,7 @@ export interface CoachReportInput {
   openings: ReadonlyMap<string, OpeningProgress>;
 }
 
-const KIND_LABEL: Record<BlockKind, string> = {
-  vision: 'معلّقة',
-  tactics: 'تكتيك',
-  calculation: 'حساب',
-  strategy: 'استراتيجية',
-  openings: 'افتتاح',
-  endgames: 'نهايات',
-  masters: 'أساتذة',
-  play: 'تطبيق',
-  review: 'مراجعة',
-};
+const times = (n: number): string => countNoun(n, 'مرة واحدة', 'مرتين', 'مرات', 'مرة');
 
 export function buildCoachReport({ profile, games, cards, logs = [], progress, endgames, openings }: CoachReportInput): CoachReport {
   const skills = computeSkills({ profile, games, progress, endgames, openings });
@@ -220,18 +212,18 @@ export function buildCoachReport({ profile, games, cards, logs = [], progress, e
     if (weakSkill.id === 'blunders' && topMotif) {
       motif = topMotif.motif;
       if (topMotif.motif === 'hangingPiece') {
-        detail = `تكرّرت أخطاء «القطعة المعلّقة» (${topMotif.count} مرة) في مبارياتك. 5 دقائق على ماسح القطع المعلّقة ستوقف نزيف النقاط سريعًا.`;
+        detail = `تكرّرت أخطاء «القطعة المعلّقة» (${times(topMotif.count)}) في مبارياتك. 5 دقائق على ماسح القطع المعلّقة ستوقف نزيف النقاط سريعًا.`;
         route = '/vision?tab=hanging';
         actionLabel = 'ماسح القطع المعلّقة';
         blockKind = 'vision';
       } else if (isTacticMotif(topMotif.motif)) {
-        detail = `أكثر ما يكلّفك نقاطًا الآن هو «${MOTIF_AR[topMotif.motif]}» (${topMotif.count} مرة). تدرّب على نفس النمط مباشرة لتغلقه.`;
+        detail = `أكثر ما يكلّفك نقاطًا الآن هو «${MOTIF_AR[topMotif.motif]}» (${times(topMotif.count)}). تدرّب على نفس النمط مباشرة لتغلقه.`;
         route = `/tactics?motif=${topMotif.motif}`;
         actionLabel = `تدرّب على ${MOTIF_AR[topMotif.motif]}`;
         blockKind = 'tactics';
       }
     } else if (weakSkill.id === 'openings' && weakOpening) {
-      detail = `دقتك في الافتتاح تحتاج تثبيتًا — خصوصًا «${weakOpening.name}» (${Math.round(weakOpening.score * 100)}% نقاط في ${weakOpening.games} مباريات).`;
+      detail = `دقتك في الافتتاح تحتاج تثبيتًا — خصوصًا «${weakOpening.name}» (${Math.round(weakOpening.score * 100)}% نقاط في ${countNoun(weakOpening.games, 'مباراة واحدة', 'مباراتين', 'مباريات', 'مباراة')}).`;
     } else if (weakSkill.id === 'middlegame' && weakPhase?.phase === 'middlegame') {
       detail = `دقتك في وسط المباراة (${Math.round(weakPhase.accuracy)}%) هي الأضعف مقارنة بباقي المراحل. طبّق دروس الاستراتيجية والحساب.`;
     } else if (weakSkill.id === 'endgames' && weakPhase?.phase === 'endgame') {
@@ -251,7 +243,7 @@ export function buildCoachReport({ profile, games, cards, logs = [], progress, e
     const isHang = topMotif.motif === 'hangingPiece';
     weakness = {
       title: MOTIF_AR[topMotif.motif],
-      detail: `ظهر هذا الخطأ ${topMotif.count} مرات في مبارياتك المحللة. علاجه الآن أسرع طريق لرفع مستواك.`,
+      detail: `ظهر هذا الخطأ ${times(topMotif.count)} في مبارياتك المحللة. علاجه الآن أسرع طريق لرفع مستواك.`,
       actionLabel: isHang ? 'ماسح القطع المعلّقة' : isTacticMotif(topMotif.motif) ? `تدرّب على ${MOTIF_AR[topMotif.motif]}` : 'راجع بنك أخطائك',
       route: isHang ? '/vision?tab=hanging' : isTacticMotif(topMotif.motif) ? `/tactics?motif=${topMotif.motif}` : '/mistakes',
       blockKind: isHang ? 'vision' : 'tactics',
@@ -294,8 +286,8 @@ export function buildCoachReport({ profile, games, cards, logs = [], progress, e
   } else if (bestOpening) {
     strength = {
       title: `سلاحك: ${bestOpening.name}`,
-      detail: `حققت فيه ${Math.round(bestOpening.score * 100)}% نقاط بدقة ${Math.round(bestOpening.accuracy)}%. نمِّ هذا السلاح بدراسة أدوار الأساتذة والخطوط الأعمق.`,
-      actionLabel: 'ادرس أدوار الأساتذة',
+      detail: `حققت فيه ${Math.round(bestOpening.score * 100)}% نقاط بدقة ${Math.round(bestOpening.accuracy)}%. نمِّ هذا السلاح بدراسة مباريات الأساتذة والخطوط الأعمق.`,
+      actionLabel: 'ادرس مباريات الأساتذة',
       route: '/masters',
       blockKind: 'masters',
     };
@@ -304,7 +296,7 @@ export function buildCoachReport({ profile, games, cards, logs = [], progress, e
     strength = {
       title: `${PHASE_AR[bestPhase.phase]} (${Math.round(bestPhase.accuracy)}%)`,
       detail: `أعلى دقة عندك في ${PHASE_AR[bestPhase.phase]}. نمِّ هذه القوة بتدريبات أعمق لتحولها لميزة حاسمة ضد خصوم أعلى.`,
-      actionLabel: growKind === 'endgames' ? 'نهايات متقدمة' : growKind === 'masters' ? 'أدوار الأساتذة' : 'تدريب الحساب',
+      actionLabel: growKind === 'endgames' ? 'نهايات متقدمة' : growKind === 'masters' ? 'مباريات الأساتذة' : 'تدريب الحساب',
       route: growKind === 'endgames' ? '/endgames' : growKind === 'masters' ? '/masters' : '/calculation',
       blockKind: growKind,
     };
@@ -318,6 +310,10 @@ export function buildCoachReport({ profile, games, cards, logs = [], progress, e
   const weakKind: BlockKind = weakness?.blockKind ?? (profile.rating >= 1000 ? 'vision' : 'tactics');
   const strengthKind: BlockKind = strength?.blockKind ?? (profile.rating >= 1000 ? 'masters' : 'calculation');
   const weakClean: BlockKind = weakKind === 'tactics' ? (hangingAlert ? 'vision' : 'calculation') : weakKind;
+
+  // Calculation, strategy and master games begin after the first steps; until then puzzles do their work.
+  const early = needsBoardDrill(profile.rating);
+  const fits = (kind: BlockKind): BlockKind => (early && (kind === 'calculation' || kind === 'strategy' || kind === 'masters') ? 'tactics' : kind);
 
   const rawSteps: { tag: CycleStep['tag']; kind: BlockKind }[] = [
     { tag: 'weakness', kind: weakClean }, // Session 1: attack #1 weakness fresh
@@ -334,8 +330,8 @@ export function buildCoachReport({ profile, games, cards, logs = [], progress, e
     stepNumber: stepIndex + 1,
     stepName: `جلسة ${stepIndex + 1}`,
     tag: s.tag,
-    kind: s.kind,
-    label: KIND_LABEL[s.kind],
+    kind: fits(s.kind),
+    label: BLOCK_SHORT[fits(s.kind)],
     done: stepIndex < currentStep,
     current: stepIndex === currentStep,
   }));
@@ -362,6 +358,19 @@ export function buildCoachReport({ profile, games, cards, logs = [], progress, e
   };
 }
 
+/** The pillar by its full name, for sentences. The strip of steps uses the one-word form. */
+const PILLAR: Record<BlockKind, string> = {
+  vision: 'القطع المعلّقة',
+  tactics: 'التكتيك',
+  calculation: 'الحساب',
+  strategy: 'الخطط ووسط المباراة',
+  openings: 'الافتتاحيات',
+  endgames: 'النهايات',
+  masters: 'مباريات الأساتذة',
+  play: 'التطبيق',
+  review: 'المراجعة',
+};
+
 function buildStepHints(
   schedule: readonly CycleStep[],
   stepIndex: number,
@@ -384,9 +393,9 @@ function buildStepHints(
   } else if (strength && slot.tag === 'strength') {
     reason = `${slot.stepName}: تنمية نقطة قوتك (${strength.title}) لتحويلها لسلاحك`;
   } else if (weakness) {
-    reason = `${slot.stepName}: محور «${slot.label}» + استمرار علاج ${weakness.title}`;
+    reason = `${slot.stepName}: محور «${PILLAR[slot.kind]}» + استمرار علاج ${weakness.title}`;
   } else {
-    reason = `${slot.stepName}: محور «${slot.label}» + تكتيك وتطبيق ومراجعة`;
+    reason = `${slot.stepName}: محور «${PILLAR[slot.kind]}» + ${slot.kind === 'tactics' ? '' : 'تكتيك و'}تطبيق ومراجعة`;
   }
 
   return {

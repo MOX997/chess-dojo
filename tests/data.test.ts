@@ -12,14 +12,16 @@ import { motifsFromThemes, parseCsvRow, parseJsonPuzzles, pickPuzzle, type Puzzl
 describe('puzzles.json', () => {
   const { puzzles } = puzzleFile;
 
-  it('has something for everyone, from 400 to 2560, in every motif', () => {
+  it('has something for everyone, from 400 to 2500, in every motif', () => {
     expect(puzzles.length).toBeGreaterThanOrEqual(950);
     expect(Math.min(...puzzles.map((p) => p.rating))).toBeGreaterThanOrEqual(400);
     expect(puzzles.filter((p) => p.rating < 1000).length).toBeGreaterThanOrEqual(200);
-    expect(Math.max(...puzzles.map((p) => p.rating))).toBeGreaterThanOrEqual(2500);
-    expect(Math.max(...puzzles.map((p) => p.rating))).toBeLessThanOrEqual(2600);
+    expect(Math.max(...puzzles.map((p) => p.rating))).toBeGreaterThanOrEqual(2490);
+    expect(Math.max(...puzzles.map((p) => p.rating))).toBeLessThanOrEqual(2500);
     for (const motif of TACTIC_MOTIFS) expect(puzzles.filter((p) => p.motifs.includes(motif)).length, motif).toBeGreaterThanOrEqual(20);
     expect(new Set(puzzles.map((p) => p.id)).size).toBe(puzzles.length);
+    // Only puzzles with a rating earned on Lichess: their ids are five letters and digits.
+    for (const p of puzzles) expect(p.id).toMatch(/^[A-Za-z0-9]{5}$/);
   });
 
   it('has only legal solutions that end with the solver’s move', () => {

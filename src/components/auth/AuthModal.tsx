@@ -1,7 +1,8 @@
-import { Check, Cloud, Eye, EyeOff, LogOut, Mail, RefreshCw } from 'lucide-react';
+import { Check, CircleAlert, Cloud, Eye, EyeOff, LogOut, Mail, RefreshCw } from 'lucide-react';
 import { useState } from 'react';
 import { Button, cx, IconButton, Modal } from '@/components/ui';
-import { signIn, signInWithGoogle, signOut, syncNow, useSyncInfo } from '@/db/cloudSync';
+import { setPassword as savePassword, signIn, signInWithGoogle, signOut, syncNow, syncState, useSyncInfo } from '@/db/cloudSync';
+import { isNative } from '@/lib/native';
 
 /** Official Google "G" mark in clean inline SVG (works 100% offline). */
 function GoogleIcon() {
@@ -15,6 +16,41 @@ function GoogleIcon() {
   );
 }
 
+/** The Android app signs in by e-mail only, so an account made with Google gets a password here, on the website. */
+function AppPassword() {
+  const [value, setValue] = useState('');
+  const [state, setState] = useState<'idle' | 'busy' | 'done'>('idle');
+  const [message, setMessage] = useState('');
+  const save = async () => {
+    setState('busy');
+    const err = await savePassword(value);
+    setMessage(err ?? 'تم. ادخل من التطبيق بنفس البريد وكلمة المرور هذه.');
+    setState(err ? 'idle' : 'done');
+    if (!err) setValue('');
+  };
+  return (
+    <details className="rounded-xl bg-black/20 px-3 py-2.5 text-sm">
+      <summary className="cursor-pointer font-semibold text-soft hover:text-ink">الدخول من تطبيق الأندرويد</summary>
+      <form
+        className="mt-2.5 space-y-2.5"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void save();
+        }}
+      >
+        <p className="leading-relaxed text-mute">التطبيق يدخل بالبريد وكلمة المرور فقط. إن كان حسابك بجوجل فاكتب له كلمة مرور هنا مرة واحدة.</p>
+        <div className="flex gap-2">
+          <input className="field flex-1" dir="ltr" type="password" autoComplete="new-password" placeholder="كلمة المرور (6 أحرف فأكثر)" aria-label="كلمة مرور للتطبيق" value={value} onChange={(e) => setValue(e.target.value)} />
+          <Button type="submit" disabled={state === 'busy' || value.length < 6}>
+            احفظ
+          </Button>
+        </div>
+        {message && <p className={cx('rounded-lg px-3 py-2 font-semibold', state === 'done' ? 'bg-brand/16' : 'bg-gold/14')}>{message}</p>}
+      </form>
+    </details>
+  );
+}
+
 /** Shared Gmail (Google) + Email/Password login and live sync status form. */
 export function AuthForm({ onSignedIn }: { onSignedIn?: () => void }) {
   const sync = useSyncInfo();
@@ -25,7 +61,9 @@ export function AuthForm({ onSignedIn }: { onSignedIn?: () => void }) {
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState<'google' | 'email' | null>(null);
 
-  const signedIn = Boolean(sync.email) && sync.status !== 'signedOut' && sync.status !== 'off';
+  const state = syncState(sync);
+  // Google refuses to sign anyone in inside an app's own window, and would leave them in the browser.
+  const google = !isNative();
 
   const submitEmail = async (create: boolean) => {
     setBusy('email');
@@ -48,19 +86,21 @@ export function AuthForm({ onSignedIn }: { onSignedIn?: () => void }) {
     if (err) setMessage(err);
   };
 
-  if (signedIn) {
+  if (state !== 'out') {
     return (
       <div className="space-y-3">
-        <div className="flex flex-wrap items-center gap-2.5 rounded-xl border border-brand/35 bg-brand/12 p-3.5">
-          <span className="grid size-10 shrink-0 place-items-center rounded-full bg-brand text-white">
-            <Check size={22} strokeWidth={3} aria-hidden />
+        <div className={cx('flex flex-wrap items-center gap-2.5 rounded-xl border p-3.5', state === 'failed' ? 'border-gold/35 bg-gold/12' : 'border-brand/35 bg-brand/12')}>
+          <span className={cx('grid size-10 shrink-0 place-items-center rounded-full text-white', state === 'failed' ? 'bg-gold/70' : 'bg-brand')}>
+            {state === 'failed' ? <CircleAlert size={22} aria-hidden /> : <Check size={22} strokeWidth={3} aria-hidden />}
           </span>
           <span className="min-w-0 flex-1">
             <bdi dir="ltr" className="block truncate font-extrabold text-ink">
               {sync.email}
             </bdi>
             <span className="block text-xs font-semibold text-soft">
-              {sync.status === 'syncing'
+              {state === 'failed'
+                ? 'لم تكتمل آخر مزامنة. بياناتك محفوظة على هذا الجهاز.'
+                : sync.status === 'syncing'
                 ? 'جارٍ المزامنة الآن…'
                 : sync.lastAt
                   ? `متصل تلقائيًا · آخر مزامنة ${new Date(sync.lastAt).toLocaleTimeString('ar-EG-u-nu-latn', { hour: 'numeric', minute: '2-digit' })}`
@@ -75,6 +115,7 @@ export function AuthForm({ onSignedIn }: { onSignedIn?: () => void }) {
           </div>
         </div>
         {(message || sync.message) && <p className="rounded-lg bg-gold/14 px-3 py-2 text-sm font-semibold">{message || sync.message}</p>}
+        {google && <AppPassword />}
       </div>
     );
   }
@@ -85,22 +126,30 @@ export function AuthForm({ onSignedIn }: { onSignedIn?: () => void }) {
         سجّل بنفس الحساب على <b className="text-ink">الموبايل والكمبيوتر</b> ليُحفظ تقدّمك وجلساتك ومبارياتك وتتزامن بين الجهازين تلقائيًا.
       </p>
 
-      {/* 1. Google / Gmail quick sign-in */}
-      <button
-        type="button"
-        disabled={busy !== null}
-        onClick={() => void submitGoogle()}
-        className="flex min-h-12 w-full items-center justify-center gap-3 rounded-xl border border-white/15 bg-white px-4 py-2.5 font-extrabold text-[#1f1f1f] shadow-md transition-transform hover:bg-white/95 active:translate-y-0.5 disabled:opacity-50"
-      >
-        <GoogleIcon />
-        <span>{busy === 'google' ? 'جارٍ فتح Google…' : 'المتابعة بحساب Google (جيميل)'}</span>
-      </button>
+      {/* 1. Google / Gmail quick sign-in, in the browser only */}
+      {google ? (
+        <>
+          <button
+            type="button"
+            disabled={busy !== null}
+            onClick={() => void submitGoogle()}
+            className="flex min-h-12 w-full items-center justify-center gap-3 rounded-xl border border-white/15 bg-white px-4 py-2.5 font-extrabold text-[#1f1f1f] shadow-md transition-transform hover:bg-white/95 active:translate-y-0.5 disabled:opacity-50"
+          >
+            <GoogleIcon />
+            <span>{busy === 'google' ? 'جارٍ فتح Google…' : 'المتابعة بحساب Google (جيميل)'}</span>
+          </button>
 
-      <div className="flex items-center gap-3 text-xs font-bold text-mute">
-        <span className="h-px flex-1 bg-white/12" />
-        <span>أو بالبريد الإلكتروني</span>
-        <span className="h-px flex-1 bg-white/12" />
-      </div>
+          <div className="flex items-center gap-3 text-xs font-bold text-mute">
+            <span className="h-px flex-1 bg-white/12" />
+            <span>أو بالبريد الإلكتروني</span>
+            <span className="h-px flex-1 bg-white/12" />
+          </div>
+        </>
+      ) : (
+        <p className="rounded-xl bg-black/20 px-3 py-2.5 text-sm leading-relaxed text-soft">
+          حسابك بجوجل؟ افتح الموقع في المتصفح وادخل به، ثم من «حسابك» افتح «الدخول من تطبيق الأندرويد» واكتب كلمة مرور. بعدها ادخل بها هنا.
+        </p>
+      )}
 
       {/* 2. Email + Password tabs & form */}
       <div className="grid grid-cols-2 rounded-xl bg-black/25 p-1 text-sm font-bold">

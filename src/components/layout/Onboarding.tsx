@@ -1,7 +1,8 @@
 import { ArrowRight, Cloud, Download, Smartphone, UserRound } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AuthForm } from '@/components/auth/AuthModal';
 import { Button, Card } from '@/components/ui';
+import { syncState, useSyncInfo } from '@/db/cloudSync';
 import { importBackup, parseBackup } from '@/db/dojoDb';
 import { APP_NAME, APP_TAGLINE, DEFAULT_PLAYER } from '@/lib/brand';
 import { activePlayer, readPlayers, switchPlayer } from '@/lib/players';
@@ -20,6 +21,12 @@ const LEVELS = [
 /** First launch: Step 1 = Sign in / Sign up (syncs existing progress automatically), Step 2 = Name & Rating. */
 export function Onboarding() {
   const [step, setStep] = useState<'auth' | 'level'>('auth');
+  const sync = useSyncInfo();
+  // Back from Google with a new account: nothing was saved under it yet, so the level is next.
+  const entered = syncState(sync) !== 'out' && sync.status !== 'syncing';
+  useEffect(() => {
+    if (entered && !getProfile().onboarded) setStep('level');
+  }, [entered]);
   const [name, setName] = useState(() => readPlayers().list.find((p) => p.id === activePlayer())?.name ?? '');
   const [rating, setRating] = useState(1000);
   const [exact, setExact] = useState('');

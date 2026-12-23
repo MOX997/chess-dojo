@@ -11,20 +11,20 @@ import { dayId, type BlockKind, type SessionBlock, type SessionMode } from '@/db
 import { START_FEN } from '@/lib/chessUtils';
 import type { AdaptiveHints } from '@/lib/coachReport';
 import { blockTarget, enterSession } from '@/lib/plan';
-import { BLOCK_INFO, countsForStreak, gamesInPlan, goToBlock, MODE_NAME, planFor, previewPlan, sessionsDone, setActiveAdaptive, useSession } from '@/lib/session';
+import { BLOCK_INFO, BLOCK_SHORT, countsForStreak, gamesInPlan, goToBlock, MODE_NAME, planFor, previewPlan, sessionsDone, setActiveAdaptive, useSession } from '@/lib/session';
 import { normalizeSessionMode, updateSettings, useProfile } from '@/lib/settings';
 import { startOfDay } from '@/lib/srs';
 
-const STEP: Record<BlockKind, { icon: LucideIcon; color: string; short: string }> = {
-  vision: { icon: Eye, color: PAGE_COLOR.vision, short: 'معلّقة' },
-  tactics: { icon: Puzzle, color: PAGE_COLOR.tactics, short: 'تكتيك' },
-  calculation: { icon: Brain, color: PAGE_COLOR.calculation, short: 'حساب' },
-  strategy: { icon: Compass, color: PAGE_COLOR.strategy, short: 'استراتيجية' },
-  endgames: { icon: Castle, color: PAGE_COLOR.endgames, short: 'نهايات' },
-  openings: { icon: BookOpen, color: PAGE_COLOR.openings, short: 'افتتاح' },
-  masters: { icon: Crown, color: PAGE_COLOR.masters, short: 'أساتذة' },
-  play: { icon: Swords, color: PAGE_COLOR.play, short: 'تطبيق' },
-  review: { icon: History, color: PAGE_COLOR.review, short: 'مراجعة' },
+const STEP: Record<BlockKind, { icon: LucideIcon; color: string }> = {
+  vision: { icon: Eye, color: PAGE_COLOR.vision },
+  tactics: { icon: Puzzle, color: PAGE_COLOR.tactics },
+  calculation: { icon: Brain, color: PAGE_COLOR.calculation },
+  strategy: { icon: Compass, color: PAGE_COLOR.strategy },
+  endgames: { icon: Castle, color: PAGE_COLOR.endgames },
+  openings: { icon: BookOpen, color: PAGE_COLOR.openings },
+  masters: { icon: Crown, color: PAGE_COLOR.masters },
+  play: { icon: Swords, color: PAGE_COLOR.play },
+  review: { icon: History, color: PAGE_COLOR.review },
 };
 
 const EMPTY = '8/8/8/8/8/8/8/8 w - - 0 1';
@@ -150,7 +150,7 @@ export function SessionHero({
       {done && !isOtherStep && today && <SessionDone work={todaysWork(data)} sessions={sessionsDone(today)} counted={countsForStreak(today)} />}
 
       <div className="mb-2 flex flex-wrap items-center gap-2">
-        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
+        <div className="flex min-w-0 flex-auto flex-wrap items-center gap-1.5">
           <h2 className="truncate text-lg font-extrabold">{heading}</h2>
           {cycleNumber > 1 && (
             <span className="num rounded-md bg-brand/20 px-2 py-0.5 text-xs font-extrabold text-brand-hi">
@@ -198,7 +198,7 @@ export function SessionHero({
               aria-checked={mode === value}
               title={MODE_NAME[value]}
               onClick={() => void updateSettings({ sessionMode: value })}
-              className={cx('num min-h-9 rounded-md px-2.5 text-sm font-bold', mode === value ? 'bg-raised-hi text-ink' : 'text-mute hover:text-ink')}
+              className={cx('num min-h-9 rounded-md px-1.5 text-sm font-bold min-[380px]:px-2.5', mode === value ? 'bg-raised-hi text-ink' : 'text-mute hover:text-ink')}
             >
               {text}
             </button>
@@ -279,7 +279,7 @@ function Steps({ blocks, at, started }: { blocks: SessionBlock[]; at: number; st
   return (
     <ol className="mt-4 flex items-start" aria-label="خطوات الجلسة">
       {blocks.map((b, i) => {
-        const { icon: Icon, color, short } = STEP[b.kind];
+        const { icon: Icon, color } = STEP[b.kind];
         const current = i === at;
         return (
           <Fragment key={`${b.kind}-${i}`}>
@@ -301,7 +301,7 @@ function Steps({ blocks, at, started }: { blocks: SessionBlock[]; at: number; st
                 >
                   {b.done ? <Check size={18} aria-label="تم" /> : <Icon size={18} aria-hidden />}
                 </span>
-                <span className={cx('mt-1.5 text-[10px] font-bold whitespace-nowrap sm:text-xs', current ? 'text-ink' : 'text-mute')}>{short}</span>
+                <span className={cx('mt-1.5 text-[10px] font-bold whitespace-nowrap sm:text-xs', current ? 'text-ink' : 'text-mute')}>{BLOCK_SHORT[b.kind]}</span>
                 <span className="num text-[10px] leading-4 text-mute sm:text-[11px]">{Math.round(b.targetSec / 60)} د</span>
               </button>
             </li>

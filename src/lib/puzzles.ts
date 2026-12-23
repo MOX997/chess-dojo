@@ -177,7 +177,7 @@ export function pickPuzzle(puzzles: readonly Puzzle[], options: PickOptions, ran
 }
 
 /** The same sequence for the same seed, so the home page and the tactics page agree on what comes next. */
-function seeded(seed: string): () => number {
+export function seeded(seed: string): () => number {
   let h = 2166136261;
   for (const c of seed) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
   return () => {
@@ -214,14 +214,14 @@ export interface WaitingPuzzle {
   kind: 'again' | 'daily' | 'next';
 }
 
-/** The puzzle that waits for the player now: a missed one whose time has come, or a new one. */
-export async function puzzleInWaiting(rating: number, now = Date.now()): Promise<WaitingPuzzle | null> {
+/** The puzzle that waits for the player now: a missed one whose time has come, or a new one. With a motif: the next of that idea. */
+export async function puzzleInWaiting(rating: number, now = Date.now(), motif?: TacticMotif): Promise<WaitingPuzzle | null> {
   const [list, rows] = await Promise.all([loadPuzzles(), db.progressRecords.where('kind').equals('puzzle').toArray()]);
   const back = puzzlesComingBack(rows, now);
   const again = list.find((p) => p.id === back.find((id) => list.some((q) => q.id === id)));
-  if (again) return { puzzle: again, kind: 'again' };
+  if (again && !motif) return { puzzle: again, kind: 'again' };
   const today = rows.filter((r) => r.at >= startOfDay(now)).length;
   const seen = new Set(rows.sort((a, b) => b.at - a.at).slice(0, 250).map((r) => r.ref ?? ''));
-  const puzzle = pickPuzzle(list, { target: rating, exclude: seen, weights: {} }, seeded(`${dayId(now)}:${today}`));
+  const puzzle = pickPuzzle(list, { target: rating, exclude: seen, weights: {}, motif }, seeded(`${dayId(now)}:${today}`));
   return puzzle && { puzzle, kind: today === 0 ? 'daily' : 'next' };
 }

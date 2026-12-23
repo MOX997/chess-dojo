@@ -8,7 +8,6 @@
  *  4) Current endgame drill sparring position
  */
 import { Chess } from 'chess.js';
-import { plain } from '@/coach/arabic';
 import { MOTIF_AR } from '@/coach/motifs';
 import { STRATEGY_LESSONS } from '@/data/strategy';
 import { db } from '@/db/dojoDb';
@@ -84,7 +83,7 @@ export async function buildThematicScenarios(adaptive?: AdaptiveHints, now = Dat
         id: `opening:${line.id}`,
         kind: 'opening',
         badge: recentOpeningRef === line.id ? 'درسته اليوم' : 'افتتاحك الآن',
-        title: `${opening.title} — ${plain(line.title)}`,
+        title: `${opening.title}: ${line.title}`,
         subtitle: `تبدأ مباشرة بعد النقلة ${moveNum} لتطبّق خطة الافتتاح ضد البوت بدل التكرار من النقلة الأولى.`,
         fen,
         playerColor: opening.side,
@@ -137,7 +136,7 @@ export async function buildThematicScenarios(adaptive?: AdaptiveHints, now = Dat
       badge: `انتقام ${siteTag}`,
       title: `أعد لعب خطأ «${MOTIF_AR[topCard.motif]}»`,
       subtitle: opponent
-        ? `نفس اللحظة الحاسمة من مباراتك ضد ${opponent} (النقلة ${Math.ceil(topCard.ply / 2)}). المرة دي العبها صح واكسبها!`
+        ? `نفس اللحظة الحاسمة من مباراتك ضد ${opponent} (النقلة ${Math.ceil(topCard.ply / 2)}). العبها صحيحة هذه المرة واكسبها!`
         : `نفس الموقف الذي أخطأت فيه سابقًا. العب نقلة أقوى واكسب الموقف ضد البوت!`,
       fen: topCard.fen,
       playerColor: turn,

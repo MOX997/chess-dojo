@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { MASTER_GAMES } from '@/data/masterGames';
 import { STRATEGY_LESSONS } from '@/data/strategy';
 import { moveUci, turnOf } from '@/lib/chessUtils';
-import { buildVisualizationTask, createWoodpeckerSet, pickVisualizationTask } from '@/lib/calculation';
+import { advanceWoodpecker, buildVisualizationTask, createWoodpeckerSet, pickVisualizationTask, solvesVisualization, withKnownPuzzles } from '@/lib/calculation';
 import { dueEndgames, ENDGAMES, endgameProgress, positionKeyOf, recordEndgame } from '@/lib/endgames';
 import { parseMasterGame } from '@/lib/masterGames';
 import { loadPuzzles } from '@/lib/puzzles';
@@ -39,6 +39,21 @@ describe('strategy lessons (1000-2200)', () => {
       const sChess = new Chess(l.sparring.fen);
       expect(sChess.isGameOver(), `${l.id} sparring playable`).toBe(false);
       expect(turnOf(l.sparring.fen), `${l.id} sparring turn`).toBe(l.sparring.side);
+    }
+  });
+
+  it('teach on real positions: full armies, fair games, and no example that ends in mate', () => {
+    const VALUE = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 } as const;
+    for (const l of STRATEGY_LESSONS) {
+      for (const [part, fen] of [['demo', l.demo.fen], ['quiz', l.quiz.fen], ['sparring', l.sparring.fen]] as const) {
+        const pieces = new Chess(fen).board().flat().filter((p) => p !== null);
+        for (const color of ['w', 'b'] as const) expect(pieces.filter((p) => p.color === color && p.type === 'p').length, `${l.id} ${part} pawns`).toBeLessThanOrEqual(8);
+        const gap = pieces.reduce((n, p) => n + VALUE[p.type] * (p.color === 'w' ? 1 : -1), 0);
+        // One lesson is about using an extra queen; everywhere else nobody is more than a pawn ahead.
+        if (l.id !== 'trades' || part !== 'quiz') expect(Math.abs(gap), `${l.id} ${part} material`).toBeLessThanOrEqual(1);
+      }
+      expect(new Chess(strategyDemoOf(l).fens.at(-1)!).isCheckmate(), `${l.id} demo end`).toBe(false);
+      expect(new Chess(l.sparring.fen).moves().filter((m) => m.includes('#')), `${l.id} sparring is a game`).toEqual([]);
     }
   });
 });
@@ -83,6 +98,42 @@ describe('calculation trainer & visualization', () => {
     const wp = createWoodpeckerSet(puzzles, 1250, 20);
     expect(wp.puzzleIds).toHaveLength(20);
     expect(new Set(wp.puzzleIds).size).toBe(20);
+
+    // A set keeps its place when one of its puzzles leaves the collection.
+    const half = { ...wp, index: 10, correctInCycle: 9 };
+    const left = withKnownPuzzles(half, puzzles.filter((p) => p.id !== wp.puzzleIds[3]))!;
+    expect(left.puzzleIds).toHaveLength(19);
+    expect(left.puzzleIds[left.index]).toBe(wp.puzzleIds[10]);
+    expect(withKnownPuzzles(half, puzzles)).toBe(half);
+
+    // Every puzzle counts once per cycle, and the last one closes it.
+    let state = wp;
+    let finished = null;
+    for (let i = 0; i < 20; i++) ({ state, finished } = advanceWoodpecker({ ...state, correctInCycle: state.correctInCycle + 1, answered: true }, i));
+    expect(finished).toMatchObject({ cycle: 1, correct: 20, total: 20 });
+    expect(state).toMatchObject({ cycle: 2, index: 0, correctInCycle: 0, answered: false });
+    expect(state.history).toHaveLength(1);
+  });
+
+  it('never calls a mate wrong: other mates are not offered as traps and count when played', async () => {
+    const puzzles = await loadPuzzles();
+    let second = 0;
+    for (const p of puzzles) {
+      for (const depth of [2, 4] as const) {
+        const task = buildVisualizationTask(p, depth);
+        if (!task) continue;
+        expect(task.choices.filter((c) => c.san.includes('#') && c.uci !== task.answerUci), p.id).toEqual([]);
+        expect(solvesVisualization(task, task.answerUci)).toBe(true);
+        const chess = new Chess(task.targetFen);
+        const mates = chess.moves({ verbose: true }).filter((m) => m.san.includes('#'));
+        if (!task.answerSan.includes('#')) continue;
+        for (const m of mates) expect(solvesVisualization(task, `${m.from}${m.to}`), `${p.id} ${m.san}`).toBe(true);
+        if (mates.length > 1) second++;
+        const quiet = chess.moves({ verbose: true }).find((m) => !m.san.includes('#') && !m.promotion);
+        if (quiet) expect(solvesVisualization(task, `${quiet.from}${quiet.to}`), `${p.id} ${quiet.san}`).toBe(false);
+      }
+    }
+    expect(second).toBeGreaterThan(0);
   });
 });
 

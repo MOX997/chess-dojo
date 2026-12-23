@@ -2,9 +2,13 @@ import 'fake-indexeddb/auto';
 import { describe, expect, it } from 'vitest';
 import { db, type DailyLog, type GameRecord, type MistakeCard } from '@/db/dojoDb';
 import { analyzeGame, type GameAnalysis } from '@/engine/gameAnalyzer';
+import { buildVisualizationTask } from '@/lib/calculation';
+import { fenAfter } from '@/lib/chessUtils';
 import { adaptiveForStep, buildCoachReport } from '@/lib/coachReport';
+import { recordLesson } from '@/lib/lessons';
 import { cardsFromAnalysis } from '@/lib/mistakes';
 import { blockTarget } from '@/lib/plan';
+import { loadPuzzles } from '@/lib/puzzles';
 import { weekActivity } from '@/lib/roadmap';
 import { cycleCreditsOf, nextBlock, planFor, sessionsDone, sessionStore, setActiveAdaptive, startDayPlan, startSession } from '@/lib/session';
 import { normalizeSessionMode } from '@/lib/settings';
@@ -186,6 +190,35 @@ describe('personal Chess.com coach report, 7-session cycle & 3-min blitz protect
     expect(cycleCreditsOf(sessionStore.get().log)).toBe(1); // replay did NOT skip real next step!
   });
 
+  it('gives every session the pillar it is named after', () => {
+    for (const rating of [500, 1300]) {
+      const report = buildCoachReport({ profile: { rating, tacticsRating: rating }, games: [], cards: [], progress: [], endgames: new Map(), openings: new Map() });
+      for (const mode of [30, 60, 90] as const) {
+        const plans = report.cycleSchedule.map((step) => {
+          const plan = planFor(mode, false, rating, adaptiveForStep(report, step.stepIndex));
+          expect(plan.map((b) => b.kind)).toContain(step.kind);
+          expect(plan.reduce((sum, b) => sum + b.targetSec, 0)).toBe(mode * 60);
+          return JSON.stringify(plan.map((b) => [b.kind, b.targetSec]));
+        });
+        expect(plans[1]).not.toBe(plans[0]); // two sessions in a row are never the same
+      }
+    }
+  });
+
+  it('starts the real next session while a replay is half done, so finishing it counts', async () => {
+    sessionStore.set({ log: null, running: false });
+    await db.dailyLogs.clear();
+    await startDayPlan(60, undefined, true);
+    nextBlock(); // one block of the replay is done, then the player goes home
+    const log = await startSession(60);
+    expect(log.isReplay).toBe(false);
+    expect(log.blocks.every((b) => !b.done)).toBe(true);
+    while (nextBlock()) {
+      /* finish every block */
+    }
+    expect(cycleCreditsOf(sessionStore.get().log)).toBe(1);
+  });
+
   it('protects Coach Report, Skills, Insights, and Mistake Bank from 3-min Blitz & 1-min Bullet distortion', () => {
     expect(gamePace('60+0')).toBe('bullet');
     expect(gamePace('120+1')).toBe('bullet');
@@ -353,8 +386,21 @@ describe('personal Chess.com coach report, 7-session cycle & 3-min blitz protect
     expect(s.route).toMatch(/^\/strategy\//);
     expect(s.board?.fen).toBeTruthy();
 
+    // The board on the home page is the very position that opens behind the button.
+    const puzzles = await loadPuzzles();
     const c = await blockTarget('calculation');
-    expect(c.route).toBe('/calculation');
+    const id = new URLSearchParams(c.route.split('?')[1]).get('puzzle');
+    expect(c.route).toMatch(/^\/calculation\?puzzle=/);
+    expect(buildVisualizationTask(puzzles.find((x) => x.id === id)!, 2)?.shownFen).toBe(c.board?.fen);
+
+    await db.mistakeCards.clear();
+    await recordLesson('fork', 6); // today's lesson is done, so puzzles are next
+    const t = await blockTarget('tactics', { focusKind: 'vision', extraKind: 'strategy', tacticMotif: 'fork', hangingAlert: false, reason: 'test' });
+    const query = new URLSearchParams(t.route.split('?')[1]);
+    const own = puzzles.find((x) => x.id === query.get('puzzle'))!;
+    expect(query.get('motif')).toBe('fork');
+    expect(own.motifs).toContain('fork');
+    expect(fenAfter(own.fen, own.moves[0])).toBe(t.board?.fen);
 
     const m = await blockTarget('masters');
     expect(m.route).toMatch(/^\/masters\//);

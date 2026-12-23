@@ -4,7 +4,7 @@ import { Link } from 'react-router';
 import { countNoun } from '@/coach/arabic';
 import { useTrainingData, type TrainingData } from '@/components/dashboard/data';
 import { useBadges } from '@/components/layout/badges';
-import { NAV, ROADMAP_ITEM, type NavItem } from '@/components/layout/icons';
+import { navItem, ROADMAP_ITEM, type NavItem } from '@/components/layout/icons';
 import { Ring } from '@/components/openings/parts';
 import { PageTitle } from '@/components/ui';
 import { LESSONS } from '@/data/lessons';
@@ -15,6 +15,7 @@ import { lessonsDone, useLessonProgress } from '@/lib/lessons';
 import { useMasterProgress } from '@/lib/masterGames';
 import { REPERTOIRE } from '@/lib/openings';
 import { rankFor } from '@/lib/ranks';
+import { needsBoardDrill } from '@/lib/rating';
 import { stageOf, stageProgress } from '@/lib/roadmap';
 import { useProfile } from '@/lib/settings';
 import { strategyDoneCount, useStrategyProgress } from '@/lib/strategy';
@@ -26,8 +27,6 @@ interface Row {
   /** 0–1 drawn as a ring. */
   share?: number;
 }
-
-const item = (to: string): NavItem => NAV.find((n) => n.to === to)!;
 
 function Hub({ title, subtitle, rows }: { title: string; subtitle: string; rows: Row[] }) {
   const badges = useBadges();
@@ -54,7 +53,7 @@ function Hub({ title, subtitle, rows }: { title: string; subtitle: string; rows:
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="block text-lg leading-tight font-extrabold">{r.title ?? r.label}</span>
-                  <span className="mt-0.5 block text-sm leading-snug text-mute">{text ?? r.hint}</span>
+                  <span className="mt-0.5 block text-sm leading-snug text-mute">{text || r.hint}</span>
                 </span>
                 {share !== undefined ? (
                   <Ring value={share} size={50} stroke={5} color={r.color} label={`${Math.round(share * 100)}%`}>
@@ -80,6 +79,8 @@ function endgameCounts(data: TrainingData | undefined): { solved: number; total:
 export function LearnPage() {
   const data = useTrainingData();
   const { rating } = useProfile();
+  const beginner = needsBoardDrill(rating);
+  const item = (to: string) => navItem(to, rating);
   const lines = REPERTOIRE.reduce((n, o) => n + o.lines.length, 0);
   const passed = data ? [...data.openings.values()].filter((p) => p.passed).length : 0;
   const { solved, total } = endgameCounts(data);
@@ -102,8 +103,8 @@ export function LearnPage() {
         { item: item('/masters'), text: masters ? `درست ${masters} من ${MASTER_GAMES.length} مباريات خالدة` : undefined, share: masters / MASTER_GAMES.length },
         {
           item: item('/vision'),
-          text: rating > 600 ? (bestHanging ? `أفضل جولة قطع معلّقة: ${bestHanging}/10` : 'رادار القطع المعلّقة (3 ثوانٍ) والإحداثيات') : coords ? `أفضل نتيجة ${coords} إحداثيًا في الدقيقة` : undefined,
-          share: rating > 600 ? Math.min(1, bestHanging / 10) : Math.min(1, coords / 12),
+          text: beginner ? coords && `أفضل نتيجة ${coords} إحداثيًا في الدقيقة` : bestHanging && `أفضل جولة: ${bestHanging} من 10`,
+          share: Math.min(1, beginner ? coords / 12 : bestHanging / 10),
         },
       ]}
     />
@@ -113,6 +114,7 @@ export function LearnPage() {
 export function MorePage() {
   const data = useTrainingData();
   const profile = useProfile();
+  const item = (to: string) => navItem(to, profile.rating);
   const stage = stageOf(profile.rating);
   const seconds = data?.logs.reduce((n, l) => n + (l.deletedAt ? 0 : l.totalSec), 0) ?? 0;
   const rank = rankFor(seconds);

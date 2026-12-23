@@ -11,7 +11,7 @@ import { Button, Card, cx, IconButton, Modal, Toggle } from '@/components/ui';
 import { formatScore, toWhite, type PositionEval } from '@/engine/evaluation';
 import type { StoredLine } from '@/engine/gameAnalyzer';
 import { engine, warmUpEngine } from '@/engine/stockfishService';
-import { colorOf, moveUci, numberedLine, pvToSan, START_FEN, startMoveNumber, toUci, turnOf, uciToSan, type Side } from '@/lib/chessUtils';
+import { colorOf, moveUci, naturalEnd, numberedLine, pvToSan, START_FEN, startMoveNumber, toUci, turnOf, uciToSan, type Side } from '@/lib/chessUtils';
 import { useBoardKeys } from '@/lib/hooks';
 import { playSound, soundForSan } from '@/lib/soundManager';
 import type { PlayPreset } from './PlayPage';
@@ -124,7 +124,15 @@ export default function AnalysisPage() {
   };
 
   const lines = live?.fen === fen ? live.lines : [];
-  const evalValue: PositionEval | null = lines[0] ? toWhite({ cp: lines[0].cp, mate: lines[0].mate }, turnOf(fen)) : null;
+  const end = useMemo(() => naturalEnd(new Chess(fen)), [fen]);
+  const evalValue: PositionEval | null =
+    end === 'checkmate'
+      ? { cp: null, mate: turnOf(fen) === 'w' ? -1 : 1, over: 'mate' }
+      : end
+        ? { cp: 0, mate: null, over: 'draw' }
+        : lines[0]
+          ? toWhite({ cp: lines[0].cp, mate: lines[0].mate }, turnOf(fen))
+          : null;
 
   const arrows = useMemo<BoardArrow[]>(() => {
     if (!engineOn || !showArrows) return [];
@@ -252,7 +260,7 @@ export default function AnalysisPage() {
                   <Cpu size={18} className="text-brand-hi" aria-hidden />
                   خطوط Stockfish
                 </span>
-                <span className="num text-xs text-mute">{engineOn ? (live?.depth ? `العمق ${live.depth}` : 'يحسب…') : 'متوقف'}</span>
+                <span className="num text-xs text-mute">{!engineOn ? 'متوقف' : end ? '' : live?.depth ? `العمق ${live.depth}` : 'يحسب…'}</span>
               </div>
 
               <div className="mb-2 flex flex-wrap gap-4 border-b border-white/8 pb-2">
@@ -262,7 +270,13 @@ export default function AnalysisPage() {
 
               {engineOn && (
                 <ul className="space-y-1.5">
-                  {lines.length === 0 && <li className="py-2 text-sm text-mute">جارٍ حساب الخطوط…</li>}
+                  {end ? (
+                    <li className="py-2 text-sm font-semibold">
+                      {end === 'checkmate' ? `كش مات. فاز ${turnOf(fen) === 'w' ? 'الأسود' : 'الأبيض'}.` : end === 'stalemate' ? 'خنق: المباراة تعادل.' : 'المباراة تعادل.'}
+                    </li>
+                  ) : (
+                    lines.length === 0 && <li className="py-2 text-sm text-mute">جارٍ حساب الخطوط…</li>
+                  )}
                   {lines.map((l, i) => {
                     const score = toWhite({ cp: l.cp, mate: l.mate }, turnOf(fen));
                     return (
@@ -295,10 +309,10 @@ export default function AnalysisPage() {
                 className="lg:max-h-48"
               />
               <div className="mt-3 flex flex-wrap gap-2 border-t border-white/8 pt-3">
-                <Button size="sm" variant="primary" icon={Play} className="flex-1" onClick={() => launchPlay(false)}>
+                <Button size="sm" variant="primary" icon={Play} className="flex-1" disabled={end !== null} onClick={() => launchPlay(false)}>
                   العب ضد بوت
                 </Button>
-                <Button size="sm" icon={Bot} className="flex-1" onClick={() => launchPlay(true)}>
+                <Button size="sm" icon={Bot} className="flex-1" disabled={end !== null} onClick={() => launchPlay(true)}>
                   ضد Stockfish
                 </Button>
               </div>

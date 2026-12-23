@@ -224,7 +224,7 @@ export function GameScreen({ config, resume, onFinish, extra }: Props) {
         side={
           <div className="flex flex-col gap-4">
             {extra}
-            {goalBox}
+            {goalBox && <div className="hidden lg:block">{goalBox}</div>}
             <div className="hidden lg:block">{coach}</div>
             {!coached && message && <p className="hidden rounded-xl bg-card px-4 py-3 text-sm font-semibold lg:block">{message.text}</p>}
             <section className="card hidden flex-col lg:flex">

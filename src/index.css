@@ -350,7 +350,7 @@
   --size: min(100cqi, 500px, max(280px, calc(100dvh - var(--used))));
   --board: var(--size);
 }
-.board-stage.with-header > * { --used: 23.75rem; }
+.board-stage.with-header > * { --used: 20rem; }
 @media (min-width: 1024px) {
   .board-stage > * { --used: 10rem; --side: 19.5rem; --size: min(calc(100dvh - var(--used)), calc(100cqi - var(--side) - 5rem), 880px); }
   .board-stage.no-players > * { --used: 6.25rem; --size: min(calc(100dvh - var(--used)), calc(100cqi - var(--side) - 2rem), 880px); }

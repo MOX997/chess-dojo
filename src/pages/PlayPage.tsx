@@ -5,7 +5,7 @@ import { useLocation, useNavigate, useSearchParams } from 'react-router';
 import { MiniBoard } from '@/components/board/MiniBoard';
 import { CoachText } from '@/components/coach/CoachText';
 import { Button, Card, Chip, cx, Modal, PageTitle, Segmented, Toggle } from '@/components/ui';
-import { countNoun } from '@/coach/arabic';
+import { countNoun, isolated } from '@/coach/arabic';
 import { warmUpEngine } from '@/engine/stockfishService';
 import { BOT_MAX_ELO, BOT_MIN_ELO } from '@/engine/humanBot';
 import { uid, type Color } from '@/lib/chessUtils';
@@ -249,7 +249,7 @@ function Lobby({
         premoves: true,
         timeCoach: false,
         rated: false,
-        title: `تطبيق عملي: ${chosenScenario.title}`,
+        title: `تطبيق عملي: ${isolated(chosenScenario.title)}`,
         goalCard: { badge: chosenScenario.badge, title: chosenScenario.title, goals: chosenScenario.goals },
       });
       return;

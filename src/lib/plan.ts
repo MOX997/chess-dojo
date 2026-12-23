@@ -4,10 +4,11 @@
  */
 import { Chess } from 'chess.js';
 import { countNoun, isolated } from '@/coach/arabic';
-import { MOTIF_AR } from '@/coach/motifs';
+import { isTacticMotif, MOTIF_AR } from '@/coach/motifs';
 import { MASTER_GAMES } from '@/data/masterGames';
 import { STRATEGY_LESSONS } from '@/data/strategy';
 import { db, type BlockKind, type GameRecord, type SessionMode } from '@/db/dojoDb';
+import { visualizationInWaiting } from './calculation';
 import { fenAfter, sideOf, START_FEN, turnOf, type Side } from './chessUtils';
 import type { AdaptiveHints } from './coachReport';
 import { dueEndgames, ENDGAMES, endgameProgress, positionKeyOf, type EndgameDrill } from './endgames';
@@ -18,6 +19,7 @@ import { masterProgress, parseMasterGame } from './masterGames';
 import { dueCards } from './mistakes';
 import { dueLines, findLine, linePosition, nextLine, openingProgress } from './openings';
 import { puzzleInWaiting } from './puzzles';
+import { needsBoardDrill } from './rating';
 import { stageOf } from './roadmap';
 import { BLOCK_INFO, getActiveAdaptive, startDayPlan, startSession } from './session';
 import { clampRating, contentRating, getProfile } from './settings';
@@ -72,10 +74,10 @@ export async function blockTarget(kind: BlockKind, adaptive: AdaptiveHints | und
   try {
     const profile = getProfile();
     if (kind === 'vision') {
-      return {
-        route: profile.rating > 600 || adaptive?.hangingAlert ? '/vision?tab=hanging' : '/vision',
-        detail: profile.rating > 600 || adaptive?.hangingAlert ? 'ماسح القطع المعلّقة — أوقف الأخطاء السريعة في 3–5 ثوانٍ' : 'المربعات والقطع المهددة',
-      };
+      if (needsBoardDrill(profile.rating) && !adaptive?.hangingAlert) return { route: '/vision', detail: 'المربعات والقطع المهددة' };
+      const { default: scans } = await import('@/data/hanging.json');
+      const { fen } = scans[Math.floor(startOfDay(Date.now()) / 86_400_000) % scans.length];
+      return { route: '/vision?tab=hanging', detail: 'ماسح القطع المعلّقة: أوقف الأخطاء السريعة في 3–5 ثوانٍ', board: { fen, side: sideOf(turnOf(fen)) } };
     }
     if (kind === 'strategy') {
       const progress = await strategyProgress();
@@ -88,12 +90,11 @@ export async function blockTarget(kind: BlockKind, adaptive: AdaptiveHints | und
       };
     }
     if (kind === 'calculation') {
-      const next = await puzzleInWaiting(profile.tacticsRating);
-      const fen = next ? (fenAfter(next.puzzle.fen, next.puzzle.moves[0]) ?? next.puzzle.fen) : START_FEN;
+      const task = await visualizationInWaiting(profile.rating, profile.tacticsRating);
       return {
-        route: '/calculation',
+        route: task ? `/calculation?puzzle=${encodeURIComponent(task.puzzle.id)}` : '/calculation',
         detail: 'التصوّر الذهني وحساب النقلات المرشّحة بدون تحريك القطع',
-        board: { fen, side: sideOf(turnOf(fen)) },
+        board: task ? { fen: task.shownFen, side: sideOf(task.side) } : undefined,
       };
     }
     if (kind === 'masters') {
@@ -153,12 +154,13 @@ export async function blockTarget(kind: BlockKind, adaptive: AdaptiveHints | und
           board: { fen: due[0].fen, side: sideOf(turnOf(due[0].fen)) },
         };
       }
-      if (adaptive?.tacticMotif) {
-        const next = await puzzleInWaiting(profile.tacticsRating);
-        const fen = next ? (fenAfter(next.puzzle.fen, next.puzzle.moves[0]) ?? next.puzzle.fen) : START_FEN;
+      const weak = adaptive?.tacticMotif;
+      const own = weak && isTacticMotif(weak) ? await puzzleInWaiting(profile.tacticsRating, Date.now(), weak) : null;
+      if (weak && own) {
+        const fen = fenAfter(own.puzzle.fen, own.puzzle.moves[0]) ?? own.puzzle.fen;
         return {
-          route: `/tactics?daily=1&motif=${adaptive.tacticMotif}`,
-          detail: `مخصص لأضعف نمط في مبارياتك: ${MOTIF_AR[adaptive.tacticMotif]}`,
+          route: `${fallback.route}&motif=${weak}&puzzle=${encodeURIComponent(own.puzzle.id)}`,
+          detail: `مخصص لأضعف نمط في مبارياتك: ${MOTIF_AR[weak]}`,
           board: { fen, side: sideOf(turnOf(fen)) },
         };
       }
@@ -177,7 +179,7 @@ export async function blockTarget(kind: BlockKind, adaptive: AdaptiveHints | und
       if (primary) {
         return {
           route: '/play?mode=thematic',
-          detail: `تطبيق عملي: ${primary.title} (${primary.startMoveLabel})`,
+          detail: `تطبيق عملي: ${isolated(primary.title)} (${primary.startMoveLabel})`,
           board: { fen: primary.fen, side: scenarioOrientation(primary) },
         };
       }

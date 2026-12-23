@@ -3,6 +3,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { checkMove } from '@/coach/blunderGuard';
 import { plain } from '@/coach/arabic';
 import { analyzeGame } from '@/engine/gameAnalyzer';
+import { MASTER_GAMES } from '@/data/masterGames';
 import { chooseHumanMove, humanProfile, StockfishHumanBot, THINK_MAX_MS, THINK_MIN_MS, thinkingDelay, uciEloFor } from '@/engine/humanBot';
 import { parseInfo } from '@/engine/uci';
 import { cardsFromAnalysis } from '@/lib/mistakes';
@@ -81,6 +82,14 @@ describe('game analysis', () => {
   });
 });
 
+/** The same dice on every run. */
+const dice = (seed: number) => () => {
+  seed = (seed + 0x6d2b79f5) | 0;
+  let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+};
+
 describe('bots', () => {
   it('get stronger settings with every step', () => {
     const levels = [1100, 1200, 1300, 1400, 1500, 1600].map((e) => humanProfile(e));
@@ -125,6 +134,32 @@ describe('bots', () => {
     const choice = await chooseHumanMove(engine, { fen, startFen: fen, history: [], elo: 1100 }, () => 0.001);
     expect(choice?.uci.startsWith('d4')).toBe(true);
   });
+
+  it('plays like its number: a 1000 bot does not find the best move like a master', async () => {
+    // The bots of 2.0.3 to 2.7.1 got smarter rules and stronger settings together, and "1000" played near 1850.
+    // If this fails after a change to the bots, measure them again as docs/bot-calibration.md describes.
+    const fens: string[] = [];
+    for (const game of MASTER_GAMES) {
+      const chess = new Chess();
+      game.sans.split(' ').forEach((san, i) => {
+        if ([15, 20, 25, 30, 35].includes(i)) fens.push(chess.fen());
+        chess.move(san);
+      });
+    }
+    const random = dice(1);
+    let same = 0;
+    let all = 0;
+    for (const fen of fens) {
+      const { bestMove } = await engine.search({ fen, depth: 10, fresh: true });
+      for (let i = 0; i < 4; i++) {
+        const choice = await chooseHumanMove(engine, { fen, startFen: fen, history: [], elo: 1000 }, random);
+        all++;
+        if (choice?.uci === bestMove) same++;
+      }
+    }
+    expect(same / all).toBeGreaterThan(0.15); // Measured: 0.28 now, 0.48 in 2.7.1.
+    expect(same / all).toBeLessThan(0.39);
+  }, 60_000);
 
   it('hurries when its own clock is short', () => {
     expect(thinkingDelay(new Chess(), 'e2e4', 'human', 5_000, () => 1)).toBeLessThan(400);

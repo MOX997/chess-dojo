@@ -14,17 +14,22 @@ import {
   Puzzle,
   RotateCcw,
   Route,
+  ScanSearch,
   Settings,
   Swords,
   type LucideIcon,
 } from 'lucide-react';
 import { APP_NAME } from '@/lib/brand';
+import { needsBoardDrill } from '@/lib/rating';
+import { getProfile } from '@/lib/settings';
 
 export interface NavItem {
   to: string;
   label: string;
   /** Longer page name, when it differs from the menu label. */
   title?: string;
+  /** The page name on the narrow phone header, when the full one would be cut there. */
+  short?: string;
   icon: LucideIcon;
   /** Other paths that keep this item highlighted. */
   also?: string[];
@@ -63,13 +68,13 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [
       { to: '/play', label: 'العب', icon: Swords, hint: 'بوتات من 500 إلى 2500 مع زيادة وقت', color: PAGE_COLOR.play },
       { to: '/tactics', label: 'تكتيك', icon: Puzzle, hint: 'ألغاز بدون عدّاد وقت + منع التخمين', color: PAGE_COLOR.tactics },
-      { to: '/calculation', label: 'الحساب', title: 'مدرّب الحساب والتصوّر', icon: Brain, hint: 'تصوّر ذهني، نقلات مرشّحة، ونقّار الخشب', color: PAGE_COLOR.calculation },
+      { to: '/calculation', label: 'الحساب', title: 'مدرّب الحساب والتصوّر', short: 'الحساب والتصوّر', icon: Brain, hint: 'تصوّر ذهني، نقلات مرشّحة، ونقّار الخشب', color: PAGE_COLOR.calculation },
       { to: '/lessons', label: 'دروس التكتيك', icon: GraduationCap, hint: '12 فكرة: افهمها، العبها، تدرّب عليها', color: PAGE_COLOR.lessons },
-      { to: '/strategy', label: 'الاستراتيجية', title: 'الاستراتيجية ووسط المباراة', icon: Compass, hint: 'الخطط، كسر البيادق، الوقاية، وتحويل الأفضلية', color: PAGE_COLOR.strategy },
+      { to: '/strategy', label: 'الاستراتيجية', title: 'الاستراتيجية ووسط المباراة', short: 'الاستراتيجية', icon: Compass, hint: 'الخطط، كسر البيادق، الوقاية، وتحويل الأفضلية', color: PAGE_COLOR.strategy },
       { to: '/openings', label: 'الافتتاحيات', icon: BookOpen, hint: 'خطوط بالأفكار والأسهم والخطط والأفخاخ', color: PAGE_COLOR.openings },
       { to: '/endgames', label: 'النهايات', title: 'معمل النهايات', icon: Castle, hint: 'ضد Stockfish مع مراجعة متباعدة SRS', color: PAGE_COLOR.endgames },
       { to: '/masters', label: 'مباريات الأساتذة', icon: Crown, hint: 'خمّن نقلة الأستاذ في 8 مباريات خالدة', color: PAGE_COLOR.masters },
-      { to: '/vision', label: 'رؤية الرقعة', title: 'رؤية الرقعة والقطع المعلّقة', icon: Eye, hint: 'رادار القطع المعلّقة (3 ثوانٍ) والإحداثيات', color: PAGE_COLOR.vision },
+      { to: '/vision', label: 'رؤية الرقعة', title: 'رؤية الرقعة والقطع المعلّقة', short: 'رؤية الرقعة', icon: Eye, hint: 'رادار القطع المعلّقة (3 ثوانٍ) والإحداثيات', color: PAGE_COLOR.vision },
     ],
   },
   {
@@ -86,8 +91,15 @@ export const NAV_GROUPS: NavGroup[] = [
 
 export const NAV: NavItem[] = NAV_GROUPS.flatMap((g) => g.items);
 
-/** Every training tool stays reachable at every rating (including the Hanging Piece Radar inside /vision). */
-export const navFor = (_rating: number): NavGroup[] => NAV_GROUPS;
+/**
+ * Learning the names and colours of the squares is for beginners. Past them the same page keeps
+ * one exercise, the pieces that hang, and goes by that name.
+ */
+const RADAR: Partial<NavItem> = { label: 'القطع المعلّقة', title: 'القطع المعلّقة', short: undefined, icon: ScanSearch, hint: 'اكتشف القطعة المهددة بدون حماية' };
+const fit = (item: NavItem, rating: number): NavItem => (item.to === '/vision' && !needsBoardDrill(rating) ? { ...item, ...RADAR } : item);
+export const navFor = (rating: number): NavGroup[] => NAV_GROUPS.map((g) => ({ ...g, items: g.items.map((i) => fit(i, rating)) }));
+/** One entry of the menu, as this player sees it. */
+export const navItem = (to: string, rating: number): NavItem => fit(NAV.find((n) => n.to === to)!, rating);
 export const ROADMAP_ITEM: NavItem = { to: '/roadmap', label: 'خارطة الطريق', icon: Route, hint: 'المراحل من المبتدئ إلى 2500', color: PAGE_COLOR.today };
 
 /** The five thumb-reach tabs on phones. */
@@ -99,9 +111,17 @@ export const TABS: NavItem[] = [
   { to: '/more', label: 'المزيد', icon: Menu, also: ['/mistakes', '/review', '/analysis', '/stats', '/settings', '/roadmap'], color: PAGE_COLOR.settings },
 ];
 
-/** What the phone header shows. Pages leave out their own title when it would say the same. */
-export function headerTitle(path: string): string {
-  if (path === '/roadmap') return ROADMAP_ITEM.label;
-  const item = [...NAV, ...TABS].find((n) => n.to !== '/' && (path === n.to || path.startsWith(`${n.to}/`)));
+const pageOf = (path: string, rating: number): NavItem | undefined => {
+  if (path === '/roadmap') return ROADMAP_ITEM;
+  const found = [...NAV, ...TABS].find((n) => n.to !== '/' && (path === n.to || path.startsWith(`${n.to}/`)));
+  return found && fit(found, rating);
+};
+
+/** The page's name. Pages leave out their own title on phones when it is this one, because the header shows it. */
+export function headerTitle(path: string, rating = getProfile().rating): string {
+  const item = pageOf(path, rating);
   return item ? (item.title ?? item.label) : APP_NAME;
 }
+
+/** The same name as the phone header writes it, next to the account button, the streak and the rating. */
+export const headerText = (path: string, rating: number): string => pageOf(path, rating)?.short ?? headerTitle(path, rating);

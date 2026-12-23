@@ -71,9 +71,11 @@ interface Props {
   title?: ReactNode;
   /** The names of the ideas open their lessons. Off inside a lesson. */
   lessonLinks?: boolean;
+  /** The page has its own title and tabs above the board. */
+  header?: boolean;
 }
 
-export function Solver({ task, antiGuess, onResult, onNext, nextLabel = 'اللغز التالي', extra, title, lessonLinks = true }: Props) {
+export function Solver({ task, antiGuess, onResult, onNext, nextLabel = 'اللغز التالي', extra, title, lessonLinks = true, header }: Props) {
   const board = useRef<ChessBoardHandle>(null);
   const start = useMemo(() => (task.setup ? (fenAfter(task.fen, task.setup) ?? task.fen) : task.fen), [task]);
   const solverSide = sideOf(turnOf(start));
@@ -313,6 +315,7 @@ export function Solver({ task, antiGuess, onResult, onNext, nextLabel = 'الل�
 
   return (
     <BoardLayout
+      header={header}
       phoneTop={title}
       board={
         <ChessBoard
@@ -358,7 +361,11 @@ export function Solver({ task, antiGuess, onResult, onNext, nextLabel = 'الل�
 
             {!done && (
               <div className="space-y-2 border-t border-white/6 p-4">
-                {hintLevel > 0 && <p className="rounded-lg bg-black/20 px-3 py-2 text-sm">{task.hint ?? MOTIF_HINT[task.motifs[0] ?? 'positional']}</p>}
+                {hintLevel > 0 && (
+                  <p className="rounded-lg bg-black/20 px-3 py-2 text-sm">
+                    <CoachText text={task.hint ?? MOTIF_HINT[task.motifs[0] ?? 'positional']} />
+                  </p>
+                )}
                 <div className="flex gap-2">
                   <Button icon={Lightbulb} className="flex-1" disabled={hintLevel >= 2 || stage !== 'think' || trial !== null} onClick={() => setHintLevel((h) => h + 1)}>
                     {hintLevel === 0 ? 'تلميح' : 'أي قطعة؟'}

@@ -4,8 +4,9 @@ import { NavLink, useLocation } from 'react-router';
 import { useRegisterSW } from 'virtual:pwa-register/react';
 import { AuthModal } from '@/components/auth/AuthModal';
 import { Button, cx, IconButton, ProgressBar, Spinner } from '@/components/ui';
-import { useSyncInfo } from '@/db/cloudSync';
+import { syncState, useSyncInfo } from '@/db/cloudSync';
 import { APK_URL, openUpdate, useUpdateState, watchForUpdates } from '@/lib/appUpdate';
+import { engineIsNeeded } from '@/lib/analysisQueue';
 import { APP_NAME, APP_TAGLINE } from '@/lib/brand';
 import { useStreak } from '@/lib/hooks';
 import { isNative } from '@/lib/native';
@@ -14,7 +15,7 @@ import { updateSettings, useProfile, useSettings } from '@/lib/settings';
 import { ErrorBoundary } from './ErrorBoundary';
 import { AnalysisWorker } from './AnalysisWorker';
 import { useBadges } from './badges';
-import { headerTitle, navFor, TABS, type NavItem } from './icons';
+import { headerText, navFor, TABS, type NavItem } from './icons';
 import { LogoIcon } from './Logo';
 import { SessionBar } from './SessionBar';
 import { useHasOwnTitle, useIsImmersive } from './shellStore';
@@ -68,7 +69,7 @@ function Sidebar({ collapsed, fixed, path, onOpenAuth }: { collapsed: boolean; /
   const streak = useStreak();
   const badges = useBadges();
   const sync = useSyncInfo();
-  const synced = Boolean(sync.email) && sync.status !== 'signedOut' && sync.status !== 'off';
+  const state = syncState(sync);
   return (
     <aside
       className="glass-bar hidden shrink-0 flex-col bg-panel transition-[width] duration-200 lg:flex"
@@ -121,15 +122,15 @@ function Sidebar({ collapsed, fixed, path, onOpenAuth }: { collapsed: boolean; /
         <button
           type="button"
           onClick={onOpenAuth}
-          title={synced ? `متزامن (${sync.email})` : 'سجّل الدخول لحفظ ومزامنة تقدّمك'}
+          title={state === 'out' ? 'سجّل الدخول لحفظ ومزامنة تقدّمك' : `${state === 'ok' ? 'متزامن' : 'لم تكتمل المزامنة'} (${sync.email})`}
           className={cx(
             'flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-extrabold transition-colors',
             collapsed ? 'size-10 justify-center px-0!' : 'w-full',
-            synced ? 'bg-brand/16 text-brand-hi hover:bg-brand/24' : 'bg-gold/16 text-gold hover:bg-gold/25',
+            state === 'ok' ? 'bg-brand/16 text-brand-hi hover:bg-brand/24' : 'bg-gold/16 text-gold hover:bg-gold/25',
           )}
         >
           <Cloud size={17} className="shrink-0" aria-hidden />
-          {!collapsed && <span className="truncate">{synced ? 'متزامن تلقائيًا' : 'احفظ تقدّمك (دخول)'}</span>}
+          {!collapsed && <span className="truncate">{state === 'ok' ? 'متزامن تلقائيًا' : state === 'failed' ? 'لم تكتمل المزامنة' : 'احفظ تقدّمك (دخول)'}</span>}
         </button>
         {!collapsed && (
           <div className="flex items-center gap-2 rounded-xl bg-black/20 px-3 py-2">
@@ -159,23 +160,24 @@ function MobileHeader({ path, onOpenAuth }: { path: string; onOpenAuth: () => vo
   const profile = useProfile();
   const streak = useStreak();
   const sync = useSyncInfo();
-  const synced = Boolean(sync.email) && sync.status !== 'signedOut' && sync.status !== 'off';
+  const state = syncState(sync);
   return (
     <header className="glass-bar pt-safe shrink-0 bg-panel lg:hidden">
       <div className="flex h-13 items-center gap-2 px-4">
         <LogoIcon size={30} className="shrink-0" aria-hidden />
-        <span className="flex-1 truncate text-lg font-extrabold">{headerTitle(path)}</span>
+        <span className="flex-1 truncate text-lg font-extrabold">{headerText(path, profile.rating)}</span>
         <button
           type="button"
           onClick={onOpenAuth}
-          aria-label={synced ? 'حساب المزامنة متصل' : 'تسجيل الدخول لحفظ التقدّم'}
+          aria-label={state === 'ok' ? 'حساب المزامنة متصل' : state === 'failed' ? 'لم تكتمل المزامنة' : 'تسجيل الدخول لحفظ التقدّم'}
           className={cx(
             'inline-flex h-8 items-center gap-1 rounded-lg px-2 text-xs font-extrabold',
-            synced ? 'bg-brand/18 text-brand-hi' : 'bg-gold/18 text-gold',
+            state === 'ok' ? 'bg-brand/18 text-brand-hi' : 'bg-gold/18 text-gold',
           )}
         >
           <Cloud size={15} aria-hidden />
-          <span>{synced ? 'متزامن' : 'دخول'}</span>
+          {/* Off the home page the title needs the room. */}
+          {path === '/' && <span>{state === 'ok' ? 'متزامن' : state === 'failed' ? 'لم يتزامن' : 'دخول'}</span>}
         </button>
         <span className="num inline-flex items-center gap-1 text-sm font-extrabold text-gold" aria-label={`${streak.current} يوم متتالٍ`}>
           <Flame size={17} aria-hidden />
@@ -260,10 +262,13 @@ function SiteUpdate() {
 function PhoneUpdate() {
   const { phase, version, progress } = useUpdateState();
   const immersive = useIsImmersive();
-  const busy = useRef(immersive);
+  const { pathname } = useLocation();
+  // A game or an exercise waits for the player: an update never opens over it by itself.
+  const inside = immersive || engineIsNeeded(pathname) || /^\/(openings|masters)\/.|^\/vision/.test(pathname);
+  const busy = useRef(inside);
   const [hiddenDownload, setHiddenDownload] = useState<string | null>(null);
   const [hiddenReady, setHiddenReady] = useState<string | null>(null);
-  useEffect(() => void (busy.current = immersive), [immersive]);
+  useEffect(() => void (busy.current = inside), [inside]);
   useEffect(() => watchForUpdates(() => busy.current), []);
 
   if (phase === 'downloading' && hiddenDownload !== version) {

@@ -30,7 +30,7 @@ import { MiniBoard } from '@/components/board/MiniBoard';
 import { PIECE_SETS, pieceDataUrl, resolvePieceSet, type PieceSetId } from '@/components/board/pieceSet';
 import { Button, Card, Chip, cx, IconButton, Modal, PageTitle, ProgressBar, Segmented, Toggle } from '@/components/ui';
 import { PROVIDERS, testCoach, type ActiveProvider } from '@/coach/llmCoach';
-import { SCHEMA_SQL, uploadAllNext, useSyncInfo, usingBuiltInSync } from '@/db/cloudSync';
+import { SCHEMA_SQL, syncState, uploadAllNext, useSyncInfo, usingBuiltInSync } from '@/db/cloudSync';
 import { dayId, db, exportBackup, importBackup, parseBackup, type LlmProvider, type Secrets, type SessionMode, type Settings } from '@/db/dojoDb';
 import { START_FEN } from '@/lib/chessUtils';
 import { APK_URL, checkForUpdate, openUpdate, updateStore, type UpdatePhase } from '@/lib/appUpdate';
@@ -432,7 +432,7 @@ function PiecesCard() {
                 <img src={bq} alt="" className="size-9 object-contain drop-shadow" />
               </div>
               <div className="flex items-center justify-between gap-1">
-                <span className="truncate text-sm font-bold">{meta.name}</span>
+                <span className="min-w-0 text-start text-sm leading-tight font-bold">{meta.name}</span>
                 <span className={cx('shrink-0 rounded px-1.5 py-0.5 text-[11px] font-bold', meta.interactive ? 'bg-brand/22 text-brand-hi' : 'bg-white/10 text-mute')}>
                   {meta.tag}
                 </span>
@@ -482,7 +482,7 @@ function BoardCard() {
             >
               <ThemePreview id={id} />
               <div className="mt-1.5 flex items-center justify-between gap-1 px-0.5">
-                <span className="truncate text-sm font-bold">{theme.name}</span>
+                <span className="min-w-0 text-start text-sm leading-tight font-bold">{theme.name}</span>
                 <span className={cx('shrink-0 rounded px-1.5 py-0.5 text-[11px] font-bold', theme.interactive ? 'bg-brand/22 text-brand-hi' : 'bg-white/10 text-mute')}>
                   {theme.tag}
                 </span>
@@ -849,14 +849,14 @@ function SyncCard() {
   const secrets = useSecrets();
   const sync = useSyncInfo();
   const [copied, setCopied] = useState(false);
-  const signedIn = Boolean(sync.email) && sync.status !== 'signedOut' && sync.status !== 'off';
+  const state = syncState(sync);
   const builtIn = usingBuiltInSync();
 
   return (
     <Card
       title="حسابك ومزامنة الكمبيوتر والهاتف"
       icon={Cloud}
-      action={signedIn ? <Chip tone="brand">متصل تلقائيًا</Chip> : <Chip tone="brand">جاهزة للربط</Chip>}
+      action={<Chip tone={state === 'failed' ? 'gold' : 'brand'}>{state === 'ok' ? 'متصل تلقائيًا' : state === 'failed' ? 'لم تكتمل المزامنة' : 'جاهزة للربط'}</Chip>}
     >
       <AuthForm />
 

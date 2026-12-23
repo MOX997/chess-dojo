@@ -251,7 +251,7 @@ async function look(): Promise<void> {
 
 export const checkForUpdate = (): Promise<void> => (running ??= look().finally(() => (running = null)));
 
-/** Checks at start, on reconnect, and whenever returning to the app. `busy` is true in the middle of a game. */
+/** Checks at start, on reconnect, and whenever returning to the app. `busy` is true in the middle of a game or an exercise. */
 export function watchForUpdates(busy: () => boolean): () => void {
   if (!appBuild()) return () => undefined;
   let left = 0;
