@@ -165,12 +165,23 @@ describe('opening mistakes to punish', () => {
     }
   });
 
-  it('start from the line they belong to', () => {
+  it('follow the exact line they belong to without contradicting taught user moves', () => {
     for (const t of TRAPS) {
-      const { line } = findLine(t.line)!;
+      const { opening, line } = findLine(t.line)!;
+      const tm = sanAt(t.moves);
       let shared = 0;
-      while (sanAt(t.moves)[shared] === line.moves[shared]?.san) shared++;
-      expect(shared, t.id).toBeGreaterThanOrEqual(1);
+      while (shared < tm.length && tm[shared] === line.moves[shared]?.san) shared++;
+      expect(shared, `${t.id}: shares too few moves`).toBeGreaterThanOrEqual(4);
+      // If the trap leaves the line before the final blunder, the opponent (never the player) must be the one who deviated,
+      // and any intermediate player reply before the blunder must be an obvious recapture ('x'), never an unlearned quiet move.
+      if (shared < tm.length - 1) {
+        expect(isUserPly(opening, shared), `${t.id}: user move contradicted line at ply ${shared}`).toBe(false);
+        for (let i = shared + 1; i < tm.length - 1; i++) {
+          if (isUserPly(opening, i)) {
+            expect(tm[i].includes('x'), `${t.id}: unlearned non-capture user move "${tm[i]}" at ply ${i}`).toBe(true);
+          }
+        }
+      }
     }
   });
 

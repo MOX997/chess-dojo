@@ -6,7 +6,7 @@ import { CoachText } from '@/components/coach/CoachText';
 import { Button, cx } from '@/components/ui';
 import type { Trap } from '@/data/traps';
 import { sideOf } from '@/lib/chessUtils';
-import type { OpeningLine } from '@/lib/openings';
+import { findLine, type OpeningLine } from '@/lib/openings';
 import { trapPosition, trapsOfLine, trapsSolved, useTrapProgress, type TrapProgress } from '@/lib/traps';
 
 const MISTAKES: [one: string, two: string, few: string, many: string] = ['خطأ واحد', 'خطآن', 'أخطاء', 'خطأ'];
@@ -32,6 +32,7 @@ export function TrapList({ of, traps, progress }: { of: string; traps: readonly 
       {traps.map((t) => {
         const p = trapPosition(t);
         const solved = progress.get(t.id) === 1;
+        const lineTitle = findLine(t.line)?.line.title;
         return (
           <li key={t.id}>
             <Link to={`/openings/traps?of=${of}&trap=${t.id}`} className="card group flex h-full items-center gap-3 p-2.5 transition-colors hover:bg-card-hi">
@@ -40,6 +41,11 @@ export function TrapList({ of, traps, progress }: { of: string; traps: readonly 
                 <span className="block leading-snug font-extrabold">
                   <CoachText text={t.title} />
                 </span>
+                {lineTitle && (
+                  <span className="block truncate text-xs text-soft/80">
+                    <CoachText text={lineTitle} />
+                  </span>
+                )}
                 <span className="mt-0.5 block text-sm text-mute">
                   الخصم لعب{' '}
                   <bdi dir="ltr" className="san">

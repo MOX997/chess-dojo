@@ -26,12 +26,21 @@ const taskFrom = (trap: Trap, at: number, total: number): SolverTask => {
     accept: p.accept,
     motifs: [],
     heading: (
-      <>
-        <CoachText text={findLine(trap.line)?.line.title ?? ''} />
-        <bdi dir="ltr" className="num font-bold">
-          {at + 1}/{total}
-        </bdi>
-      </>
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center gap-2">
+          <span className="min-w-0 flex-1 truncate">
+            <CoachText text={findLine(trap.line)?.line.title ?? ''} />
+          </span>
+          <bdi dir="ltr" className="num shrink-0 font-bold">
+            {at + 1}/{total}
+          </bdi>
+        </div>
+        {p.lineText && (
+          <span dir="ltr" className="san mt-0.5 block truncate text-end text-xs font-semibold! text-mute/90">
+            {p.lineText}
+          </span>
+        )}
+      </div>
     ),
     prompt: trap.prompt ?? `الخصم لعب {{${p.mistakeText}}}، وهذه غلطة. كيف تعاقبه؟`,
     explanation: trap.why,

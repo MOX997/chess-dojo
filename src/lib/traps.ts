@@ -12,6 +12,8 @@ export interface TrapPosition {
   mistake: string;
   /** "6...Ng4" */
   mistakeText: string;
+  /** Numbered SAN sequence up to (not including) the opponent's mistake: "1.e4 e5 2.Nf3 Nf6 3.Nxe5" */
+  lineText: string;
   /** With the mistake on the board: the position to solve. */
   fen: string;
   solution: string[];
@@ -28,17 +30,22 @@ export function trapPosition(trap: Trap): TrapPosition {
   let before = chess.fen();
   let mistake = '';
   let mistakeText = '';
-  for (const san of trap.moves.split(' ')) {
+  const allSans = trap.moves.split(' ');
+  const prefixParts: string[] = [];
+  allSans.forEach((san, i) => {
     before = chess.fen();
     const number = chess.moveNumber();
     const m = chess.move(san);
     mistake = toUci(m);
     mistakeText = `${number}${m.color === 'w' ? '.' : '...'}${m.san}`;
-  }
+    if (i < allSans.length - 1) {
+      prefixParts.push(m.color === 'w' ? `${number}.${m.san}` : m.san);
+    }
+  });
   const fen = chess.fen();
   const accept = (trap.accept ?? []).map((san) => toUci(new Chess(fen).move(san)));
   const solution = trap.solution.split(' ').map((san) => toUci(chess.move(san)));
-  const position: TrapPosition = { before, mistake, mistakeText, fen, solution, accept, side: new Chess(fen).turn() };
+  const position: TrapPosition = { before, mistake, mistakeText, lineText: prefixParts.join(' '), fen, solution, accept, side: new Chess(fen).turn() };
   cache.set(trap.id, position);
   return position;
 }
