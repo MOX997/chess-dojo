@@ -4,12 +4,16 @@ import { APP_LINK } from '@/db/cloudSync';
 
 export const returnCode = (search: string): string | null => new URLSearchParams(search).get('code');
 
+const androidIntentLink = (code: string): string =>
+  `intent://login?code=${encodeURIComponent(code)}#Intent;scheme=com.mox997.tarqia;package=com.mox997.tarqia;end`;
+
 /** Google finished in the phone's browser. This page passes its one-time answer to the app that asked. */
 export function AppReturn({ code }: { code: string }) {
-  const link = `${APP_LINK}?code=${encodeURIComponent(code)}`;
+  const isAndroid = typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent);
+  const link = isAndroid ? androidIntentLink(code) : `${APP_LINK}?code=${encodeURIComponent(code)}`;
   useEffect(() => {
     // Most browsers go straight back; the button is there for those that want a tap.
-    location.href = link;
+    location.replace(link);
   }, [link]);
   return (
     <main className="grid h-dvh place-items-center px-6 text-center">

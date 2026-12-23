@@ -441,11 +441,12 @@ export async function signIn(email: string, password: string, create: boolean): 
 }
 
 /**
- * The Android app cannot show Google's page itself, so the phone's browser does. Google answers the
- * website with a one-time code, the website hands it to the app (components/auth/AppReturn.tsx),
- * and only this app can use it, because the other half of the key never left the phone.
+ * The Android app cannot show Google's page itself, so the phone's browser does. After Google signs
+ * the player in, Supabase redirects straight to `APP_LINK` (`com.mox997.tarqia://login?code=...`),
+ * which Android hands directly back to the app (with `AppReturn.tsx` still kept as a web fallback).
  */
 const GOOGLE_KEY = scoped('dojo-google');
+let handlingGoogleCode: string | null = null;
 
 async function googleClient(): Promise<SupabaseClient> {
   const { createClient } = await import('@supabase/supabase-js');
@@ -454,10 +455,32 @@ async function googleClient(): Promise<SupabaseClient> {
   });
 }
 
+/** Extracts the PKCE code or OAuth error from the Android deep link, stripping any trailing `#` hash. */
+export function parseGoogleReturn(address: string): { code: string | null; error: string | null } {
+  if (!address.startsWith(APP_LINK)) return { code: null, error: null };
+  try {
+    const parsed = new URL(address);
+    const hash = new URLSearchParams(parsed.hash.replace(/^#/, ''));
+    return {
+      code: parsed.searchParams.get('code'),
+      error: parsed.searchParams.get('error_description') || parsed.searchParams.get('error') || hash.get('error_description') || hash.get('error'),
+    };
+  } catch {
+    return { code: null, error: null };
+  }
+}
+
 /** Called with the address that opened the app. Anything but an answer we are waiting for is ignored. */
 export async function finishGoogle(address: string): Promise<void> {
-  const code = address.startsWith(APP_LINK) ? new URLSearchParams(address.split('?')[1]).get('code') : null;
-  if (!code || !localStorage.getItem(`${GOOGLE_KEY}-code-verifier`)) return;
+  const { code, error: oauthError } = parseGoogleReturn(address);
+  if (!localStorage.getItem(`${GOOGLE_KEY}-code-verifier`)) return;
+  if (oauthError && !code) {
+    for (const key of Object.keys(localStorage)) if (key.startsWith(GOOGLE_KEY)) localStorage.removeItem(key);
+    info.set({ status: 'signedOut', message: /access_denied|cancel/i.test(oauthError) ? 'تم إلغاء تسجيل الدخول بحساب Google.' : arabicError(oauthError) });
+    return;
+  }
+  if (!code || handlingGoogleCode === code) return;
+  handlingGoogleCode = code;
   info.set({ status: 'syncing', message: '' });
   try {
     const { data, error } = await (await googleClient()).auth.exchangeCodeForSession(code);
@@ -469,6 +492,7 @@ export async function finishGoogle(address: string): Promise<void> {
   } catch (error) {
     info.set({ status: 'signedOut', message: arabicError(error) });
   } finally {
+    handlingGoogleCode = null;
     for (const key of Object.keys(localStorage)) if (key.startsWith(GOOGLE_KEY)) localStorage.removeItem(key);
   }
 }
@@ -476,9 +500,9 @@ export async function finishGoogle(address: string): Promise<void> {
 export async function signInWithGoogle(): Promise<string | null> {
   try {
     if (isNative()) {
-      const { data, error } = await (await googleClient()).auth.signInWithOAuth({ provider: 'google', options: { redirectTo: AUTH_REDIRECT_URL, skipBrowserRedirect: true } });
+      const { data, error } = await (await googleClient()).auth.signInWithOAuth({ provider: 'google', options: { redirectTo: APP_LINK, skipBrowserRedirect: true } });
       if (error) return arabicError(error);
-      // An address outside the app opens in the phone's browser; the app stays as it is behind it.
+      // An address outside the app opens in the phone's browser; Supabase redirects straight back to APP_LINK.
       location.assign(data.url);
       return null;
     }

@@ -9,7 +9,7 @@ vi.stubGlobal('localStorage', {
   removeItem: (k: string) => void box.delete(k),
 });
 
-const { playerFor, syncOnce } = await import('@/db/cloudSync');
+const { APP_LINK, parseGoogleReturn, playerFor, syncOnce } = await import('@/db/cloudSync');
 const { DojoDb, db } = await import('@/db/dojoDb');
 const { carry, unpackCarried } = await import('@/lib/carry');
 const { chessComRating } = await import('@/lib/onlineGames');
@@ -105,5 +105,9 @@ describe('signing in', () => {
   it('sees only the answer meant for the Android app', () => {
     expect(returnCode('?code=ab-1')).toBe('ab-1');
     expect(returnCode('?utm=1')).toBeNull();
+    expect(parseGoogleReturn(`${APP_LINK}?code=ab-1`)).toEqual({ code: 'ab-1', error: null });
+    expect(parseGoogleReturn(`${APP_LINK}?code=ab-1#_=_`)).toEqual({ code: 'ab-1', error: null });
+    expect(parseGoogleReturn(`${APP_LINK}?error=access_denied&error_description=cancelled`)).toEqual({ code: null, error: 'cancelled' });
+    expect(parseGoogleReturn('https://other.example/?code=ab-1')).toEqual({ code: null, error: null });
   });
 });
