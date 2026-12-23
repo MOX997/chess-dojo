@@ -1,5 +1,5 @@
 /** Configures the generated Capacitor Android project: dynamic icons, dark theme, Arabic name, version, permissions and backup rules. */
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const res = 'android/app/src/main/res';
@@ -9,21 +9,27 @@ if (!existsSync(res)) {
   process.exit(1);
 }
 
-// 1. Copy BOTH icon sets (Luffy default + Classic pre-Luffy crowned pawn) across all densities.
+// 1. Place UHD icons (1024px adaptive foreground + 512px legacy) in mipmap-xxxhdpi and remove
+//    lower-density Capacitor defaults so every phone scales down cleanly from 1024px (zero blur, tiny APK).
 const luffyIcon = 'android-assets/legacy.png';
 const luffyFg = 'android-assets/foreground.png';
 const classicIcon = 'android-assets/classic-legacy.png';
 const classicFg = 'android-assets/classic-foreground.png';
 for (const entry of readdirSync(res)) {
-  if (!/^mipmap-(m|h|xh|xxh|xxxh)dpi$/.test(entry)) continue;
+  if (!/^mipmap-(m|h|xh|xxh)dpi$/.test(entry)) continue;
   const dir = join(res, entry);
-  copyFileSync(luffyIcon, join(dir, 'ic_launcher.png'));
-  copyFileSync(luffyIcon, join(dir, 'ic_launcher_round.png'));
-  copyFileSync(luffyFg, join(dir, 'ic_launcher_foreground.png'));
-  copyFileSync(classicIcon, join(dir, 'ic_launcher_classic.png'));
-  copyFileSync(classicIcon, join(dir, 'ic_launcher_classic_round.png'));
-  copyFileSync(classicFg, join(dir, 'ic_launcher_classic_foreground.png'));
+  for (const name of ['ic_launcher.png', 'ic_launcher_round.png', 'ic_launcher_foreground.png']) {
+    rmSync(join(dir, name), { force: true });
+  }
 }
+const xxxhdpi = join(res, 'mipmap-xxxhdpi');
+mkdirSync(xxxhdpi, { recursive: true });
+copyFileSync(luffyIcon, join(xxxhdpi, 'ic_launcher.png'));
+copyFileSync(luffyIcon, join(xxxhdpi, 'ic_launcher_round.png'));
+copyFileSync(luffyFg, join(xxxhdpi, 'ic_launcher_foreground.png'));
+copyFileSync(classicIcon, join(xxxhdpi, 'ic_launcher_classic.png'));
+copyFileSync(classicIcon, join(xxxhdpi, 'ic_launcher_classic_round.png'));
+copyFileSync(classicFg, join(xxxhdpi, 'ic_launcher_classic_foreground.png'));
 
 // 2. Adaptive icon backgrounds (matching each icon's edge) + adaptive XMLs for the Classic icon.
 writeFileSync(
@@ -67,12 +73,11 @@ writeFileSync(
     </style>
 
     <style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">
-        <item name="windowSplashScreenBackground">#302e2b</item>
-        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_foreground</item>
+        <item name="windowSplashScreenBackground">#141923</item>
         <item name="postSplashScreenTheme">@style/AppTheme.NoActionBar</item>
-        <item name="android:statusBarColor">#262421</item>
-        <item name="android:navigationBarColor">#262421</item>
-        <item name="android:windowBackground">#302e2b</item>
+        <item name="android:statusBarColor">#141923</item>
+        <item name="android:navigationBarColor">#141923</item>
+        <item name="android:windowBackground">#141923</item>
     </style>
 </resources>
 `,
