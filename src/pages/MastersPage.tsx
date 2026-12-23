@@ -135,7 +135,7 @@ function GameStudy({ game }: { game: MasterGame }) {
   /** The list of moves must not give the next answer away. */
   const [reached, setReached] = useState(0);
   useEffect(() => setReached((r) => Math.max(r, ply)), [ply]);
-  const [solved, setSolved] = useState<Record<number, 'right' | 'shown'>>({});
+  const [solved, setSolved] = useState<Record<number, { status: 'right' | 'shown'; alt?: string }>>({});
   const [hintOpen, setHintOpen] = useState(false);
   const [wrongMsg, setWrongMsg] = useState('');
   const [flash, setFlash] = useState<Record<string, SquareMark>>({});
@@ -146,7 +146,7 @@ function GameStudy({ game }: { game: MasterGame }) {
   const waitingForGuess = mode === 'guess' && questionHere !== null && !solved[questionHere.ply];
   const answeredQuestion = useMemo(() => game.questions.find((q) => q.ply === ply) ?? null, [game.questions, ply]);
 
-  const rightCount = Object.values(solved).filter((v) => v === 'right').length;
+  const rightCount = Object.values(solved).filter((v) => v.status === 'right').length;
   const allAnswered = game.questions.every((q) => Boolean(solved[q.ply]));
 
   useEffect(() => {
@@ -196,18 +196,17 @@ function GameStudy({ game }: { game: MasterGame }) {
     const played = tryMove(chess, m);
     if (!played) return board.current?.reset();
     const uci = toUci(m);
-    const ok =
-      played.san === expected.san ||
-      uci === expected.uci ||
-      Boolean(questionHere.accept?.some((a) => a === played.san || a === uci));
+    const exact = played.san === expected.san || uci === expected.uci;
+    const alt = !exact && Boolean(questionHere.accept?.some((a) => a === played.san || a === uci));
+    const ok = exact || alt;
 
     if (ok) {
       playSound('puzzleCorrect');
       haptic('success');
-      setSolved((s) => ({ ...s, [questionHere.ply]: 'right' }));
+      setSolved((s) => ({ ...s, [questionHere.ply]: { status: 'right', ...(alt ? { alt: played.san } : {}) } }));
       setWrongMsg('');
       setHintOpen(false);
-      setFlash({ [expected.to]: 'good' });
+      setFlash({ [alt ? m.to : expected.to]: 'good' });
       setPly(questionHere.ply);
       setTimeout(() => setFlash({}), 500);
       return;
@@ -225,7 +224,7 @@ function GameStudy({ game }: { game: MasterGame }) {
 
   const revealMove = () => {
     if (!questionHere) return;
-    setSolved((s) => ({ ...s, [questionHere.ply]: 'shown' }));
+    setSolved((s) => ({ ...s, [questionHere.ply]: { status: 'shown' } }));
     setWrongMsg('');
     setHintOpen(false);
     playSound(soundForSan(parsed.moves[questionHere.ply - 1].san));
@@ -324,10 +323,18 @@ function GameStudy({ game }: { game: MasterGame }) {
             ) : (
               <div className="space-y-3">
                 {answeredQuestion && solved[answeredQuestion.ply] ? (
-                  <div className={cx('rounded-xl p-3', solved[answeredQuestion.ply] === 'right' ? 'bg-brand/16' : 'bg-gold/14')}>
-                    <div className="mb-1 flex items-center gap-1.5 font-extrabold">
-                      <CircleCheck size={18} className="text-brand-hi" aria-hidden />
-                      {solved[answeredQuestion.ply] === 'right' ? 'أحسنت! فكّرت مثل الأستاذ' : 'نقلة الأستاذ:'}{' '}
+                  <div className={cx('rounded-xl p-3', solved[answeredQuestion.ply].status === 'right' ? 'bg-brand/16' : 'bg-gold/14')}>
+                    <div className="mb-1 flex flex-wrap items-center gap-1.5 font-extrabold">
+                      <CircleCheck size={18} className="shrink-0 text-brand-hi" aria-hidden />
+                      {solved[answeredQuestion.ply].status === 'right'
+                        ? solved[answeredQuestion.ply].alt
+                          ? (
+                              <>
+                                أحسنت! <bdi dir="ltr" className="san">{solved[answeredQuestion.ply].alt}</bdi> قوية أيضًا، والأستاذ لعب
+                              </>
+                            )
+                          : 'أحسنت! فكّرت مثل الأستاذ'
+                        : 'نقلة الأستاذ:'}{' '}
                       <bdi dir="ltr" className="san">
                         {parsed.moves[answeredQuestion.ply - 1].san}
                       </bdi>

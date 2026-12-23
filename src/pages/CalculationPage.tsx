@@ -31,11 +31,19 @@ import { playSound, soundForSan } from '@/lib/soundManager';
 
 type Tab = 'visual' | 'candidates' | 'woodpecker';
 
+const parseTab = (raw: string | null): Tab | null =>
+  raw === 'candidates' || raw === 'woodpecker' || raw === 'visual' ? raw : null;
+
 export default function CalculationPage() {
   const [params] = useSearchParams();
-  const [tab, setTab] = useState<Tab>(params.get('tab') === 'candidates' ? 'candidates' : 'visual');
+  const urlTab = parseTab(params.get('tab'));
+  const [tab, setTab] = useState<Tab>(urlTab ?? 'visual');
   const [puzzles, setPuzzles] = useState<Puzzle[] | null>(null);
   useTrainingTimer('calculation');
+
+  useEffect(() => {
+    if (urlTab) setTab(urlTab);
+  }, [urlTab]);
 
   useEffect(() => {
     let live = true;
@@ -66,7 +74,7 @@ export default function CalculationPage() {
         />
       </div>
       {tab === 'visual' && <VisualizationDrill puzzles={puzzles} />}
-      {tab === 'candidates' && <CandidateCalculation puzzles={puzzles} />}
+      {tab === 'candidates' && <CandidateCalculation key={`${params.get('focus') ?? ''}:${params.get('puzzle') ?? ''}`} puzzles={puzzles} />}
       {tab === 'woodpecker' && <WoodpeckerDrill puzzles={puzzles} />}
     </div>
   );
@@ -159,6 +167,11 @@ function VisualizationDrill({ puzzles }: { puzzles: readonly Puzzle[] }) {
   }
 
   const shownFen = answered ? task.fens[Math.min(viewStep, task.fens.length - 1)] : task.shownFen;
+  const shownLast: readonly [string, string] | null = !answered || viewStep === 0
+    ? null
+    : viewStep <= task.visualMoves.length
+      ? [task.visualMoves[viewStep - 1].from, task.visualMoves[viewStep - 1].to]
+      : [task.answerUci.slice(0, 2), task.answerUci.slice(2, 4)];
 
   return (
     <BoardLayout
@@ -167,10 +180,11 @@ function VisualizationDrill({ puzzles }: { puzzles: readonly Puzzle[] }) {
         <ChessBoard
           fen={shownFen}
           orientation={sideOf(task.side)}
+          lastMove={shownLast}
           onSquareTap={inputMode === 'board' && !answered ? onSquareTap : undefined}
           marks={marks}
           arrows={
-            answered && viewStep === task.fens.length - 1
+            answered && viewStep === task.visualMoves.length
               ? [{ from: task.answerUci.slice(0, 2), to: task.answerUci.slice(2, 4), color: 'green' }]
               : []
           }
@@ -186,6 +200,7 @@ function VisualizationDrill({ puzzles }: { puzzles: readonly Puzzle[] }) {
               onSelect={(n) => {
                 setViewStep(n);
                 if (n > 0 && n <= task.visualMoves.length) playSound(soundForSan(task.visualMoves[n - 1].san));
+                else if (n === task.fens.length - 1) playSound(soundForSan(task.answerSan));
               }}
             />
             <span className="text-xs font-bold text-mute">تصفّح التسلسل الفعلي</span>
@@ -207,11 +222,19 @@ function VisualizationDrill({ puzzles }: { puzzles: readonly Puzzle[] }) {
           <Card>
             <p className="mb-1.5 text-xs font-bold text-mute">تخيّل أن هذه النقلات لُعبت الآن من هذا الوضع:</p>
             <div dir="ltr" className="flex flex-wrap items-center gap-2 text-lg font-black">
-              {task.visualMoves.map((m, i) => (
-                <span key={i} className={cx('san rounded-lg px-2.5 py-1', i % 2 === 0 ? 'bg-brand/22 text-brand-hi' : 'bg-white/10 text-ink')}>
-                  {i % 2 === 0 ? `${Math.floor(i / 2) + 1}.` : '...'} {m.san}
-                </span>
-              ))}
+              {task.visualMoves.map((m, i) => {
+                const isWhiteMove = (task.side === 'w') === (i % 2 === 0);
+                const prefix = isWhiteMove
+                  ? `${Math.floor((i + (task.side === 'b' ? 1 : 0)) / 2) + 1}.`
+                  : i === 0
+                    ? '1...'
+                    : '...';
+                return (
+                  <span key={i} className={cx('san rounded-lg px-2.5 py-1', i % 2 === 0 ? 'bg-brand/22 text-brand-hi' : 'bg-white/10 text-ink')}>
+                    {prefix} {m.san}
+                  </span>
+                );
+              })}
               <span className="rounded-lg border-2 border-dashed border-gold/60 px-2.5 py-1 text-gold">؟</span>
             </div>
             <p className="mt-2 text-sm text-soft">

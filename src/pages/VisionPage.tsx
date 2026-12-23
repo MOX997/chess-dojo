@@ -27,13 +27,12 @@ const randomSquare = (not?: string): Square => {
 export const isLightSquare = (s: string): boolean => (s.charCodeAt(0) - 97 + Number(s[1])) % 2 === 0;
 
 export default function VisionPage() {
-  // Naming the squares is for beginners. Everyone else trains the radar alone.
+  // Beginners start on Coordinates; 1000+ players start on Hanging Pieces while keeping all 3 drills accessible.
   const beginner = needsBoardDrill(useProfile().rating);
   const [params] = useSearchParams();
   const asked = params.get('tab');
   const requested: Tab | null = asked === 'hanging' || asked === 'coords' || asked === 'colors' ? asked : null;
-  const [picked, setTab] = useState<Tab>(requested ?? 'coords');
-  const tab = beginner ? picked : 'hanging';
+  const [tab, setTab] = useState<Tab>(requested ?? (beginner ? 'coords' : 'hanging'));
   useEffect(() => {
     if (requested) setTab(requested);
   }, [requested]);
@@ -41,23 +40,20 @@ export default function VisionPage() {
   return (
     <div className="mx-auto w-full max-w-6xl">
       <div className="p-4 pb-2 lg:px-6 lg:pt-6">
-        {beginner ? (
-          <>
-            <PageTitle title="رؤية الرقعة والقطع المعلّقة" subtitle="رادار سريع لاكتشاف القطع المهددة بدون حماية، مع تدريبات المربعات والألوان" />
-            <Segmented
-              label="نوع التمرين"
-              value={tab}
-              onChange={setTab}
-              options={[
-                { value: 'hanging', label: 'القطع المعلّقة' },
-                { value: 'coords', label: 'الإحداثيات' },
-                { value: 'colors', label: 'لون المربع' },
-              ]}
-            />
-          </>
-        ) : (
-          <PageTitle title="القطع المعلّقة" subtitle="اكتشف القطعة المهددة بدون حماية قبل أن يكتشفها خصمك" />
-        )}
+        <PageTitle
+          title={beginner ? 'رؤية الرقعة والقطع المعلّقة' : 'القطع المعلّقة ورؤية الرقعة'}
+          subtitle="رادار سريع لاكتشاف القطع المهددة بدون حماية، مع تدريبات المربعات والألوان"
+        />
+        <Segmented
+          label="نوع التمرين"
+          value={tab}
+          onChange={setTab}
+          options={[
+            { value: 'hanging', label: 'القطع المعلّقة' },
+            { value: 'coords', label: 'الإحداثيات' },
+            { value: 'colors', label: 'لون المربع' },
+          ]}
+        />
       </div>
       {tab === 'hanging' && <HangingScanner />}
       {tab === 'coords' && <CoordinatesDrill />}

@@ -156,6 +156,11 @@ function LessonView({ lesson }: { lesson: StrategyLesson }) {
       playerColor: lesson.sparring.side,
       startFen: lesson.sparring.fen,
       autoStart: true,
+      goalCard: {
+        badge: 'تطبيق استراتيجي',
+        title: lesson.title,
+        goals: [lesson.sparring.goal, ...lesson.rules],
+      },
     };
     navigate('/play', { state: { preset } });
   };
