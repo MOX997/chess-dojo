@@ -41,7 +41,7 @@ import { isNative, lastAutoBackup, saveTextFile, shareTextFile } from '@/lib/nat
 import { cleanUsername } from '@/lib/onlineGames';
 import { activePlayer, addPlayer, forgetPlayer, readPlayers, switchPlayer } from '@/lib/players';
 import { loadToday } from '@/lib/session';
-import { antiGuessMode, loadProfile, updateCustomWallpaper, updateProfile, updateSecrets, updateSettings, useCustomWallpaper, useProfile, useSecrets, useSettings } from '@/lib/settings';
+import { antiGuessMode, loadProfile, normalizeSessionMode, updateCustomWallpaper, updateProfile, updateSecrets, updateSettings, useCustomWallpaper, useProfile, useSecrets, useSettings } from '@/lib/settings';
 import { playSound } from '@/lib/soundManager';
 import { useStore } from '@/lib/store';
 import { prepareCustomWallpaper, resolveSurface, WALLPAPERS, wallpaperUrl, type Surface, type WallpaperFit, type WallpaperId } from '@/lib/wallpapers';
@@ -599,7 +599,7 @@ function TrainingCard() {
         <div className="mb-1.5 font-semibold">الجلسة اليومية</div>
         <Segmented<SessionMode>
           label="مدة الجلسة"
-          value={s.sessionMode}
+          value={normalizeSessionMode(s.sessionMode)}
           onChange={(v) => set({ sessionMode: v })}
           options={[
             { value: 30, label: '30 دقيقة' },

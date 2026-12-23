@@ -8,6 +8,7 @@ import {
   phaseOf,
   PIECE_VALUE,
   START_FEN,
+  startMoveNumber,
   toUci,
   turnOf,
   uciToSan,
@@ -265,7 +266,8 @@ export async function analyzeGame(engine: UciEngine, input: AnalyzeInput, option
   }
 
   let opening: OpeningName | null = null;
-  let inBook = true;
+  let inBook = startFen === START_FEN;
+  const startPly = (startMoveNumber(startFen) - 1) * 2 + (turnOf(startFen) === 'b' ? 1 : 0);
   const moves: AnalyzedMove[] = [];
   const whiteWins = evals.map((e) => (e.over === 'draw' ? 50 : winPct(e)));
 
@@ -321,7 +323,7 @@ export async function analyzeGame(engine: UciEngine, input: AnalyzeInput, option
       cpl,
       accuracy: moveAccuracy(winBefore, winAfter),
       badge,
-      phase: phaseOf(fen, i + 1),
+      phase: phaseOf(fen, startPly + i + 1),
     });
   }
 

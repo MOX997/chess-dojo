@@ -350,7 +350,7 @@ export async function startDayPlan(mode: SessionMode, adaptive?: AdaptiveHints):
   const fresh = emptyLog(safeMode, endgameDay, hints);
   fresh.blocks = planFor(safeMode, false, getProfile().rating, hints);
   if (log?.id === fresh.id) {
-    fresh.round = roundOf(log);
+    fresh.round = log.completed ? roundOf(log) + 1 : roundOf(log);
     fresh.totalSec = log.totalSec;
     fresh.gameIds = log.gameIds;
     fresh.gamesBefore = log.gameIds.length;

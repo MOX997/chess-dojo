@@ -104,6 +104,8 @@ export default function PlayPage() {
 
   const launch = (config: GameConfig, resume: ResumeData | null = null) => {
     setFinished(null);
+    setResumable(null);
+    if (!resume) clearLiveGame();
     setRunning({ config, resume });
     playSound('gameStart');
   };
@@ -230,7 +232,8 @@ function Lobby({
   };
 
   const start = () => {
-    if (mode === 'thematic' && !preset && chosenScenario) {
+    if (mode === 'thematic' && !preset) {
+      if (!chosenScenario) return;
       onLaunch({
         id: uid(),
         source: chosenScenario.kind === 'opening' ? 'opening' : 'position',
@@ -479,7 +482,7 @@ function Lobby({
               />
             )}
 
-            <Button variant="primary" size="lg" block icon={Play} onClick={start}>
+            <Button variant="primary" size="lg" block icon={Play} disabled={mode === 'thematic' && !preset && !chosenScenario} onClick={start}>
               {mode === 'thematic' && !preset ? 'ابدأ التطبيق من هذا الموقف' : 'ابدأ المباراة'}
             </Button>
           </div>
@@ -522,7 +525,7 @@ function ResultModal({ result, onReview, onNew }: { result: { end: GameEndState;
     <>
       {hidden && (
         <div className="fixed inset-x-3 bottom-[calc(var(--nav-h)+var(--safe-b)+0.5rem)] z-30 mx-auto flex max-w-md gap-2 lg:bottom-4">
-          <Button variant="primary" block onClick={onReview}>
+          <Button variant="primary" block onClick={onReview} disabled={saved.record.sans.length < 2}>
             راجع المباراة
           </Button>
           <Button block onClick={onNew}>

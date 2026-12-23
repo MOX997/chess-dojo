@@ -1,10 +1,10 @@
 import 'fake-indexeddb/auto';
 import { describe, expect, it } from 'vitest';
 import { db, type GameRecord, type MistakeCard } from '@/db/dojoDb';
-import type { GameAnalysis } from '@/engine/gameAnalyzer';
+import { analyzeGame, type GameAnalysis } from '@/engine/gameAnalyzer';
 import { adaptiveForDay, buildCoachReport } from '@/lib/coachReport';
 import { blockTarget } from '@/lib/plan';
-import { planFor, sessionStore, setActiveAdaptive, startDayPlan, startSession } from '@/lib/session';
+import { planFor, sessionsDone, sessionStore, setActiveAdaptive, startDayPlan, startSession } from '@/lib/session';
 import { normalizeSessionMode } from '@/lib/settings';
 import { newCard } from '@/lib/srs';
 import { buildThematicScenarios } from '@/lib/thematicPlay';
@@ -200,7 +200,21 @@ describe('personal Chess.com coach report and adaptive 30/60/90 plans', () => {
     expect(scenarios[2].badge).toContain('Chess.com');
     expect(scenarios.every((s) => s.goals.length > 0)).toBe(true);
 
-    // Previous-day navigation & Round-1 replay preserve today's training time
+    // Previous-day navigation & Round-1 replay preserve today's completed session count & training time
+    sessionStore.set({
+      log: {
+        id: new Date().toLocaleDateString('en-CA'),
+        mode: 60,
+        blocks: planFor(60, false, 1150),
+        current: 4,
+        totalSec: 1800,
+        completed: true,
+        round: 1,
+        gameIds: ['g1'],
+        updatedAt: Date.now(),
+      },
+      running: false,
+    });
     const report = buildCoachReport({
       profile: { rating: 1150, tacticsRating: 1150 },
       games: [g],
@@ -215,5 +229,29 @@ describe('personal Chess.com coach report and adaptive 30/60/90 plans', () => {
     const replayed = await startDayPlan(60, yesterday);
     expect(replayed.blocks.reduce((s, b) => s + b.targetSec, 0)).toBe(3600);
     expect(replayed.blocks).toHaveLength(5);
+    expect(replayed.totalSec).toBe(1800);
+    expect(sessionsDone(replayed)).toBe(1);
+  });
+
+  it('classifies custom-FEN middlegame thematic games as middlegame (not opening)', async () => {
+    const stubEngine = {
+      search: async () => ({
+        bestMove: 'e4e5',
+        stopped: false,
+        lines: [{ rank: 1, depth: 10, cp: 30, mate: null, pv: ['e4e5'] }],
+      }),
+    };
+    // Move 18 middlegame position with full queens & rooks
+    const middlegameFen = 'r2q1rk1/ppp2ppp/2np1n2/2b1p3/2B1P1b1/2PP1N2/PP3PPP/RNBQR1K1 w - - 2 18';
+    const res = await analyzeGame(
+      stubEngine as never,
+      { startFen: middlegameFen, sans: ['h3', 'Bh5'], playerColor: 'w' },
+      { depth: 10 },
+    );
+    expect(res).not.toBeNull();
+    expect(res!.moves).toHaveLength(2);
+    expect(res!.moves[0].phase).toBe('middlegame');
+    expect(res!.moves[1].phase).toBe('middlegame');
+    expect(res!.opening).toBeNull();
   });
 });

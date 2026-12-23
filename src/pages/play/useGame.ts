@@ -393,9 +393,19 @@ export function useGame(config: GameConfig, resume: ResumeData | null, onFinish:
     }
     clock?.pause();
     clock?.start(game.turn());
+    if (config.source !== 'endgame') {
+      const { stopWhen: _unused, ...plain } = config;
+      saveLiveGame({
+        config: plain,
+        sans: game.history(),
+        moveTimes: moveTimes.current,
+        bank: clock?.snapshot() ?? null,
+        savedAt: Date.now(),
+      });
+    }
     setGuard(null);
     setVersion((v) => v + 1);
-  }, [clock, config.presetSans, playerColor]);
+  }, [clock, config, playerColor]);
 
   const canTakeback = !end && history.length - (turn === playerColor ? 2 : 1) >= (config.presetSans?.length ?? 0);
 

@@ -2,7 +2,7 @@ import { ArrowLeft, Check, Pause } from 'lucide-react';
 import { useNavigate } from 'react-router';
 import { Button, cx, IconButton } from '@/components/ui';
 import { blockTarget } from '@/lib/plan';
-import { BLOCK_INFO, blockTitle, formatMinutes, nextBlock, pauseSession, useSession } from '@/lib/session';
+import { blockTitle, formatMinutes, nextBlock, pauseSession, useSession } from '@/lib/session';
 import { useIsImmersive } from './shellStore';
 
 /** Slim strip that follows a guided session across pages. */
@@ -31,7 +31,7 @@ export function SessionBar() {
             <span key={i} className={cx('size-2 rounded-full', b.done ? 'bg-brand' : i === log.current ? 'bg-gold' : 'bg-white/20')} />
           ))}
         </div>
-        <button type="button" onClick={() => navigate(BLOCK_INFO[block.kind].route)} title="صفحة هذا الجزء" className="min-w-0 flex-1 truncate text-start text-sm font-bold">
+        <button type="button" onClick={() => void blockTarget(block.kind).then((t) => navigate(t.route))} title="صفحة هذا الجزء" className="min-w-0 flex-1 truncate text-start text-sm font-bold">
           {blockTitle(block)}
         </button>
         <span className={cx('num ltr text-sm font-extrabold', over ? 'text-brand-hi' : 'text-soft')} role="timer">
