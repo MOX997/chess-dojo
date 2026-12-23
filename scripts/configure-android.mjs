@@ -1,31 +1,50 @@
-/** Configures the generated Capacitor Android project: icons, dark theme, Arabic name, version, permissions and backup rules. */
+/** Configures the generated Capacitor Android project: dynamic icons, dark theme, Arabic name, version, permissions and backup rules. */
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const res = 'android/app/src/main/res';
-const { appName } = JSON.parse(readFileSync('capacitor.config.json', 'utf8'));
+const { appId, appName } = JSON.parse(readFileSync('capacitor.config.json', 'utf8'));
 if (!existsSync(res)) {
   console.error('android/app/src/main/res not found. Run "npx cap add android" first.');
   process.exit(1);
 }
 
-// 1. Replace Capacitor default icons across all densities. The foreground keeps its subject inside
-//    the circle that every launcher shape leaves visible.
-const icon = 'android-assets/legacy.png';
-const maskable = 'android-assets/foreground.png';
+// 1. Copy BOTH icon sets (Luffy default + Classic pre-Luffy crowned pawn) across all densities.
+const luffyIcon = 'android-assets/legacy.png';
+const luffyFg = 'android-assets/foreground.png';
+const classicIcon = 'android-assets/classic-legacy.png';
+const classicFg = 'android-assets/classic-foreground.png';
 for (const entry of readdirSync(res)) {
   if (!/^mipmap-(m|h|xh|xxh|xxxh)dpi$/.test(entry)) continue;
   const dir = join(res, entry);
-  copyFileSync(icon, join(dir, 'ic_launcher.png'));
-  copyFileSync(icon, join(dir, 'ic_launcher_round.png'));
-  copyFileSync(maskable, join(dir, 'ic_launcher_foreground.png'));
+  copyFileSync(luffyIcon, join(dir, 'ic_launcher.png'));
+  copyFileSync(luffyIcon, join(dir, 'ic_launcher_round.png'));
+  copyFileSync(luffyFg, join(dir, 'ic_launcher_foreground.png'));
+  copyFileSync(classicIcon, join(dir, 'ic_launcher_classic.png'));
+  copyFileSync(classicIcon, join(dir, 'ic_launcher_classic_round.png'));
+  copyFileSync(classicFg, join(dir, 'ic_launcher_classic_foreground.png'));
 }
 
-// 2. The adaptive icon's background matches the edge of the foreground.
+// 2. Adaptive icon backgrounds (matching each icon's edge) + adaptive XMLs for the Classic icon.
 writeFileSync(
   join(res, 'values/ic_launcher_background.xml'),
-  '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="ic_launcher_background">#151f30</color>\n</resources>\n',
+  `<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ic_launcher_background">#151f30</color>
+    <color name="ic_launcher_classic_background">#0f8f62</color>
+</resources>
+`,
 );
+const anydpi = join(res, 'mipmap-anydpi-v26');
+mkdirSync(anydpi, { recursive: true });
+const classicAdaptive = `<?xml version="1.0" encoding="utf-8"?>
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/ic_launcher_classic_background"/>
+    <foreground android:drawable="@mipmap/ic_launcher_classic_foreground"/>
+</adaptive-icon>
+`;
+writeFileSync(join(anydpi, 'ic_launcher_classic.xml'), classicAdaptive);
+writeFileSync(join(anydpi, 'ic_launcher_classic_round.xml'), classicAdaptive);
 
 // 3. Dark status bar, navigation bar, and splash screen (#262421 / #302e2b) with no white flash.
 writeFileSync(
@@ -114,6 +133,111 @@ if (!manifest.includes(link)) {
   );
 }
 if (!manifest.includes(link) || !manifest.includes('android:launchMode="singleTask"')) throw new Error('the sign-in link could not be added to AndroidManifest.xml');
+
+// 9. Dynamic home-screen launcher icon switching (Luffy default vs Classic crowned pawn) via activity-alias.
+//    MainActivity keeps the OAuth deep-link filter and is never disabled; MAIN/LAUNCHER lives on the two aliases.
+if (!manifest.includes('android:name=".IconLuffy"')) {
+  const launcherFilter = /<intent-filter>\s*<action android:name="android\.intent\.action\.MAIN"\s*\/>\s*<category android:name="android\.intent\.category\.LAUNCHER"\s*\/>\s*<\/intent-filter>/;
+  if (!launcherFilter.test(manifest)) throw new Error('MAIN/LAUNCHER intent-filter not found in AndroidManifest.xml');
+  manifest = manifest.replace(launcherFilter, '');
+  const aliases = `
+        <activity-alias
+            android:name=".IconLuffy"
+            android:enabled="true"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher"
+            android:roundIcon="@mipmap/ic_launcher_round"
+            android:label="@string/title_activity_main"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconClassic"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_classic"
+            android:roundIcon="@mipmap/ic_launcher_classic_round"
+            android:label="@string/title_activity_main"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>`;
+  manifest = manifest.replace('</activity>', `</activity>${aliases}`);
+}
+if (!manifest.includes('android:name=".IconLuffy"') || !manifest.includes('android:name=".IconClassic"')) {
+  throw new Error('activity-alias entries could not be added to AndroidManifest.xml');
+}
 writeFileSync(manifestPath, manifest);
 
-console.log(`Android project configured: ${appName} ${version} (build ${code}).`);
+// 10. Native Capacitor plugin (AppIconPlugin.java) + register it in MainActivity.java.
+const javaDir = join('android/app/src/main/java', ...appId.split('.'));
+mkdirSync(javaDir, { recursive: true });
+writeFileSync(
+  join(javaDir, 'AppIconPlugin.java'),
+  `package ${appId};
+
+import android.content.ComponentName;
+import android.content.pm.PackageManager;
+import com.getcapacitor.JSObject;
+import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginCall;
+import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.CapacitorPlugin;
+
+@CapacitorPlugin(name = "AppIcon")
+public class AppIconPlugin extends Plugin {
+    private static final String LUFFY = "${appId}.IconLuffy";
+    private static final String CLASSIC = "${appId}.IconClassic";
+
+    @PluginMethod
+    public void getIcon(PluginCall call) {
+        PackageManager pm = getContext().getPackageManager();
+        int state = pm.getComponentEnabledSetting(new ComponentName(getContext(), CLASSIC));
+        JSObject res = new JSObject();
+        res.put("id", state == PackageManager.COMPONENT_ENABLED_STATE_ENABLED ? "classic" : "luffy");
+        res.put("supported", true);
+        call.resolve(res);
+    }
+
+    @PluginMethod
+    public void setIcon(PluginCall call) {
+        String id = call.getString("id", "luffy");
+        boolean wantClassic = "classic".equals(id);
+        PackageManager pm = getContext().getPackageManager();
+        ComponentName enable = new ComponentName(getContext(), wantClassic ? CLASSIC : LUFFY);
+        ComponentName disable = new ComponentName(getContext(), wantClassic ? LUFFY : CLASSIC);
+        // Enable the new alias first so the launcher always sees one active entry.
+        pm.setComponentEnabledSetting(enable, PackageManager.COMPONENT_ENABLED_STATE_ENABLED, PackageManager.DONT_KILL_APP);
+        pm.setComponentEnabledSetting(disable, PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP);
+        JSObject res = new JSObject();
+        res.put("id", wantClassic ? "classic" : "luffy");
+        res.put("applied", true);
+        call.resolve(res);
+    }
+}
+`,
+);
+writeFileSync(
+  join(javaDir, 'MainActivity.java'),
+  `package ${appId};
+
+import android.os.Bundle;
+import com.getcapacitor.BridgeActivity;
+
+public class MainActivity extends BridgeActivity {
+    @Override
+    public void onCreate(Bundle savedInstanceState) {
+        registerPlugin(AppIconPlugin.class);
+        super.onCreate(savedInstanceState);
+    }
+}
+`,
+);
+
+console.log(`Android project configured: ${appName} ${version} (build ${code}) with dynamic AppIcon aliases.`);

@@ -2,7 +2,7 @@
  * The same app runs in browsers and inside the Android package. Everything the package
  * needs on top of the web lives here, and none of it loads in a browser.
  */
-import { dayId, exportBackup, type Backup } from '@/db/dojoDb';
+import { dayId, exportBackup, type AppIconId, type Backup } from '@/db/dojoDb';
 import { activePlayer, scoped } from './players';
 
 interface CapacitorGlobal {
@@ -10,6 +10,38 @@ interface CapacitorGlobal {
 }
 
 export const isNative = (): boolean => Boolean((globalThis as { Capacitor?: CapacitorGlobal }).Capacitor?.isNativePlatform?.());
+
+/* ------------------------------------------------------------------ */
+/* Dynamic Android launcher icon (AppIconPlugin.java)                  */
+/* ------------------------------------------------------------------ */
+
+interface AppIconNativePlugin {
+  getIcon(): Promise<{ id: AppIconId; supported?: boolean }>;
+  setIcon(options: { id: AppIconId }): Promise<{ id: AppIconId; applied?: boolean }>;
+}
+
+let appIconPlugin: AppIconNativePlugin | null = null;
+
+async function getAppIconPlugin(): Promise<AppIconNativePlugin | null> {
+  if (!isNative()) return null;
+  if (!appIconPlugin) {
+    const { registerPlugin } = await import('@capacitor/core');
+    appIconPlugin = registerPlugin<AppIconNativePlugin>('AppIcon');
+  }
+  return appIconPlugin;
+}
+
+/** Switches the Android home-screen launcher icon between Luffy and Classic. Returns false on web or older APKs. */
+export async function setNativeAppIcon(id: AppIconId): Promise<boolean> {
+  try {
+    const plugin = await getAppIconPlugin();
+    if (!plugin) return false;
+    const res = await plugin.setIcon({ id });
+    return Boolean(res?.applied);
+  } catch {
+    return false;
+  }
+}
 
 /* ------------------------------------------------------------------ */
 /* Files                                                               */

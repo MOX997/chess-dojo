@@ -4,6 +4,7 @@ import { rememberName } from './players';
 import { createStore, useStore } from './store';
 
 export const DEFAULT_SETTINGS: Settings = {
+  appIcon: 'luffy',
   boardTheme: 'wood',
   pieceSet: 'maestro',
   glowColor: 'auto',

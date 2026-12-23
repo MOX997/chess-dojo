@@ -35,13 +35,13 @@ import { RatingPicker } from '@/components/rating/RatingPicker';
 import { Button, Card, Chip, cx, IconButton, Modal, PageTitle, ProgressBar, Segmented, Toggle } from '@/components/ui';
 import { PROVIDERS, testCoach, type ActiveProvider } from '@/coach/llmCoach';
 import { SCHEMA_SQL, setAuthGate, syncState, uploadAllNext, useSyncInfo, usingBuiltInSync } from '@/db/cloudSync';
-import { dayId, db, exportBackup, importBackup, parseBackup, type LlmProvider, type Secrets, type SessionMode, type Settings } from '@/db/dojoDb';
+import { dayId, db, exportBackup, importBackup, parseBackup, type AppIconId, type LlmProvider, type Secrets, type SessionMode, type Settings } from '@/db/dojoDb';
 import { START_FEN } from '@/lib/chessUtils';
 import { APK_URL, checkForUpdate, openUpdate, updateStore, type UpdatePhase } from '@/lib/appUpdate';
 import { APP_NAME, APP_VERSION, DEFAULT_PLAYER } from '@/lib/brand';
 import { haptic } from '@/lib/deviceUtils';
 import { isIos, useInstall } from '@/lib/install';
-import { isNative, lastAutoBackup, saveTextFile, shareTextFile } from '@/lib/native';
+import { isNative, lastAutoBackup, saveTextFile, setNativeAppIcon, shareTextFile } from '@/lib/native';
 import { cleanUsername } from '@/lib/onlineGames';
 import { activePlayer, addPlayer, forgetPlayer, readPlayers, switchPlayer } from '@/lib/players';
 import { nearestLevel } from '@/lib/rating';
@@ -65,6 +65,7 @@ export default function SettingsPage() {
           <Palette size={20} className="text-brand" aria-hidden />
           <h2 className="text-base font-extrabold text-soft">المظهر والخلفيات والقطع</h2>
         </div>
+        <AppIconCard />
         <LookCard />
         <WallpaperCard />
         <PiecesCard />
@@ -218,6 +219,87 @@ const LOOKS: { id: Surface; name: string; text: string; pane: string }[] = [
   { id: 'glass', name: 'زجاجي', text: 'الخلفية تلمع من وراء الزجاج', pane: 'border border-white/20 bg-[rgb(22_21_20/0.42)] backdrop-blur-[5px] backdrop-saturate-150' },
   { id: 'clear', name: 'شفاف', text: 'الخلفية ظاهرة كما هي', pane: 'border border-white/25 bg-[rgb(10_10_9/0.3)]' },
 ];
+
+const APP_ICON_OPTIONS: readonly { id: AppIconId; name: string; text: string; img: string }[] = [
+  { id: 'luffy', name: 'أيقونة لوفي', text: 'بيدق لوفي بطاقية القش 4K', img: 'icons/icon-192.png' },
+  { id: 'classic', name: 'الأيقونة الكلاسيكية', text: 'البيدق بالتاج الذهبي والخلفية الخضراء', img: 'icons/classic-192.png' },
+];
+
+/** Switches the app icon inside the app (and on the Android home screen via activity-alias). */
+function AppIconCard() {
+  const { appIcon } = useSettings();
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<{ text: string; needsApk?: boolean } | null>(null);
+  const native = isNative();
+
+  const pick = async (id: AppIconId) => {
+    if (busy) return;
+    setBusy(true);
+    setNote(null);
+    await updateSettings({ appIcon: id });
+    if (native) {
+      const ok = await setNativeAppIcon(id);
+      setNote(
+        ok
+          ? { text: 'تم تغيير الأيقونة داخل التطبيق وعلى شاشة الموبايل الرئيسية (قد تستغرق ثانية لتظهر على الشاشة).' }
+          : { text: 'تغيّرت داخل التطبيق. لتغيير أيقونة الشاشة الرئيسية على الموبايل ثبّت آخر نسخة APK مرة واحدة.', needsApk: true },
+      );
+    } else {
+      setNote({ text: 'تم تغيير الأيقونة داخل التطبيق وفي شريط المتصفح.' });
+    }
+    setBusy(false);
+  };
+
+  return (
+    <Card title="أيقونة التطبيق" icon={Crown}>
+      <div role="radiogroup" aria-label="أيقونة التطبيق" className="grid grid-cols-2 gap-3">
+        {APP_ICON_OPTIONS.map((opt) => {
+          const active = appIcon === opt.id;
+          return (
+            <button
+              key={opt.id}
+              type="button"
+              role="radio"
+              aria-checked={active}
+              disabled={busy}
+              onClick={() => void pick(opt.id)}
+              className={cx(
+                'flex flex-col items-center gap-2 rounded-2xl border-2 p-3 text-center transition-all',
+                active ? 'border-brand bg-brand/12 shadow-[0_6px_20px_rgb(0_0_0/0.25)]' : 'border-white/8 bg-black/20 hover:border-white/20',
+              )}
+            >
+              <img
+                src={`${import.meta.env.BASE_URL}${opt.img}`}
+                alt=""
+                width={72}
+                height={72}
+                draggable={false}
+                className="size-18 rounded-2xl shadow-lg"
+              />
+              <span className="block text-sm font-extrabold text-ink">{opt.name}</span>
+              <span className="block text-xs leading-snug text-mute">{opt.text}</span>
+            </button>
+          );
+        })}
+      </div>
+      {note && (
+        <p role="status" className="mt-3 rounded-xl bg-black/20 px-3 py-2 text-xs leading-relaxed font-semibold text-brand-hi">
+          {note.text}{' '}
+          {note.needsApk && (
+            <a href={APK_URL} target="_blank" rel="noreferrer" className="underline">
+              تحميل أحدث APK
+            </a>
+          )}
+        </p>
+      )}
+      <p className="mt-2.5 text-xs text-mute">
+        {native
+          ? 'التبديل يغيّر اللوجو داخل التطبيق وأيقونة التطبيق على شاشة موبايلك الرئيسية معًا.'
+          : 'على تطبيق الأندرويد (APK) تتبدّل الأيقونة داخل التطبيق وعلى شاشة الموبايل الرئيسية معًا.'}
+      </p>
+    </Card>
+  );
+}
 
 /** Solid, frosted glass or see-through, for every page. The previews show the player's own background. */
 function LookCard() {

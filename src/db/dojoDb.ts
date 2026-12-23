@@ -21,8 +21,10 @@ export interface Stamped {
 
 export type SessionMode = 30 | 60 | 90;
 export type LlmProvider = 'none' | 'gemini' | 'openai' | 'anthropic' | 'ollama';
+export type AppIconId = 'luffy' | 'classic';
 
 export interface Settings {
+  appIcon: AppIconId;
   boardTheme: BoardThemeId;
   pieceSet: PieceSetId;
   glowColor: GlowColorId;

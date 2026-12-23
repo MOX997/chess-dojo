@@ -9,7 +9,7 @@ import { placePicture, resolveSurface, wallpaperUrl, type WallpaperFit } from '@
  * Lives once inside App, so the first screen and the app share it.
  */
 export function ThemeRuntime() {
-  const { pieceSet, surface: choice, wallpaper, wallpaperFit, wallpaperOpacity, wallpaperBlur } = useSettings();
+  const { appIcon, pieceSet, surface: choice, wallpaper, wallpaperFit, wallpaperOpacity, wallpaperBlur } = useSettings();
   const custom = useCustomWallpaper();
   const src = wallpaperUrl(wallpaper, custom);
   const surface = resolveSurface(choice, src !== null);
@@ -18,6 +18,11 @@ export function ThemeRuntime() {
   useEffect(() => {
     installPieceSet(pieceSet);
   }, [pieceSet]);
+
+  useEffect(() => {
+    const link = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
+    if (link) link.href = `${import.meta.env.BASE_URL}icons/${appIcon === 'classic' ? 'classic-icon.svg' : 'icon.svg'}`;
+  }, [appIcon]);
 
   // Before the first paint, so the page never flashes in the other look.
   useLayoutEffect(() => {
