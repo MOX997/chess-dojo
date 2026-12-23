@@ -1,0 +1,39 @@
+# Temporary: tries the Android app on an emulator. Publishes nothing.
+name: Phone test
+on:
+  push:
+    branches: [phone-test]
+permissions:
+  contents: write
+concurrency:
+  group: phone-test
+  cancel-in-progress: true
+jobs:
+  phone:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v5
+      - run: npm ci
+      - name: Build an older app
+        run: bash phone-test/login.sh
+      - name: Start a phone
+        run: bash phone-test/phone.sh
+      - name: Run the checks
+        run: node phone-test/login.mjs
+      - name: Keep the pictures
+        if: always()
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p shots && cp emulator.log shots/ 2>/dev/null || true
+          cd shots && git init -q -b phone-test-results && git add -A && git -c user.name=phone-test -c user.email=phone-test@users.noreply.github.com commit -q -m "Pictures and report" && git push -q -f "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" phone-test-results
