@@ -13,15 +13,16 @@ export interface WallpaperPreset {
   name: string;
   tag: string;
   file: string | null;
+  thumb: string | null;
 }
 
 export const WALLPAPERS: readonly WallpaperPreset[] = [
-  { id: 'none', name: 'عادية داكنة', tag: 'عادي', file: null },
-  { id: 'luffy-dark', name: 'لوفي (قبعة القش)', tag: '4K OLED', file: 'wallpapers/luffy-dark.webp' },
-  { id: 'luffy-haki', name: 'لوفي (برق الهاكي)', tag: '4K ذهبي', file: 'wallpapers/luffy-haki.webp' },
-  { id: 'luffy-red', name: 'لوفي (عيون حمراء)', tag: '4K أحمر', file: 'wallpapers/luffy-red.webp' },
-  { id: 'luffy-chess', name: 'لوفي (شطرنج)', tag: '4K شطرنج', file: 'wallpapers/luffy-chess.webp' },
-  { id: 'cosmos', name: 'مجرة هادئة', tag: '4K فضاء', file: 'wallpapers/cosmos.webp' },
+  { id: 'none', name: 'عادية داكنة', tag: 'عادي', file: null, thumb: null },
+  { id: 'luffy-dark', name: 'لوفي (قبعة القش)', tag: '4K OLED', file: 'wallpapers/luffy-dark.webp', thumb: 'wallpapers/thumbs/luffy-dark.webp' },
+  { id: 'luffy-haki', name: 'لوفي (برق الهاكي)', tag: '4K ذهبي', file: 'wallpapers/luffy-haki.webp', thumb: 'wallpapers/thumbs/luffy-haki.webp' },
+  { id: 'luffy-red', name: 'لوفي (عيون حمراء)', tag: '4K أحمر', file: 'wallpapers/luffy-red.webp', thumb: 'wallpapers/thumbs/luffy-red.webp' },
+  { id: 'luffy-chess', name: 'لوفي (شطرنج)', tag: '4K شطرنج', file: 'wallpapers/luffy-chess.webp', thumb: 'wallpapers/thumbs/luffy-chess.webp' },
+  { id: 'cosmos', name: 'مجرة هادئة', tag: '4K فضاء', file: 'wallpapers/cosmos.webp', thumb: 'wallpapers/thumbs/cosmos.webp' },
 ];
 
 export function wallpaperUrl(id: WallpaperId | string, customDataUrl: string): string | null {
@@ -31,6 +32,16 @@ export function wallpaperUrl(id: WallpaperId | string, customDataUrl: string): s
   const normalized = id === 'luffy' ? 'luffy-dark' : id;
   const preset = WALLPAPERS.find((w) => w.id === normalized);
   return preset?.file ? `${import.meta.env.BASE_URL}${preset.file}` : null;
+}
+
+/** Lightweight ~420px preview for Settings cards and blurred ambient fill (avoids decoding multiple 4K textures). */
+export function wallpaperThumbUrl(id: WallpaperId | string, customDataUrl: string): string | null {
+  if (id === 'none') return null;
+  if (id === 'custom') return customDataUrl || null;
+  const normalized = id === 'luffy' ? 'luffy-dark' : id;
+  const preset = WALLPAPERS.find((w) => w.id === normalized);
+  const path = preset?.thumb ?? preset?.file;
+  return path ? `${import.meta.env.BASE_URL}${path}` : null;
 }
 
 /** Glass needs something behind it, so without a wallpaper the site stays solid unless the player picks glass. */

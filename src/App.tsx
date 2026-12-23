@@ -37,6 +37,16 @@ export default function App() {
     return () => document.removeEventListener('gesturestart', stop);
   }, []);
 
+  // Warm up core bottom-tab chunks quietly after initial paint so first tab switches never pause.
+  useEffect(() => {
+    if (!onboarded || authLocked) return;
+    const timer = setTimeout(() => {
+      void import('@/pages/DashboardPage');
+      void import('@/pages/HubPages');
+    }, 400);
+    return () => clearTimeout(timer);
+  }, [onboarded, authLocked]);
+
   if (!onboarded || authLocked)
     return (
       <>

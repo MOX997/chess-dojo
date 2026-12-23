@@ -1,6 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect } from 'react';
-import { engineIsNeeded, queuedGames, queuePlayed, runQueue, useEngineResting } from '@/lib/analysisQueue';
+import { engineIsNeeded, hasQueuedGames, queuePlayed, runQueue, useEngineResting } from '@/lib/analysisQueue';
 import { checkNewGames } from '@/lib/newGames';
 
 /**
@@ -8,9 +8,9 @@ import { checkNewGames } from '@/lib/newGames';
  * the games against the bots moving through the analysis while the player does something light.
  */
 export function AnalysisWorker({ path }: { path: string }) {
-  const waiting = useLiveQuery(async () => (await queuedGames()).length, []) ?? 0;
+  const waiting = useLiveQuery(() => hasQueuedGames(), []) ?? false;
   const resting = useEngineResting();
-  const allowed = (resting || !engineIsNeeded(path)) && waiting > 0;
+  const allowed = (resting || !engineIsNeeded(path)) && waiting;
 
   useEffect(() => void queuePlayed(), []);
 

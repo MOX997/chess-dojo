@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { installPieceSet } from '@/components/board/pieceSet';
 import { useCustomWallpaper, useSettings } from '@/lib/settings';
-import { placePicture, resolveSurface, wallpaperUrl, type WallpaperFit } from '@/lib/wallpapers';
+import { placePicture, resolveSurface, wallpaperThumbUrl, wallpaperUrl, type WallpaperFit } from '@/lib/wallpapers';
 
 /**
  * Everything that sets the look of the whole site: the piece set, the background, and whether
@@ -12,6 +12,7 @@ export function ThemeRuntime() {
   const { appIcon, pieceSet, surface: choice, wallpaper, wallpaperFit, wallpaperOpacity, wallpaperBlur } = useSettings();
   const custom = useCustomWallpaper();
   const src = wallpaperUrl(wallpaper, custom);
+  const thumbSrc = wallpaperThumbUrl(wallpaper, custom);
   const surface = resolveSurface(choice, src !== null);
   const backdrop = src !== null || surface !== 'solid';
 
@@ -36,7 +37,7 @@ export function ThemeRuntime() {
     <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden bg-[#0e0d0c]" aria-hidden>
       {src ? (
         <div className="absolute inset-0" style={{ opacity: wallpaperOpacity }}>
-          <Picture key={src} src={src} fit={wallpaperFit} blur={wallpaperBlur} />
+          <Picture key={src} src={src} thumbSrc={thumbSrc ?? src} fit={wallpaperFit} blur={wallpaperBlur} />
         </div>
       ) : (
         <div className="aurora absolute inset-0" />
@@ -48,11 +49,26 @@ export function ThemeRuntime() {
 
 const fade = (angle: number, on: boolean): string => (on ? `linear-gradient(${angle}deg, transparent, #000 16%, #000 84%, transparent)` : 'linear-gradient(#000, #000)');
 
-/** The whole picture, never zoomed into a corner of it: a soft copy fills what it leaves open. */
-function Picture({ src, fit, blur }: { src: string; fit: WallpaperFit; blur: number }) {
+/** The whole picture, never zoomed into a corner of it: a lightweight blurred copy fills what it leaves open. */
+function Picture({ src, thumbSrc, fit, blur }: { src: string; thumbSrc: string; fit: WallpaperFit; blur: number }) {
   const frame = useRef<HTMLDivElement>(null);
   const [picture, setPicture] = useState<{ w: number; h: number } | null>(null);
   const [room, setRoom] = useState<{ w: number; h: number } | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    const probe = new Image();
+    probe.onload = () => {
+      if (live && probe.naturalWidth > 0 && probe.naturalHeight > 0) {
+        setPicture({ w: probe.naturalWidth, h: probe.naturalHeight });
+      }
+    };
+    probe.src = src;
+    return () => {
+      live = false;
+      probe.onload = null;
+    };
+  }, [src]);
 
   useLayoutEffect(() => {
     const el = frame.current;
@@ -69,8 +85,13 @@ function Picture({ src, fit, blur }: { src: string; fit: WallpaperFit; blur: num
   return (
     <>
       {place?.cover !== true && (
-        // Drawn small and enlarged: the same soft look for a sixteenth of the work.
-        <img src={src} alt="" className="absolute top-0 left-0 h-1/4 w-1/4 origin-top-left scale-[4.4] object-cover blur-[9px] saturate-125" />
+        // Uses the tiny ~420px thumbnail for the blurred ambient backdrop — zero extra 4K GPU texture.
+        <img
+          src={thumbSrc}
+          alt=""
+          decoding="async"
+          className="absolute top-0 left-0 h-1/4 w-1/4 origin-top-left scale-[4.4] object-cover blur-[9px] saturate-125"
+        />
       )}
       {/* The part of the screen beside the menu, so the picture is centred where the pages are. */}
       <div ref={frame} className="absolute inset-y-0 left-0 right-0 grid place-items-center lg:right-(--sidebar)">
@@ -78,6 +99,7 @@ function Picture({ src, fit, blur }: { src: string; fit: WallpaperFit; blur: num
           <img
             src={src}
             alt=""
+            decoding="async"
             className="animate-fade max-w-none"
             style={{
               width: place.w,
@@ -89,13 +111,15 @@ function Picture({ src, fit, blur }: { src: string; fit: WallpaperFit; blur: num
           />
         )}
       </div>
-      <img
-        src={src}
-        alt=""
-        onLoad={(e) => setPicture({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })}
-        className="absolute inset-0 h-full w-full object-cover object-[50%_30%]"
-        style={{ filter, transform: filter && 'scale(1.04)', visibility: place?.cover ? undefined : 'hidden' }}
-      />
+      {place?.cover && (
+        <img
+          src={src}
+          alt=""
+          decoding="async"
+          className="animate-fade absolute inset-0 h-full w-full object-cover object-[50%_30%]"
+          style={{ filter, transform: filter && 'scale(1.04)' }}
+        />
+      )}
     </>
   );
 }

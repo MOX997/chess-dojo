@@ -70,6 +70,39 @@ const ENOUGH = 10;
 const WINNING = 75;
 const PHASE_MOVES = 40;
 
+type SideLeaksPair = { white: Pick<SideSummary, 'leaks' | 'held'>; black: Pick<SideSummary, 'leaks' | 'held'> };
+const sideLeaksCache = new Map<string, SideLeaksPair>();
+const MAX_LEAKS_CACHE = 200;
+
+function cachedWithLeaks(analysis: GameAnalysis, game: GameRecord): GameAnalysis {
+  const key = [
+    game.id,
+    game.updatedAt ?? 0,
+    game.timeControl,
+    game.presetPlies ?? 0,
+    game.moveTimes.length,
+    analysis.moves.length,
+    analysis.moves[0]?.uci ?? '',
+    analysis.moves[analysis.moves.length - 1]?.uci ?? '',
+    analysis.white.accuracy,
+    analysis.black.accuracy,
+  ].join('|');
+  let pair = sideLeaksCache.get(key);
+  if (!pair) {
+    pair = { white: sideLeaks(analysis, 'w', game), black: sideLeaks(analysis, 'b', game) };
+    if (sideLeaksCache.size >= MAX_LEAKS_CACHE) {
+      const oldest = sideLeaksCache.keys().next().value;
+      if (oldest !== undefined) sideLeaksCache.delete(oldest);
+    }
+    sideLeaksCache.set(key, pair);
+  }
+  return {
+    ...analysis,
+    white: { ...analysis.white, ...pair.white },
+    black: { ...analysis.black, ...pair.black },
+  };
+}
+
 /** The player beside the opponents, over the same games. */
 export function compareSides(games: readonly GameRecord[]): Compared {
   const out: Compared = { games: 0, mine: {}, theirs: {}, phases: [], winning: 0, converted: 0 };
@@ -77,7 +110,7 @@ export function compareSides(games: readonly GameRecord[]): Compared {
   for (const game of games) {
     if (!game.analysis) continue;
     // Analyses from before 2.9 have no habits yet; with their moves still there, they are added here.
-    const a = game.analysis.white.leaks ? game.analysis : game.analysis.moves.length ? withLeaks(game.analysis, game) : null;
+    const a = game.analysis.white.leaks ? game.analysis : game.analysis.moves.length ? cachedWithLeaks(game.analysis, game) : null;
     if (!a) continue;
     out.games++;
     const [me, them] = game.playerColor === 'w' ? [a.white, a.black] : [a.black, a.white];
@@ -139,19 +172,34 @@ export function bestPhaseOf(c: Compared): Compared['phases'][number] | null {
   return ahead.length ? ahead.reduce((a, b) => (b.mine - b.theirs > a.mine - a.theirs ? b : a)) : null;
 }
 
+const motifCardCache = new Map<string, MistakeCard['motif']>();
+const MAX_MOTIF_CACHE = 800;
+
 /**
  * Before 2.9 a wrong answer to a threat was filed as a hanging piece, although nothing was left
  * hanging. The position is on the card, so its name can be put right without a new analysis.
  */
 export function motifOfCard(card: Pick<MistakeCard, 'motif' | 'fen' | 'playedUci' | 'bestUci'>): MistakeCard['motif'] {
   if (card.motif !== 'hangingPiece') return card.motif;
+  const key = `${card.fen}|${card.playedUci}|${card.bestUci}`;
+  const hit = motifCardCache.get(key);
+  if (hit !== undefined) return hit;
+  let result: MistakeCard['motif'] = card.motif;
   try {
     const side = turnOf(card.fen);
     const chess = new Chess(card.fen);
-    if (!moveUci(chess, card.playedUci) || hangingPieces(chess.fen(), side, 100).length) return card.motif;
-    if (hangingPieces(card.fen, other(side), 100).some((h) => h.square === card.bestUci.slice(2, 4))) return card.motif;
-    return hangingPieces(card.fen, side, 100).length ? 'threat' : card.motif;
+    if (moveUci(chess, card.playedUci) && !hangingPieces(chess.fen(), side, 100).length) {
+      if (!hangingPieces(card.fen, other(side), 100).some((h) => h.square === card.bestUci.slice(2, 4))) {
+        if (hangingPieces(card.fen, side, 100).length) result = 'threat';
+      }
+    }
   } catch {
-    return card.motif;
+    result = card.motif;
   }
+  if (motifCardCache.size >= MAX_MOTIF_CACHE) {
+    const oldest = motifCardCache.keys().next().value;
+    if (oldest !== undefined) motifCardCache.delete(oldest);
+  }
+  motifCardCache.set(key, result);
+  return result;
 }

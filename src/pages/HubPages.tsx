@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { countNoun } from '@/coach/arabic';
 import { openAccount } from '@/components/auth/accountView';
-import { useTrainingData, type TrainingData } from '@/components/dashboard/data';
+import { useHubData, type HubData } from '@/components/dashboard/data';
 import { useBadges } from '@/components/layout/badges';
 import { navItem, ROADMAP_ITEM, type NavItem } from '@/components/layout/icons';
 import { Ring } from '@/components/openings/parts';
@@ -74,13 +74,13 @@ function Hub({ title, subtitle, rows, top }: { title: string; subtitle: string; 
   );
 }
 
-function endgameCounts(data: TrainingData | undefined): { solved: number; total: number } {
+function endgameCounts(data: HubData | undefined): { solved: number; total: number } {
   const total = ENDGAMES.reduce((n, d) => n + d.positions.length, 0);
   return { solved: data ? [...data.endgames.values()].filter((e) => e.solved).length : 0, total };
 }
 
 export function LearnPage() {
-  const data = useTrainingData();
+  const data = useHubData();
   const { rating } = useProfile();
   const beginner = needsBoardDrill(rating);
   const item = (to: string) => navItem(to, rating);
@@ -144,7 +144,7 @@ function AccountRow() {
 }
 
 export function MorePage() {
-  const data = useTrainingData();
+  const data = useHubData();
   const profile = useProfile();
   const item = (to: string) => navItem(to, profile.rating);
   const stage = stageOf(profile.rating);

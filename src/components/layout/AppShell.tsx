@@ -15,7 +15,7 @@ import { useMediaQuery } from '@/lib/useMediaQuery';
 import { updateSettings, useProfile, useSettings } from '@/lib/settings';
 import { ErrorBoundary } from './ErrorBoundary';
 import { AnalysisWorker } from './AnalysisWorker';
-import { useBadges } from './badges';
+import { BadgesContext, useBadges, useLiveBadges } from './badges';
 import { headerText, navFor, TABS, type NavItem } from './icons';
 import { LogoIcon } from './Logo';
 import { SessionBar } from './SessionBar';
@@ -28,16 +28,18 @@ const isActive = (item: NavItem, path: string): boolean => {
 
 export function AppShell({ children }: { children: ReactNode }) {
   const { sidebarCollapsed } = useSettings();
+  const desktop = useMediaQuery('(min-width: 1024px)');
   // Small laptops and tablets on their side: icons only, so the board gets the room.
   const narrow = useMediaQuery('(max-width: 1279px)');
   const collapsed = sidebarCollapsed || narrow;
   const immersive = useIsImmersive();
   const titled = useHasOwnTitle();
   const { pathname } = useLocation();
+  const badges = useLiveBadges();
 
   useEffect(() => {
-    document.documentElement.style.setProperty('--sidebar', collapsed ? '4.5rem' : '14.5rem');
-  }, [collapsed]);
+    document.documentElement.style.setProperty('--sidebar', desktop ? (collapsed ? '4.5rem' : '14.5rem') : '0px');
+  }, [desktop, collapsed]);
 
   // Each page starts from the top, like a native screen change.
   useEffect(() => {
@@ -45,22 +47,24 @@ export function AppShell({ children }: { children: ReactNode }) {
   }, [pathname]);
 
   return (
-    <div className="relative z-10 flex h-dvh overflow-hidden">
-      <Sidebar collapsed={collapsed} fixed={narrow} path={pathname} />
-      <div className="flex min-w-0 flex-1 flex-col">
-        {!immersive && (titled ? <div className="glass-bar pt-safe shrink-0 bg-panel lg:hidden" /> : <MobileHeader path={pathname} />)}
-        <SessionBar />
-        <main id="scroller" className="min-h-0 flex-1 overflow-y-auto overscroll-none">
-          <ErrorBoundary resetKey={pathname}>
-            <Suspense fallback={<Spinner />}>{children}</Suspense>
-          </ErrorBoundary>
-        </main>
-        {!immersive && <BottomNav path={pathname} />}
+    <BadgesContext.Provider value={badges}>
+      <div className="relative z-10 flex h-dvh overflow-hidden">
+        {desktop && <Sidebar collapsed={collapsed} fixed={narrow} path={pathname} />}
+        <div className="flex min-w-0 flex-1 flex-col">
+          {!desktop && !immersive && (titled ? <div className="glass-bar pt-safe shrink-0 bg-panel" /> : <MobileHeader path={pathname} />)}
+          <SessionBar />
+          <main id="scroller" className="min-h-0 flex-1 overflow-y-auto overscroll-none">
+            <ErrorBoundary resetKey={pathname}>
+              <Suspense fallback={<Spinner />}>{children}</Suspense>
+            </ErrorBoundary>
+          </main>
+          {!desktop && !immersive && <BottomNav path={pathname} />}
+        </div>
+        <AccountDialog />
+        {isNative() ? <PhoneUpdate /> : <SiteUpdate />}
+        <AnalysisWorker path={pathname} />
       </div>
-      <AccountDialog />
-      {isNative() ? <PhoneUpdate /> : <SiteUpdate />}
-      <AnalysisWorker path={pathname} />
-    </div>
+    </BadgesContext.Provider>
   );
 }
 

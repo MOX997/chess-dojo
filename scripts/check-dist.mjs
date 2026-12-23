@@ -9,7 +9,16 @@ const need = [
   'icons/icon-192.png',
   'icons/icon-512.png',
   'icons/maskable-512.png',
-  ...(existsSync('dist/wallpapers') ? readdirSync('dist/wallpapers').map((f) => `wallpapers/${f}`) : []),
+  ...(existsSync('dist/wallpapers')
+    ? readdirSync('dist/wallpapers', { withFileTypes: true })
+        .filter((e) => e.isFile())
+        .map((e) => `wallpapers/${e.name}`)
+    : []),
+  ...(existsSync('dist/wallpapers/thumbs')
+    ? readdirSync('dist/wallpapers/thumbs', { withFileTypes: true })
+        .filter((e) => e.isFile())
+        .map((e) => `wallpapers/thumbs/${e.name}`)
+    : []),
   ...['dubrovny', 'maestro', 'staunty', 'kosal', 'royal', 'neon'].flatMap((set) =>
     ['wK', 'wQ', 'wR', 'wB', 'wN', 'wP', 'bK', 'bQ', 'bR', 'bB', 'bN', 'bP'].map((p) => `pieces/${set}/${p}.svg`),
   ),

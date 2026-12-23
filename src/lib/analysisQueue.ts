@@ -36,6 +36,12 @@ let unfinished: { id: string; found: StoredLine[][] } | null = null;
  * tidying that follows can never take away the game on the screen.
  */
 export async function analyseAndStore(game: GameRecord, signal: AbortSignal, onProgress: (done: number, total: number) => void, opened = false): Promise<boolean> {
+  // Skip if another synced device already delivered a full analysis before we started.
+  const pre = await db.games.get(game.id);
+  if (pre && hasFullAnalysis(pre)) {
+    if (pre.queuedAt) await db.games.update(game.id, { queuedAt: undefined, updatedAt: Date.now() });
+    return true;
+  }
   if (unfinished?.id !== game.id) unfinished = { id: game.id, found: [] };
   const { found } = unfinished;
   const raw = await analyzeGame(
@@ -53,7 +59,12 @@ export async function analyseAndStore(game: GameRecord, signal: AbortSignal, onP
   if (!raw || signal.aborted) return false;
   unfinished = null;
   // Another device may have analysed or even reviewed it in the meantime.
-  const { reviewStatus } = (await db.games.get(game.id)) ?? game;
+  const latest = await db.games.get(game.id);
+  if (latest && hasFullAnalysis(latest)) {
+    if (latest.queuedAt) await db.games.update(game.id, { queuedAt: undefined, updatedAt: Date.now() });
+    return true;
+  }
+  const { reviewStatus } = latest ?? game;
   const analysis = withLeaks(raw, game);
   await storeCards(cardsFromAnalysis(game, analysis));
   await db.games.update(game.id, {
@@ -80,6 +91,10 @@ export const queuedGames = async (): Promise<GameRecord[]> =>
     .filter((g) => g.queuedAt && !g.deletedAt && !hasFullAnalysis(g))
     .sort((a, b) => Number(playedHere(b)) - Number(playedHere(a)) || (playedHere(a) ? b.createdAt - a.createdAt : a.queuedAt! - b.queuedAt!));
 
+/** Fast check for AnalysisWorker: stops at the first queued game instead of sorting all games. */
+export const hasQueuedGames = async (): Promise<boolean> =>
+  Boolean(await db.games.filter((g) => Boolean(g.queuedAt && !g.deletedAt && !hasFullAnalysis(g))).first());
+
 /** Games against the bots from before they were queued by themselves. Only as many as the list holds. */
 export async function queuePlayed(): Promise<void> {
   const own = (await db.games.toArray()).filter((g) => !g.deletedAt && !g.archived && worthAnalysing(g)).sort((a, b) => b.createdAt - a.createdAt);
@@ -99,8 +114,25 @@ const resting = createStore<{ on: boolean }>({ on: false });
 export const setEngineResting = (on: boolean): void => resting.set({ on });
 export const useEngineResting = (): boolean => useStore(resting, (s) => s.on);
 
+/** Single-flight lock so rapid tab switches never run two overlapping queue loops on Stockfish. */
+let activeRun: Promise<void> | null = null;
+
 /** Works through the queue until it is empty or `signal` stops it. */
 export async function runQueue(signal: AbortSignal): Promise<void> {
+  while (activeRun) {
+    await activeRun.catch(() => undefined);
+    if (signal.aborted) return;
+  }
+  const run = runQueueLoop(signal);
+  activeRun = run;
+  try {
+    await run;
+  } finally {
+    if (activeRun === run) activeRun = null;
+  }
+}
+
+async function runQueueLoop(signal: AbortSignal): Promise<void> {
   const failed = new Set<string>();
   let completed = 0;
   let scannedOnline = false;

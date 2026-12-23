@@ -49,7 +49,7 @@ import { loadToday } from '@/lib/session';
 import { antiGuessMode, loadProfile, normalizeSessionMode, updateCustomWallpaper, updateProfile, updateSecrets, updateSettings, useCustomWallpaper, useProfile, useSecrets, useSettings } from '@/lib/settings';
 import { playSound } from '@/lib/soundManager';
 import { useStore } from '@/lib/store';
-import { prepareCustomWallpaper, resolveSurface, WALLPAPERS, wallpaperUrl, type Surface, type WallpaperFit, type WallpaperId } from '@/lib/wallpapers';
+import { prepareCustomWallpaper, resolveSurface, WALLPAPERS, wallpaperThumbUrl, wallpaperUrl, type Surface, type WallpaperFit, type WallpaperId } from '@/lib/wallpapers';
 
 const set = (patch: Partial<Settings>) => void updateSettings(patch);
 
@@ -366,7 +366,7 @@ function WallpaperCard() {
       <div role="radiogroup" aria-label="خلفية التطبيق" className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
         {WALLPAPERS.map((w) => {
           const active = s.wallpaper === w.id;
-          const src = wallpaperUrl(w.id, '');
+          const src = wallpaperThumbUrl(w.id, '');
           return (
             <button
               key={w.id}
@@ -381,7 +381,7 @@ function WallpaperCard() {
             >
               <div className="relative aspect-[4/3] w-full overflow-hidden bg-[#1e1d1b]">
                 {src ? (
-                  <img src={src} alt="" className="h-full w-full object-cover object-top transition-transform duration-300 group-hover:scale-105" />
+                  <img src={src} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover object-top transition-transform duration-300 group-hover:scale-105" />
                 ) : (
                   <div className="grid h-full w-full place-items-center bg-gradient-to-br from-[#302e2b] to-[#21201d] text-xs font-bold text-mute">
                     بدون صورة
