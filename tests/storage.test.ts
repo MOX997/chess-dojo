@@ -95,6 +95,40 @@ describe('two-device sync', () => {
     await syncOnce(desktop, server, NEW, 9_200);
     expect(server.rows.get('userProfile:me')?.data).toMatchObject({ rating: 1430 });
   });
+
+  it('merges same-day DailyLogs across phone and desktop without losing minutes, games, or 7-session cycle credits', async () => {
+    const server = new MemoryServer();
+    await phone.dailyLogs.put({
+      id: '2026-12-23',
+      mode: 60,
+      blocks: [],
+      current: 4,
+      totalSec: 1500,
+      completed: true,
+      round: 1,
+      cycleCredits: 2,
+      gameIds: ['g-phone'],
+      updatedAt: 500,
+    });
+    await syncOnce(phone, server, NEW, 1_000);
+    await desktop.dailyLogs.put({
+      id: '2026-12-23',
+      mode: 60,
+      blocks: [],
+      current: 0,
+      totalSec: 180,
+      completed: false,
+      round: 1,
+      cycleCredits: 0,
+      gameIds: ['g-pc'],
+      updatedAt: 900, // newer local tick on PC, but phone had way more progress!
+    });
+    await syncOnce(desktop, server, NEW, 1_200);
+    const merged = (await desktop.dailyLogs.get('2026-12-23'))!;
+    expect(merged.totalSec).toBe(1500);
+    expect(merged.cycleCredits).toBe(2);
+    expect(merged.gameIds.sort()).toEqual(['g-pc', 'g-phone']);
+  });
 });
 
 describe('JSON backup', () => {

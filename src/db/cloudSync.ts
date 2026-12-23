@@ -1,15 +1,22 @@
 /**
- * Optional cross-device sync through the player's own Supabase project. Off by default:
- * the app never contacts a server unless a URL and key are entered and sync is switched on.
+ * Cross-device cloud sync via Supabase (pre-configured for Luffy Chess with optional custom server override).
+ * Runs automatically once signed in: debounced 2.5s after any local change, on focus/reconnect, and every 60s.
  *
- * Merge rule: last write wins, per record, on `updatedAt`. Deletions travel as tombstones.
- * API keys (the 'secrets' row) are never uploaded.
+ * Merge rule: last write wins, per record, on `updatedAt`, with smart same-day DailyLog merging so
+ * training on both phone and PC on the same day never loses streak minutes or 7-session cycle credits.
+ * Deletions travel as tombstones. API keys (the 'secrets' row) are never uploaded.
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { scoped } from '@/lib/players';
-import { getSettings, loadProfile, profileStore } from '@/lib/settings';
+import { cycleCreditsOf, loadToday } from '@/lib/session';
+import { getSettings, loadProfile, profileStore, updateSettings } from '@/lib/settings';
 import { createStore, useStore } from '@/lib/store';
-import { db, SYNC_TABLES, type DojoDb, type Stamped, type SyncTable, type UserProfile } from './dojoDb';
+import { db, SYNC_TABLES, type DailyLog, type DojoDb, type Stamped, type SyncTable, type UserProfile } from './dojoDb';
+
+/** Built-in Luffy Chess Supabase project (public URL + publishable key, 100% protected by user RLS). */
+export const DEFAULT_SYNC_URL = import.meta.env.VITE_SUPABASE_URL || 'https://yxnvchhxbqwxururmglv.supabase.co';
+export const DEFAULT_SYNC_KEY = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_I193hRhrA6AQk_2l9SNt-g_LXGY7enn';
+const AUTH_REDIRECT_URL = 'https://mox997.github.io/chess-dojo/';
 
 type Row = Stamped & { id: string };
 
@@ -39,8 +46,23 @@ const OVERLAP_MS = 120_000;
 const PUSH_CHUNK = 150;
 
 const isSyncTable = (t: string): t is SyncTable => (SYNC_TABLES as readonly string[]).includes(t);
-
 const ratedGames = (row: Row): number => Number((row as Partial<UserProfile>).ratedGames ?? 0);
+
+/** Merges two DailyLogs for the same calendar day so neither device loses minutes, games, or cycle credits. */
+function mergeDailyLogs(mine: DailyLog, remote: DailyLog, remoteUpdatedAt: number): DailyLog {
+  const newer = remoteUpdatedAt >= (mine.updatedAt ?? 0) ? remote : mine;
+  const gameIds = [...new Set([...(mine.gameIds ?? []), ...(remote.gameIds ?? [])])];
+  const cycleCredits = Math.max(cycleCreditsOf(mine), cycleCreditsOf(remote));
+  const totalSec = Math.max(mine.totalSec ?? 0, remote.totalSec ?? 0);
+  return {
+    ...newer,
+    totalSec,
+    gameIds,
+    cycleCredits,
+    completed: Boolean(newer.completed),
+    updatedAt: Math.max(mine.updatedAt ?? 0, remoteUpdatedAt),
+  };
+}
 
 /**
  * Applies server records that are newer than the local ones. Returns how many changed.
@@ -55,6 +77,19 @@ export async function applyRemote(database: DojoDb, records: readonly RemoteReco
       if (!isSyncTable(r.tbl) || !r.data?.id || r.id === 'secrets' || r.id === 'wallpaper') continue;
       const table = database.table<Row, string>(r.tbl);
       const mine = await table.get(r.id);
+      if (mine && r.tbl === 'dailyLogs' && !mine.deletedAt && !r.data.deletedAt) {
+        const merged = mergeDailyLogs(mine as DailyLog, r.data as DailyLog, r.updated_at);
+        if (
+          merged.totalSec !== (mine as DailyLog).totalSec ||
+          merged.cycleCredits !== cycleCreditsOf(mine as DailyLog) ||
+          merged.gameIds.length !== ((mine as DailyLog).gameIds?.length ?? 0) ||
+          r.updated_at > (mine.updatedAt ?? 0)
+        ) {
+          await table.put(merged);
+          changed++;
+        }
+        continue;
+      }
       if (mine && first && r.tbl === 'userProfile') {
         if (ratedGames(mine) > ratedGames(r.data)) {
           await table.put({ ...mine, updatedAt: Math.max(now, r.updated_at + 1) });
@@ -97,7 +132,7 @@ export async function syncOnce(database: DojoDb, remote: RemoteStore, state: Syn
 /* Supabase                                                            */
 /* ------------------------------------------------------------------ */
 
-/** Run once in the Supabase SQL editor. Also kept in supabase/schema.sql. */
+/** Run once in the Supabase SQL editor when using your own custom Supabase project. */
 export const SCHEMA_SQL = `create table if not exists public.dojo_records (
   user_id    uuid        not null default auth.uid() references auth.users (id) on delete cascade,
   tbl        text        not null,
@@ -111,6 +146,9 @@ export const SCHEMA_SQL = `create table if not exists public.dojo_records (
 create index if not exists dojo_records_changes on public.dojo_records (user_id, server_at);
 
 alter table public.dojo_records enable row level security;
+
+revoke all on table public.dojo_records from public, anon;
+grant select, insert, update, delete on table public.dojo_records to authenticated;
 
 drop policy if exists "dojo own rows" on public.dojo_records;
 create policy "dojo own rows" on public.dojo_records
@@ -126,7 +164,7 @@ security invoker
 set search_path = ''
 as $$
   insert into public.dojo_records (user_id, tbl, id, data, updated_at, server_at)
-  select auth.uid(), r ->> 'tbl', r ->> 'id', r -> 'data', (r ->> 'updated_at')::bigint, clock_timestamp()
+  select (select auth.uid()), r ->> 'tbl', r ->> 'id', r -> 'data', (r ->> 'updated_at')::bigint, clock_timestamp()
   from jsonb_array_elements(records) as r
   on conflict (user_id, tbl, id) do update
     set data = excluded.data, updated_at = excluded.updated_at, server_at = excluded.server_at
@@ -184,8 +222,15 @@ export const useSyncInfo = (): SyncInfo => useStore(info, (s) => s);
 let client: SupabaseClient | null = null;
 let clientFor = '';
 let running: Promise<void> | null = null;
+let applyingRemote = false;
+let debounceTimer: ReturnType<typeof setTimeout> | null = null;
 
-const stateKey = (userId: string): string => scoped(`dojo-sync:${getSettings().supabaseUrl}:${userId}`);
+export const activeSyncUrl = (): string => getSettings().supabaseUrl.trim() || DEFAULT_SYNC_URL;
+export const activeSyncKey = (): string => profileStore.get().secrets.supabaseAnonKey?.trim() || DEFAULT_SYNC_KEY;
+export const usingBuiltInSync = (): boolean => !getSettings().supabaseUrl.trim() && !profileStore.get().secrets.supabaseAnonKey?.trim();
+export const syncConfigured = (): boolean => Boolean(activeSyncUrl() && activeSyncKey());
+
+const stateKey = (userId: string): string => scoped(`dojo-sync:${activeSyncUrl()}:${userId}`);
 
 function readState(userId: string): SyncState {
   try {
@@ -207,14 +252,11 @@ export function uploadAllNext(): void {
   }
 }
 
-export const syncConfigured = (): boolean => Boolean(getSettings().supabaseUrl.trim() && profileStore.get().secrets.supabaseAnonKey?.trim());
-
 async function connect(): Promise<SupabaseClient> {
-  const url = getSettings().supabaseUrl.trim();
-  const key = profileStore.get().secrets.supabaseAnonKey?.trim() ?? '';
+  const url = activeSyncUrl();
+  const key = activeSyncKey();
   if (!/^https:\/\/[^\s/]+/.test(url) || !key) throw new Error('أدخل رابط المشروع والمفتاح العام أولًا.');
   if (client && clientFor === url + key) return client;
-  // Loaded only when sync is used, so the app stays small for everyone else.
   const { createClient } = await import('@supabase/supabase-js');
   client = createClient(url, key, { auth: { persistSession: true, autoRefreshToken: true, storageKey: scoped('dojo-supabase-auth') } });
   clientFor = url + key;
@@ -224,16 +266,18 @@ async function connect(): Promise<SupabaseClient> {
 function arabicError(error: unknown): string {
   const message = error instanceof Error ? error.message : typeof error === 'object' && error && 'message' in error ? String((error as { message: unknown }).message) : String(error);
   if (/Invalid login credentials/i.test(message)) return 'البريد أو كلمة المرور غير صحيحة.';
-  if (/already registered/i.test(message)) return 'هذا البريد مسجّل بالفعل. سجّل الدخول.';
-  if (/Email not confirmed/i.test(message)) return 'أكّد بريدك من الرسالة التي وصلتك ثم سجّل الدخول.';
+  if (/already registered/i.test(message)) return 'هذا البريد مسجّل بالفعل. اضغط «دخول» بدل «حساب جديد».';
+  if (/Email not confirmed/i.test(message)) return 'أكّد بريدك من الرسالة التي وصلتك في البريد ثم اضغط «دخول».';
+  if (/Password should be at least/i.test(message)) return 'كلمة المرور يجب أن تكون 6 أحرف على الأقل.';
+  if (/rate limit|too many requests/i.test(message)) return 'محاولات كثيرة متتالية. انتظر دقيقة وحاول مجددًا.';
   if (/dojo_records|dojo_push|schema cache|PGRST/i.test(message)) return 'جدول المزامنة غير موجود. نفّذ كود SQL في مشروعك أولًا.';
-  if (/Failed to fetch|NetworkError|Load failed/i.test(message)) return 'لا يوجد اتصال بالسيرفر. بياناتك محفوظة على الجهاز.';
+  if (/Failed to fetch|NetworkError|Load failed/i.test(message)) return 'لا يوجد اتصال بالسيرفر. بياناتك محفوظة على الجهاز وستتزامن عند عودة الإنترنت.';
   if (/Invalid API key|JWT/i.test(message)) return 'المفتاح العام غير صحيح.';
   return /[\u0600-\u06FF]/.test(message) ? message : `تعذرت المزامنة: ${message}`;
 }
 
-export async function syncNow(): Promise<void> {
-  if (!getSettings().syncEnabled) {
+export async function syncNow(force = false): Promise<void> {
+  if (!force && !getSettings().syncEnabled) {
     info.set({ status: 'off' });
     return;
   }
@@ -247,9 +291,18 @@ export async function syncNow(): Promise<void> {
         return;
       }
       info.set({ status: 'syncing', email: user.email ?? null, message: '' });
-      const result = await syncOnce(db, supabaseStore(supabase), readState(user.id));
+      applyingRemote = true;
+      let result: { state: SyncState; received: number; sent: number };
+      try {
+        result = await syncOnce(db, supabaseStore(supabase), readState(user.id));
+      } finally {
+        applyingRemote = false;
+      }
       localStorage.setItem(stateKey(user.id), JSON.stringify(result.state));
-      if (result.received) await loadProfile();
+      if (result.received) {
+        await loadProfile();
+        await loadToday();
+      }
       info.set({ status: 'idle', lastAt: Date.now(), message: '' });
     } catch (error) {
       info.set({ status: 'error', message: arabicError(error) });
@@ -260,13 +313,30 @@ export async function syncNow(): Promise<void> {
   return running;
 }
 
+/** Debounced automatic push/pull triggered whenever local training data changes. */
+export function scheduleSync(delayMs = 2_500): void {
+  if (applyingRemote || !getSettings().syncEnabled || !syncConfigured() || typeof navigator === 'undefined' || !navigator.onLine) return;
+  if (debounceTimer) clearTimeout(debounceTimer);
+  debounceTimer = setTimeout(() => {
+    debounceTimer = null;
+    if (getSettings().syncEnabled && navigator.onLine) void syncNow();
+  }, delayMs);
+}
+
 export async function signIn(email: string, password: string, create: boolean): Promise<string | null> {
   try {
     const supabase = await connect();
-    const { data, error } = create ? await supabase.auth.signUp({ email, password }) : await supabase.auth.signInWithPassword({ email, password });
+    const { data, error } = create
+      ? await supabase.auth.signUp({ email, password, options: { emailRedirectTo: AUTH_REDIRECT_URL } })
+      : await supabase.auth.signInWithPassword({ email, password });
     if (error) return arabicError(error);
-    if (create && !data.session) return 'أرسلنا رسالة تأكيد إلى بريدك. افتحها ثم سجّل الدخول.';
-    await syncNow();
+    if (create && !data.session) return 'أرسلنا رسالة تأكيد إلى بريدك. افتحها واضغط رابط التأكيد ثم عد واضغط «دخول».';
+    // Pull cloud profile/progress BEFORE enabling sync locally so a fresh device never overwrites an older real profile.
+    await syncNow(true);
+    if (!getSettings().syncEnabled) {
+      await updateSettings({ syncEnabled: true });
+      await syncNow(true);
+    }
     return null;
   } catch (error) {
     return arabicError(error);
@@ -275,16 +345,31 @@ export async function signIn(email: string, password: string, create: boolean): 
 
 export async function signOut(): Promise<void> {
   await client?.auth.signOut().catch(() => undefined);
-  info.set({ status: 'signedOut', email: null, lastAt: null });
+  await updateSettings({ syncEnabled: false });
+  info.set({ status: 'signedOut', email: null, lastAt: null, message: '' });
 }
 
-/** Starts background sync: at launch, on reconnect, when the app is hidden and every five minutes. */
+let hooksInstalled = false;
+
+/** Starts live background sync: immediately on data changes (2.5s debounce), on launch/focus/reconnect, and every 60s. */
 export function installSync(): void {
+  if (!hooksInstalled) {
+    hooksInstalled = true;
+    for (const tbl of SYNC_TABLES) {
+      const table = db.table(tbl);
+      table.hook('creating', () => {
+        if (!applyingRemote) scheduleSync();
+      });
+      table.hook('updating', () => {
+        if (!applyingRemote) scheduleSync();
+      });
+    }
+  }
   const run = () => {
     if (getSettings().syncEnabled && syncConfigured() && navigator.onLine) void syncNow();
   };
   run();
   window.addEventListener('online', run);
   document.addEventListener('visibilitychange', run);
-  setInterval(() => document.visibilityState === 'visible' && run(), 5 * 60_000);
+  setInterval(() => document.visibilityState === 'visible' && run(), 60_000);
 }

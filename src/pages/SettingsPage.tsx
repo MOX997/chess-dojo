@@ -30,7 +30,7 @@ import { MiniBoard } from '@/components/board/MiniBoard';
 import { PIECE_SETS, pieceDataUrl, resolvePieceSet, type PieceSetId } from '@/components/board/pieceSet';
 import { Button, Card, Chip, cx, IconButton, Modal, PageTitle, ProgressBar, Segmented, Toggle } from '@/components/ui';
 import { PROVIDERS, testCoach, type ActiveProvider } from '@/coach/llmCoach';
-import { SCHEMA_SQL, signIn, signOut, syncConfigured, syncNow, uploadAllNext, useSyncInfo } from '@/db/cloudSync';
+import { SCHEMA_SQL, signIn, signOut, syncNow, uploadAllNext, useSyncInfo, usingBuiltInSync } from '@/db/cloudSync';
 import { dayId, db, exportBackup, importBackup, parseBackup, type LlmProvider, type Secrets, type SessionMode, type Settings } from '@/db/dojoDb';
 import { START_FEN } from '@/lib/chessUtils';
 import { APK_URL, checkForUpdate, openUpdate, updateStore, type UpdatePhase } from '@/lib/appUpdate';
@@ -853,7 +853,8 @@ function SyncCard() {
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
-  const signedIn = Boolean(sync.email) && sync.status !== 'signedOut';
+  const signedIn = Boolean(sync.email) && sync.status !== 'signedOut' && sync.status !== 'off';
+  const builtIn = usingBuiltInSync();
 
   const enter = async (create: boolean) => {
     setBusy(true);
@@ -863,31 +864,74 @@ function SyncCard() {
   };
 
   return (
-    <Card title="مزامنة الكمبيوتر والهاتف" icon={Cloud} action={<Chip>اختياري</Chip>}>
-      <Toggle
-        checked={s.syncEnabled}
-        onChange={(v) => {
-          set({ syncEnabled: v });
-          setTimeout(() => void syncNow(), 50);
-        }}
-        label="تفعيل المزامنة"
-        hint="عبر مشروع Supabase مجاني تملكه أنت. التطبيق يعمل كاملًا بدونها."
-      />
-      {s.syncEnabled && (
-        <div className="mt-3 space-y-4 border-t border-white/8 pt-4">
-          <ol className="list-inside list-decimal space-y-1 text-sm leading-relaxed text-soft">
-            <li>
-              أنشئ مشروعًا مجانيًا على <bdi dir="ltr">supabase.com</bdi>.
-            </li>
-            <li>
-              افتح <bdi dir="ltr">SQL Editor</bdi>، الصق كود الجدول، واضغط <bdi dir="ltr">Run</bdi>.
-            </li>
-            <li>
-              من <bdi dir="ltr">Project Settings → API Keys</bdi> انسخ الرابط والمفتاح العام إلى هنا.
-            </li>
-          </ol>
+    <Card
+      title="مزامنة الكمبيوتر والهاتف"
+      icon={Cloud}
+      action={signedIn ? <Chip tone="brand">متصل تلقائيًا</Chip> : <Chip tone="brand">جاهزة للربط</Chip>}
+    >
+      {signedIn ? (
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center gap-2 rounded-xl border border-brand/30 bg-brand/10 p-3">
+            <span className="min-w-0 flex-1">
+              <bdi dir="ltr" className="block truncate font-bold">
+                {sync.email}
+              </bdi>
+              <span className="block text-sm text-soft">
+                {sync.status === 'syncing'
+                  ? 'جارٍ المزامنة الآن…'
+                  : sync.lastAt
+                    ? `تتزامن تلقائيًا · آخر مزامنة ${new Date(sync.lastAt).toLocaleTimeString('ar-EG-u-nu-latn', { hour: 'numeric', minute: '2-digit' })}`
+                    : 'متصلة وجاهزة — أي تمرين على جهاز يظهر على التاني خلال ثوانٍ.'}
+              </span>
+            </span>
+            <Button size="sm" variant="primary" icon={RefreshCw} disabled={sync.status === 'syncing'} onClick={() => void syncNow(true)}>
+              زامن الآن
+            </Button>
+            <IconButton icon={LogOut} label="تسجيل الخروج" onClick={() => void signOut()} />
+          </div>
+          <p className="text-xs text-mute">تتم مزامنة تقدمك، جلساتك الـ 7، الافتتاحيات، النهايات، مباريات Chess.com وتقييمك تلقائيًا بين الموبايل والكمبيوتر.</p>
+        </div>
+      ) : (
+        <form
+          className="space-y-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void enter(false);
+          }}
+        >
+          <p className="text-sm leading-relaxed text-soft">
+            سيرفر المزامنة مربوط وجاهز تلقائيًا. أنشئ حسابًا مرة واحدة وسجّل الدخول بنفس البريد وكلمة المرور على الموبايل والكمبيوتر ليتطابق تقدّمك لحظيًا.
+          </p>
+          <input className="field" dir="ltr" type="email" autoComplete="email" placeholder="البريد الإلكتروني (email)" aria-label="البريد" value={email} onChange={(e) => setEmail(e.target.value)} />
+          <input className="field" dir="ltr" type="password" autoComplete="current-password" placeholder="كلمة المرور (6 أحرف فأكثر)" aria-label="كلمة المرور" value={password} onChange={(e) => setPassword(e.target.value)} />
+          <div className="flex gap-2">
+            <Button type="submit" variant="primary" className="flex-1" disabled={busy || !email || password.length < 6}>
+              {busy ? 'جارٍ الاتصال…' : 'دخول'}
+            </Button>
+            <Button className="flex-1" disabled={busy || !email || password.length < 6} onClick={() => void enter(true)}>
+              حساب جديد
+            </Button>
+          </div>
+        </form>
+      )}
+
+      {(message || sync.message) && <p className="mt-3 rounded-lg bg-gold/14 px-3 py-2 text-sm font-semibold">{message || sync.message}</p>}
+
+      <details className="mt-3 border-t border-white/8 pt-3 text-sm">
+        <summary className="cursor-pointer font-semibold text-mute hover:text-ink">
+          إعدادات السيرفر المتقدمة ({builtIn ? 'سيرفر Luffy Chess الجاهز' : 'سيرفر مخصّص'})
+        </summary>
+        <div className="mt-3 space-y-3">
+          <p className="text-xs leading-relaxed text-mute">اترك الخانتين فارغتين لاستخدام سيرفر التطبيق الجاهز، أو أدخل بيانات مشروع Supabase خاص بك.</p>
+          <Field label="رابط المشروع (اختياري)">
+            <input className="field" dir="ltr" placeholder="سيرفر Luffy Chess التلقائي" value={s.supabaseUrl} onChange={(e) => set({ supabaseUrl: e.target.value.trim() })} />
+          </Field>
+          <Field label="المفتاح العام (اختياري)" hint="المفتاح publishable أو anon فقط. لا تضع service_role.">
+            <input className="field font-mono text-sm" dir="ltr" autoComplete="off" spellCheck={false} placeholder="مربوط تلقائيًا" value={secrets.supabaseAnonKey ?? ''} onChange={(e) => void updateSecrets({ supabaseAnonKey: e.target.value.trim() })} />
+          </Field>
           <Button
             size="sm"
+            variant="ghost"
             icon={Copy}
             onClick={() => {
               void navigator.clipboard.writeText(SCHEMA_SQL).then(() => {
@@ -896,54 +940,10 @@ function SyncCard() {
               });
             }}
           >
-            {copied ? 'تم النسخ' : 'انسخ كود الجدول (SQL)'}
+            {copied ? 'تم نسخ SQL' : 'انسخ كود الجدول (للسيرفر الخاص فقط)'}
           </Button>
-          <Field label="رابط المشروع">
-            <input className="field" dir="ltr" placeholder="https://xxxx.supabase.co" value={s.supabaseUrl} onChange={(e) => set({ supabaseUrl: e.target.value.trim() })} />
-          </Field>
-          <Field label="المفتاح العام" hint="المفتاح publishable أو anon فقط. لا تضع المفتاح السري service_role.">
-            <input className="field font-mono text-sm" dir="ltr" autoComplete="off" spellCheck={false} value={secrets.supabaseAnonKey ?? ''} onChange={(e) => void updateSecrets({ supabaseAnonKey: e.target.value.trim() })} />
-          </Field>
-          {syncConfigured() &&
-            (signedIn ? (
-              <div className="flex flex-wrap items-center gap-2 rounded-xl bg-black/20 p-3">
-                <span className="min-w-0 flex-1">
-                  <bdi dir="ltr" className="block truncate font-bold">
-                    {sync.email}
-                  </bdi>
-                  <span className="block text-sm text-mute">
-                    {sync.status === 'syncing' ? 'جارٍ المزامنة…' : sync.lastAt ? `آخر مزامنة ${new Date(sync.lastAt).toLocaleTimeString('ar-EG-u-nu-latn', { hour: 'numeric', minute: '2-digit' })}` : ''}
-                  </span>
-                </span>
-                <Button size="sm" icon={RefreshCw} disabled={sync.status === 'syncing'} onClick={() => void syncNow()}>
-                  زامن الآن
-                </Button>
-                <IconButton icon={LogOut} label="تسجيل الخروج" onClick={() => void signOut()} />
-              </div>
-            ) : (
-              <form
-                className="space-y-3 rounded-xl bg-black/20 p-3"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  void enter(false);
-                }}
-              >
-                <p className="text-sm text-soft">استخدم نفس الحساب على الجهازين.</p>
-                <input className="field" dir="ltr" type="email" autoComplete="email" placeholder="email" aria-label="البريد" value={email} onChange={(e) => setEmail(e.target.value)} />
-                <input className="field" dir="ltr" type="password" autoComplete="current-password" placeholder="password" aria-label="كلمة المرور" value={password} onChange={(e) => setPassword(e.target.value)} />
-                <div className="flex gap-2">
-                  <Button type="submit" variant="primary" className="flex-1" disabled={busy || !email || password.length < 6}>
-                    دخول
-                  </Button>
-                  <Button className="flex-1" disabled={busy || !email || password.length < 6} onClick={() => void enter(true)}>
-                    حساب جديد
-                  </Button>
-                </div>
-              </form>
-            ))}
-          {(message || sync.message) && <p className="rounded-lg bg-gold/14 px-3 py-2 text-sm">{message || sync.message}</p>}
         </div>
-      )}
+      </details>
     </Card>
   );
 }
