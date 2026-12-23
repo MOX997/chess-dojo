@@ -1,23 +1,214 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
 <defs>
-<linearGradient id="bg" x1=".1" y1="0" x2=".9" y2="1"><stop offset="0" stop-color="#45d695"/><stop offset=".55" stop-color="#0f8f62"/><stop offset="1" stop-color="#053a30"/></linearGradient>
-<radialGradient id="glow" cx=".5" cy=".28" r=".62"><stop offset="0" stop-color="#fff" stop-opacity=".42"/><stop offset=".5" stop-color="#fff" stop-opacity=".10"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
-<linearGradient id="ivory" x1=".2" y1="0" x2=".7" y2="1"><stop offset="0" stop-color="#fffdf6"/><stop offset="1" stop-color="#f1e3c4"/></linearGradient>
-<linearGradient id="gold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe98a"/><stop offset=".5" stop-color="#ffc93c"/><stop offset="1" stop-color="#f29f05"/></linearGradient>
-<clipPath id="pc"><path d="M256 138c45 0 81 35 81 79 0 25-11 46-29 61h12c11 0 19 8 19 19v5c0 11-8 19-19 19h-17c5 34 25 58 62 74 c16 7 25 20 25 36v3h3c12 0 21 9 21 21v7c0 12-9 21-21 21H119c-12 0-21-9-21-21v-7c0-12 9-21 21-21h3v-3c0-16 9-29 25-36 c37-16 57-40 62-74h-17c-11 0-19-8-19-19v-5c0-11 8-19 19-19h12c-18-15-29-36-29-61 0-44 36-79 81-79z"/></clipPath><clipPath id="cc"><path d="M160 158 L138 62 C136 52 147 46 154 53 L203 95 L245 30 C250 22 262 22 267 30 L309 95 L358 53 C365 46 376 52 374 62 L352 158 C350 167 343 173 334 173 L178 173 C169 173 162 167 160 158 Z"/></clipPath><clipPath id="box"><rect width="512" height="512" rx="116"/></clipPath>
+  <linearGradient id="lp-bg" x1="0.15" y1="0" x2="0.85" y2="1">
+    <stop offset="0" stop-color="#5a6c8a"/>
+    <stop offset="0.48" stop-color="#334057"/>
+    <stop offset="1" stop-color="#192132"/>
+  </linearGradient>
+  <radialGradient id="lp-halo" cx="0.5" cy="0.38" r="0.6">
+    <stop offset="0" stop-color="#ffe082" stop-opacity="0.32"/>
+    <stop offset="0.55" stop-color="#7c96bd" stop-opacity="0.12"/>
+    <stop offset="1" stop-color="#0d1320" stop-opacity="0.28"/>
+  </radialGradient>
+  
+  <linearGradient id="lp-ivory" x1="0.16" y1="0" x2="0.84" y2="1">
+    <stop offset="0" stop-color="#fffdf6"/>
+    <stop offset="0.52" stop-color="#f2e3c2"/>
+    <stop offset="1" stop-color="#c9ab74"/>
+  </linearGradient>
+  <linearGradient id="lp-collar" x1="0.1" y1="0" x2="0.9" y2="1">
+    <stop offset="0" stop-color="#fff8e0"/>
+    <stop offset="0.5" stop-color="#ead3a3"/>
+    <stop offset="1" stop-color="#ba975c"/>
+  </linearGradient>
+  <linearGradient id="lp-skin" x1="0.28" y1="0.05" x2="0.72" y2="0.95">
+    <stop offset="0" stop-color="#f8cca0"/>
+    <stop offset="0.55" stop-color="#e5aa7d"/>
+    <stop offset="1" stop-color="#c8865c"/>
+  </linearGradient>
+  <linearGradient id="lp-straw-dome" x1="0.2" y1="0" x2="0.85" y2="1">
+    <stop offset="0" stop-color="#f6cf6e"/>
+    <stop offset="0.52" stop-color="#e3ae48"/>
+    <stop offset="1" stop-color="#be8229"/>
+  </linearGradient>
+  <linearGradient id="lp-straw-brim" x1="0.15" y1="0" x2="0.85" y2="1">
+    <stop offset="0" stop-color="#f3c766"/>
+    <stop offset="0.55" stop-color="#dda442"/>
+    <stop offset="1" stop-color="#b47824"/>
+  </linearGradient>
+  <linearGradient id="lp-straw-under" x1="0.5" y1="0" x2="0.5" y2="1">
+    <stop offset="0" stop-color="#ba823b"/>
+    <stop offset="0.65" stop-color="#946128"/>
+    <stop offset="1" stop-color="#6b4118"/>
+  </linearGradient>
+  <linearGradient id="lp-ribbon" x1="0.1" y1="0" x2="0.9" y2="1">
+    <stop offset="0" stop-color="#df3643"/>
+    <stop offset="0.5" stop-color="#c32230"/>
+    <stop offset="1" stop-color="#8b121e"/>
+  </linearGradient>
+  <linearGradient id="lp-hair" x1="0.3" y1="0" x2="0.7" y2="1">
+    <stop offset="0" stop-color="#222733"/>
+    <stop offset="0.45" stop-color="#141720"/>
+    <stop offset="1" stop-color="#0b0d12"/>
+  </linearGradient>
+  <clipPath id="lp-body-clip">
+    <path d="M196 312 C194 354 168 392 128 414 C114 422 108 432 108 444 v5 h-4 c-11 0-19 8-19 18 v6 c0 10 8 18 19 18 h304 c11 0 19-8 19-18 v-6 c0-10-8-18-19-18 h-4 v-5 c0-12-6-22-20-30 c-40-22-66-60-68-102 Z"/>
+  </clipPath>
+
+  <clipPath id="lp-box"><rect width="512" height="512" rx="116"/></clipPath>
 </defs>
-<g clip-path="url(#box)"><rect width="512" height="512" fill="url(#bg)"/><g fill="#000" opacity=".07"></g><g fill="#d9ffe9" opacity="0.1"><path d="M256 150L811.2 76.9L811.2 223.1Z"/><path d="M256 150L773.4 364.3L700.3 490.9Z"/><path d="M256 150L596.9 594.3L470.3 667.4Z"/><path d="M256 150L329.1 705.2L182.9 705.2Z"/><path d="M256 150L41.7 667.4L-84.9 594.3Z"/><path d="M256 150L-188.3 490.9L-261.4 364.3Z"/><path d="M256 150L-299.2 223.1L-299.2 76.9Z"/><path d="M256 150L-261.4 -64.3L-188.3 -190.9Z"/><path d="M256 150L-84.9 -294.3L41.7 -367.4Z"/><path d="M256 150L182.9 -405.2L329.1 -405.2Z"/><path d="M256 150L470.3 -367.4L596.9 -294.3Z"/><path d="M256 150L700.3 -190.9L773.4 -64.3Z"/></g><rect width="512" height="512" fill="url(#glow)"/></g>
-<g transform="translate(17.92 27.36) scale(0.93)"><g>
- <ellipse cx="256" cy="474" rx="176" ry="15" fill="#000" opacity=".28"/>
- <path d="M256 138c45 0 81 35 81 79 0 25-11 46-29 61h12c11 0 19 8 19 19v5c0 11-8 19-19 19h-17c5 34 25 58 62 74 c16 7 25 20 25 36v3h3c12 0 21 9 21 21v7c0 12-9 21-21 21H119c-12 0-21-9-21-21v-7c0-12 9-21 21-21h3v-3c0-16 9-29 25-36 c37-16 57-40 62-74h-17c-11 0-19-8-19-19v-5c0-11 8-19 19-19h12c-18-15-29-36-29-61 0-44 36-79 81-79z" fill="url(#ivory)"/>
- <g clip-path="url(#pc)"><path d="M300 130c34 34 40 100 6 146 4 60 40 106 130 134v80H318c30-60-4-118-22-172 8-60 14-124 4-188z" fill="#cbb183" opacity=".66"/><path d="M196 190c6-14 14-24 26-32-6 22-6 44 2 66-14-4-28-18-28-34z" fill="#fff" opacity=".95"/><path d="M90 426h332v60H90z" fill="#cbb183" opacity=".36"/><path d="M176 150h160v34H176z" fill="#cbb183" opacity=".55"/></g>
- <path d="M256 138c45 0 81 35 81 79 0 25-11 46-29 61h12c11 0 19 8 19 19v5c0 11-8 19-19 19h-17c5 34 25 58 62 74 c16 7 25 20 25 36v3h3c12 0 21 9 21 21v7c0 12-9 21-21 21H119c-12 0-21-9-21-21v-7c0-12 9-21 21-21h3v-3c0-16 9-29 25-36 c37-16 57-40 62-74h-17c-11 0-19-8-19-19v-5c0-11 8-19 19-19h12c-18-15-29-36-29-61 0-44 36-79 81-79z" fill="none" stroke="#04251d" stroke-width="15" stroke-linejoin="round"/>
- <path d="M206 321.500h100M124 434h264" stroke="#04251d" stroke-width="11" stroke-linecap="round" fill="none"/>
- <g transform="rotate(-8 256 190) translate(20.500 -9) scale(.92)">
- <path d="M160 158 L138 62 C136 52 147 46 154 53 L203 95 L245 30 C250 22 262 22 267 30 L309 95 L358 53 C365 46 376 52 374 62 L352 158 C350 167 343 173 334 173 L178 173 C169 173 162 167 160 158 Z" fill="url(#gold)"/>
- <g clip-path="url(#cc)"><path d="M262 10h140v180H262z" fill="#b86b00" opacity=".20"/><path d="M130 142h252v44H130z" fill="#a85b00" opacity=".30"/><path d="M155 72l40 40 8-9-44-40z" fill="#fff" opacity=".6"/><path d="M247 44l-34 54 8 6 34-52z" fill="#fff" opacity=".5"/></g>
- <path d="M160 158 L138 62 C136 52 147 46 154 53 L203 95 L245 30 C250 22 262 22 267 30 L309 95 L358 53 C365 46 376 52 374 62 L352 158 C350 167 343 173 334 173 L178 173 C169 173 162 167 160 158 Z" fill="none" stroke="#04251d" stroke-width="15" stroke-linejoin="round"/>
- <circle cx="256" cy="121" r="14.500" fill="#ef4444" stroke="#04251d" stroke-width="6"/><circle cx="201" cy="128" r="9" fill="#fffbe8" stroke="#04251d" stroke-width="5"/><circle cx="311" cy="128" r="9" fill="#fffbe8" stroke="#04251d" stroke-width="5"/>
+<g clip-path="url(#lp-box)">
+  <rect width="512" height="512" fill="url(#lp-bg)"/>
+  <rect width="512" height="512" fill="url(#lp-halo)"/>
+  <g transform="translate(25.60 18.00) scale(0.9)">
+    
+  <!-- Ground shadow -->
+  <ellipse cx="256" cy="494" rx="164" ry="12" fill="#000" opacity="0.36"/>
+
+  <!-- === 1. CLEAN CLASSIC CHESS PAWN BODY === -->
+  <g stroke-linejoin="round" stroke-linecap="round">
+    <!-- Main sculpted Pawn stem + flared base -->
+    <path
+      d="M196 312 C194 354 168 392 128 414 C114 422 108 432 108 444 v5 h-4 c-11 0-19 8-19 18 v6 c0 10 8 18 19 18 h304 c11 0 19-8 19-18 v-6 c0-10-8-18-19-18 h-4 v-5 c0-12-6-22-20-30 c-40-22-66-60-68-102 Z"
+      fill="url(#lp-ivory)"
+    />
+    <!-- Pawn cel shading & smooth highlight -->
+    <g clip-path="url(#lp-body-clip)">
+      <path d="M286 308 C296 364 326 404 420 432 v66 H298 C312 442 282 376 272 308 Z" fill="#b49562" opacity="0.58"/>
+      <path d="M210 326 C204 364 182 394 148 416 C172 402 196 378 220 332 Z" fill="#ffffff" opacity="0.9"/>
+      <rect x="82" y="450" width="348" height="42" fill="#9c7e4c" opacity="0.22"/>
+    </g>
+    <!-- Crisp outline of Pawn body -->
+    <path
+      d="M196 312 C194 354 168 392 128 414 C114 422 108 432 108 444 v5 h-4 c-11 0-19 8-19 18 v6 c0 10 8 18 19 18 h304 c11 0 19-8 19-18 v-6 c0-10-8-18-19-18 h-4 v-5 c0-12-6-22-20-30 c-40-22-66-60-68-102 Z"
+      fill="none" stroke="#141110" stroke-width="11"
+    />
+    <path d="M110 449 H402" stroke="#141110" stroke-width="9"/>
+
+    <!-- Classic Pawn collar ring seamlessly cradling Luffy's chin -->
+    <rect x="158" y="290" width="196" height="30" rx="15" fill="url(#lp-collar)" stroke="#141110" stroke-width="10"/>
+    <path d="M180 300 H306" stroke="#ffffff" stroke-width="4.5" opacity="0.65"/>
+  </g>
+
+  <!-- === 2. WIDE SWEEPING STRAW HAT UNDERSIDE (exact deep enveloping arch from reference) === -->
+  <g transform="rotate(-3 256 164)" stroke-linejoin="round" stroke-linecap="round">
+    <path
+      d="M44 184
+         C44 102 134 70 256 70
+         C378 70 468 102 468 184
+         C468 228 418 258 356 262
+         L156 262
+         C94 258 44 228 44 184 Z"
+      fill="url(#lp-straw-under)" stroke="#141110" stroke-width="11"
+    />
+    <path
+      d="M72 200 C90 140 162 118 256 118 C350 118 422 140 440 200 C420 238 364 252 256 252 C148 252 92 238 72 200 Z"
+      fill="#75491c" opacity="0.45"
+    />
+  </g>
+
+  <!-- === 3. LUFFY'S EXACT WILD INTENSE FACE (Head of the Pawn) === -->
+  <g stroke-linejoin="round" stroke-linecap="round">
+    <!-- Dramatic wide spiky black hair flaring out on both sides -->
+    <path
+      d="M174 144
+         L98 164 L142 180 L86 208 L138 216 L108 244 L156 242 L142 264 L184 250
+         L328 250 L370 264 L356 242 L404 244 L374 216 L426 208 L370 180 L414 164 L338 144
+         Q256 120 174 144 Z"
+      fill="url(#lp-hair)" stroke="#141110" stroke-width="9"
+    />
+
+    <!-- Ears -->
+    <path d="M178 212 C156 208 156 250 182 256" fill="url(#lp-skin)" stroke="#141110" stroke-width="8.5"/>
+    <path d="M334 212 C356 208 356 250 330 256" fill="url(#lp-skin)" stroke="#141110" stroke-width="8.5"/>
+    <path d="M170 224 C164 230 166 242 174 244 M174 232 L168 236" fill="none" stroke="#804b2d" stroke-width="3.8"/>
+    <path d="M342 224 C348 230 346 242 338 244 M338 232 L344 236" fill="none" stroke="#804b2d" stroke-width="3.8"/>
+
+    <!-- Face shape resting directly on the Pawn collar ring -->
+    <path
+      d="M178 162 C176 226 186 264 218 287 C236 299 276 299 294 287 C326 264 336 226 334 162 Z"
+      fill="url(#lp-skin)" stroke="#141110" stroke-width="9.5"
+    />
+    <!-- Intense brow & nose bridge shadow -->
+    <path d="M234 196 Q256 212 278 196 L266 232 Q256 238 246 232 Z" fill="#b86c48" opacity="0.46"/>
+    <!-- Subtle chin depth -->
+    <path d="M192 266 Q256 298 320 266 Q294 295 256 295 Q218 295 192 266 Z" fill="#b36e49" opacity="0.42"/>
+
+    <!-- EXACT WIDE CIRCULAR INTENSE EYES + BIG SOLID DARK PUPILS -->
+    <circle cx="215" cy="222" r="24" fill="#ffffff" stroke="#141110" stroke-width="6.5"/>
+    <circle cx="217" cy="222" r="13.2" fill="#0f1014"/>
+    <circle cx="297" cy="222" r="24" fill="#ffffff" stroke="#141110" stroke-width="6.5"/>
+    <circle cx="295" cy="222" r="13.2" fill="#0f1014"/>
+
+    <!-- SHARP FURROWED V-BROW PINCHING HARD DOWN BETWEEN EYES (clear forehead space above!) -->
+    <path d="M188 186 L244 205 L254 214" fill="none" stroke="#141110" stroke-width="6.8"/>
+    <path d="M324 186 L268 205 L258 214" fill="none" stroke="#141110" stroke-width="6.8"/>
+    <path d="M244 189 L250 202 M268 189 L262 202" fill="none" stroke="#5e2e1c" stroke-width="3.6" opacity="0.8"/>
+
+    <!-- Sharp nose bridge & base line -->
+    <path d="M258 220 L252 241 L264 241" fill="none" stroke="#141110" stroke-width="4.5"/>
+    <path d="M238 242 H274" fill="none" stroke="#6b3722" stroke-width="3" opacity="0.52"/>
+
+    <!-- HUGE WIDE MISCHIEVOUS LUFFY GRIN + SIGNATURE CORNER TOOTH NOTCH -->
+    <path
+      d="M192 249
+         Q256 266 320 249
+         C312 281 288 290 256 290
+         C224 290 200 281 192 249 Z"
+      fill="#ffffff" stroke="#141110" stroke-width="6.5"
+    />
+    <path d="M202 259 Q256 273 310 259" fill="none" stroke="#b9b5b2" stroke-width="4" opacity="0.55"/>
+    <path d="M300 256 v-7 h11 v5" fill="#ffffff" stroke="#141110" stroke-width="4.2"/>
+    <path d="M186 247 L194 251 M324 243 L322 253" fill="none" stroke="#3a1c12" stroke-width="3.6"/>
+
+    <!-- JAGGED ANIME BANGS (slightly higher so the intense furrowed eyebrows shine!) -->
+    <path
+      d="M168 142
+         L176 184 L194 162 L206 189 L224 160
+         L246 190 L256 165 L278 194 L288 160
+         L314 188 L322 162 L338 186 L344 142
+         Q256 122 168 142 Z"
+      fill="url(#lp-hair)" stroke="#141110" stroke-width="7.5"
+    />
+    <path d="M214 150 L224 165 M268 150 L274 168 M310 152 L302 166" stroke="#3a455e" stroke-width="4" opacity="0.65"/>
+  </g>
+
+  <!-- === 4. ICONIC GOLDEN STRAW HAT CROWN + BROAD SWEPT BRIM + CRIMSON RED RIBBON === -->
+  <g transform="rotate(-3 256 138)" stroke-linejoin="round" stroke-linecap="round">
+    <path
+      d="M44 184
+         C48 108 136 70 256 70
+         C376 70 464 108 468 184
+         C442 142 364 116 256 116
+         C148 116 70 142 44 184 Z"
+      fill="url(#lp-straw-brim)" stroke="#141110" stroke-width="11"
+    />
+    <path d="M68 150 C112 104 180 86 256 86 C332 86 400 104 444 150" fill="none" stroke="#ffe7a3" stroke-width="5.5" opacity="0.58"/>
+
+    <path
+      d="M142 100
+         C144 42 186 20 256 20
+         C326 20 368 42 370 100
+         Q256 76 142 100 Z"
+      fill="url(#lp-straw-dome)" stroke="#141110" stroke-width="11"
+    />
+    <path d="M168 58 C184 34 214 29 248 29" fill="none" stroke="#fff2b5" stroke-width="8" opacity="0.72"/>
+    <circle cx="192" cy="44" r="3" fill="#4f3010" opacity="0.7"/>
+    <circle cx="316" cy="36" r="3.5" fill="#4f3010" opacity="0.75"/>
+    <circle cx="332" cy="44" r="2.8" fill="#4f3010" opacity="0.7"/>
+    <circle cx="212" cy="104" r="3" fill="#4f3010" opacity="0.6"/>
+    <circle cx="378" cy="112" r="3" fill="#4f3010" opacity="0.6"/>
+
+    <path
+      d="M140 78
+         Q256 54 372 78
+         L372 104
+         Q256 80 140 104 Z"
+      fill="url(#lp-ribbon)" stroke="#141110" stroke-width="9.5"
+    />
+    <path d="M168 84 Q214 74 256 74" fill="none" stroke="#ff828c" stroke-width="4.5" opacity="0.55"/>
+  </g>
+
+  </g>
 </g>
-</g></g>
 </svg>
