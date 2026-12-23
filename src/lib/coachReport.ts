@@ -356,3 +356,26 @@ export function buildCoachReport({ profile, games, cards, progress, endgames, op
     adaptive,
   };
 }
+
+/** Builds the exact AdaptiveHints for any chosen day of the week (today, yesterday, or any day in the 7-day strip). */
+export function adaptiveForDay(report: CoachReport, dayIndex: number): AdaptiveHints {
+  const safeIdx = ((dayIndex % 7) + 7) % 7;
+  const slot = report.weekSchedule[safeIdx];
+  if (!slot || slot.today) return report.adaptive;
+  const secondary = report.weekSchedule[(safeIdx + 2) % 7];
+  const extraKind = secondary.kind === slot.kind ? (slot.kind === 'strategy' ? 'calculation' : 'strategy') : secondary.kind;
+  let reason: string;
+  if (report.weakness && slot.tag === 'weakness') {
+    reason = `جلسة ${slot.dayName}: علاج أضعف نقطة عندك (${report.weakness.title})`;
+  } else if (report.strength && slot.tag === 'strength') {
+    reason = `جلسة ${slot.dayName}: تنمية نقطة قوتك (${report.strength.title})`;
+  } else {
+    reason = `جلسة ${slot.dayName}: محور «${slot.label}» + تكتيك وتطبيق ومراجعة`;
+  }
+  return {
+    ...report.adaptive,
+    focusKind: slot.kind,
+    extraKind,
+    reason,
+  };
+}

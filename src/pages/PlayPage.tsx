@@ -1,7 +1,9 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Crown, Dumbbell, History, Lock, Play, RotateCcw, ShieldCheck, Swords, Target, Trophy, type LucideIcon } from 'lucide-react';
+import { Crown, Dumbbell, History, Lock, Play, RotateCcw, ShieldCheck, Sparkles, Swords, Target, Trophy, type LucideIcon } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router';
+import { MiniBoard } from '@/components/board/MiniBoard';
+import { CoachText } from '@/components/coach/CoachText';
 import { Button, Card, Chip, cx, Modal, PageTitle, Segmented, Toggle } from '@/components/ui';
 import { countNoun } from '@/coach/arabic';
 import { warmUpEngine } from '@/engine/stockfishService';
@@ -9,9 +11,10 @@ import { BOT_MAX_ELO, BOT_MIN_ELO } from '@/engine/humanBot';
 import { uid, type Color } from '@/lib/chessUtils';
 import { pendingReview, saveFinishedGame, type SavedGame } from '@/lib/games';
 import { LEVELS } from '@/lib/rating';
-import { useTrainingTimer } from '@/lib/session';
+import { getActiveAdaptive, useTrainingTimer } from '@/lib/session';
 import { clampRating, guardActive, updateSettings, useProfile } from '@/lib/settings';
 import { playSound } from '@/lib/soundManager';
+import { buildThematicScenarios, scenarioOrientation, type ThematicScenario } from '@/lib/thematicPlay';
 import { GameScreen } from './play/GameScreen';
 import { clearLiveGame, readLiveGame, type LiveGame } from './play/liveGame';
 import type { GameConfig, GameEndState, ResumeData } from './play/useGame';
@@ -27,13 +30,15 @@ export interface PlayPreset {
   fullStrength?: boolean;
   /** Skips the lobby and starts at the player's own level. */
   autoStart?: boolean;
+  goalCard?: { badge: string; title: string; goals: string[] };
 }
 
-type Mode = 'strict' | 'sparring';
-type TimeChoice = 'none' | '10' | '10+5' | '15' | '30';
+type Mode = 'thematic' | 'strict' | 'sparring';
+type TimeChoice = 'none' | '5+3' | '10' | '10+5' | '15' | '30';
 type ColorChoice = 'random' | 'w' | 'b';
 
 const TIME: Record<Exclude<TimeChoice, 'none'>, { initialMs: number; incrementMs: number }> = {
+  '5+3': { initialMs: 300_000, incrementMs: 3_000 },
   '10': { initialMs: 600_000, incrementMs: 0 },
   '10+5': { initialMs: 600_000, incrementMs: 5_000 },
   '15': { initialMs: 900_000, incrementMs: 10_000 },
@@ -72,6 +77,7 @@ function presetConfig(preset: PlayPreset, rating: number, guard: boolean): GameC
     timeCoach: false,
     rated: false,
     title: preset.title,
+    goalCard: preset.goalCard,
   };
 }
 
@@ -135,11 +141,14 @@ export default function PlayPage() {
     launch({ ...game.config }, { sans: game.sans, moveTimes: game.moveTimes, bank });
   };
 
+  const urlMode = params.get('mode');
+  const initialMode: Mode = urlMode === 'sparring' ? 'sparring' : urlMode === 'strict' ? 'strict' : 'thematic';
+
   return (
     <Lobby
-      key={preset?.title ?? 'lobby'}
+      key={`${preset?.title ?? 'lobby'}:${initialMode}`}
       preset={preset}
-      initialMode={params.get('mode') === 'sparring' ? 'sparring' : 'strict'}
+      initialMode={initialMode}
       rating={profile.rating}
       onLaunch={launch}
       resumable={resumable}
@@ -204,25 +213,49 @@ function Lobby({
   const [full, setFull] = useState(Boolean(preset?.fullStrength));
   const [color, setColor] = useState<ColorChoice>(preset?.playerColor ?? 'random');
   const defaultStrictTime: TimeChoice = rating >= 1500 ? '15' : '10+5';
-  const [time, setTime] = useState<TimeChoice>(preset || initialMode === 'sparring' ? 'none' : defaultStrictTime);
+  const [time, setTime] = useState<TimeChoice>(preset || initialMode !== 'strict' ? 'none' : defaultStrictTime);
   const [guard, setGuard] = useState(guardDefault);
+  const [selectedScenarioId, setSelectedScenarioId] = useState<string | null>(null);
+  const scenarios = useLiveQuery(() => buildThematicScenarios(getActiveAdaptive()), [rating]) ?? [];
+  const chosenScenario: ThematicScenario | null = scenarios.find((s) => s.id === selectedScenarioId) ?? scenarios[0] ?? null;
   const locked = useLiveQuery(async () => (settings.antiTilt ? pendingReview() : null), [settings.antiTilt]);
 
   const pickMode = (next: Mode) => {
     setMode(next);
     if (next === 'strict') {
       setFull(false);
-      if (time === 'none') setTime(defaultStrictTime);
+      if (time === 'none' || time === '5+3') setTime(defaultStrictTime);
     }
-    if (next === 'sparring') setTime('none');
+    if (next === 'sparring' || next === 'thematic') setTime('none');
   };
 
   const start = () => {
+    if (mode === 'thematic' && !preset && chosenScenario) {
+      onLaunch({
+        id: uid(),
+        source: chosenScenario.kind === 'opening' ? 'opening' : 'position',
+        playerColor: chosenScenario.playerColor,
+        botElo: full ? null : elo,
+        botName: full ? 'Stockfish' : botTitle(elo),
+        time: time === 'none' ? null : TIME[time],
+        startFen: chosenScenario.startFen,
+        presetSans: chosenScenario.sans,
+        guard,
+        evalBar: true,
+        hints: true,
+        premoves: true,
+        timeCoach: false,
+        rated: false,
+        title: `تطبيق عملي: ${chosenScenario.title}`,
+        goalCard: { badge: chosenScenario.badge, title: chosenScenario.title, goals: chosenScenario.goals },
+      });
+      return;
+    }
     const playerColor: Color = color === 'random' ? (Math.random() < 0.5 ? 'w' : 'b') : color;
     const strict = mode === 'strict' && !preset;
     onLaunch({
       id: uid(),
-      source: preset ? preset.kind : mode,
+      source: preset ? preset.kind : strict ? 'strict' : 'sparring',
       playerColor,
       botElo: full ? null : elo,
       botName: full ? 'Stockfish' : botTitle(elo),
@@ -236,6 +269,7 @@ function Lobby({
       timeCoach: strict && settings.timeCoach,
       rated: strict,
       title: preset?.title ?? (strict ? 'اختبار صارم' : 'تدريب مع المدرب'),
+      goalCard: preset?.goalCard,
     });
   };
 
@@ -243,7 +277,7 @@ function Lobby({
 
   return (
     <div className="mx-auto w-full max-w-3xl space-y-4 p-4 lg:p-6">
-      <PageTitle title={preset ? preset.title : 'العب'} subtitle={preset ? 'المباراة تبدأ من هذا الوضع مباشرة' : 'بوتات من 500 إلى 2500'} />
+      <PageTitle title={preset ? preset.title : 'العب'} subtitle={preset ? 'المباراة تبدأ من هذا الوضع مباشرة' : 'طبّق ما تعلّمته اليوم مباشرة، أو العب مباراة كاملة ضد بوتات ذكية من 500 إلى 2500'} />
 
       {resumable && !preset && (
         <Card className="border border-gold/40">
@@ -266,24 +300,77 @@ function Lobby({
       )}
 
       {!preset && (
-        <div role="radiogroup" aria-label="نوع المباراة" className="grid gap-3 sm:grid-cols-2">
+        <div role="radiogroup" aria-label="نوع المباراة" className="grid gap-3 sm:grid-cols-3">
+          <ModeCard
+            active={mode === 'thematic'}
+            icon={Sparkles}
+            title="تطبيق ما تعلّمته"
+            text="تبدأ مباشرة من موقف افتتاحك أو الميدل جيم أو خطأ Chess.com — بدون ملل!"
+            points={['من قلب الموقف', 'هدف واضح', 'سريعة وممتعة']}
+            onClick={() => pickMode('thematic')}
+          />
           <ModeCard
             active={mode === 'strict'}
             icon={Target}
             title="اختبار صارم"
-            text="كأنها مباراة حقيقية. النتيجة تغيّر تقييمك."
-            points={['10+5 / 15+10', 'بدون تلميحات', 'نقلات مسبقة']}
+            text="مباراة كاملة من النقلة الأولى. النتيجة تغيّر تقييمك."
+            points={['10+5 / 15+10', 'بدون تلميحات']}
             onClick={() => pickMode('strict')}
           />
           <ModeCard
             active={mode === 'sparring'}
             icon={Dumbbell}
-            title="تدريب مع المدرب"
-            text="المدرب معك لحظة بلحظة وينبهك قبل الخطأ."
-            points={['حارس الأخطاء', 'شريط التقييم', 'تلميحات']}
+            title="تدريب كامل"
+            text="مباراة كاملة مع المدرب وحارس الأخطاء والتلميحات."
+            points={['حارس الأخطاء', 'شريط التقييم']}
             onClick={() => pickMode('sparring')}
           />
         </div>
+      )}
+
+      {mode === 'thematic' && !preset && scenarios.length > 0 && (
+        <Card title="اختر موقف التطبيق اليوم" icon={Sparkles}>
+          <div className="grid gap-2.5 sm:grid-cols-2">
+            {scenarios.map((sc) => {
+              const active = chosenScenario?.id === sc.id;
+              return (
+                <button
+                  key={sc.id}
+                  type="button"
+                  onClick={() => setSelectedScenarioId(sc.id)}
+                  className={cx(
+                    'flex items-start gap-3 rounded-xl border-2 p-3 text-start transition-colors',
+                    active ? 'border-brand bg-brand/10' : 'border-white/8 bg-black/20 hover:border-white/20',
+                  )}
+                >
+                  <MiniBoard fen={sc.fen} orientation={scenarioOrientation(sc)} className="w-20 shrink-0 rounded-lg shadow-md" />
+                  <span className="min-w-0 flex-1">
+                    <span className="inline-block rounded-full bg-brand/20 px-2 py-0.5 text-[11px] font-extrabold text-brand-hi">{sc.badge}</span>
+                    <span className="mt-1 block text-sm leading-snug font-extrabold text-ink">
+                      <CoachText text={sc.title} />
+                    </span>
+                    <span className="mt-0.5 block text-xs text-mute">{sc.startMoveLabel}</span>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+          {chosenScenario && (
+            <div className="mt-3 rounded-xl bg-black/25 p-3">
+              <p className="text-sm font-semibold text-soft">{chosenScenario.subtitle}</p>
+              <ul className="mt-2 space-y-1 text-xs text-mute">
+                {chosenScenario.goals.map((g, i) => (
+                  <li key={i} className="flex items-start gap-1.5">
+                    <span className="mt-1.5 size-1.5 shrink-0 rounded-full bg-gold" aria-hidden />
+                    <span>
+                      <CoachText text={g} />
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </Card>
       )}
 
       {blocked && locked ? (
@@ -343,10 +430,10 @@ function Lobby({
                 <span>{full ? 'Stockfish بدون حدود' : botTitle(elo)}</span>
                 <span className="num">تقييمك {rating}</span>
               </div>
-              {(preset || mode === 'sparring') && <Toggle checked={full} onChange={setFull} label="Stockfish بكامل قوته" />}
+              {(preset || mode !== 'strict') && <Toggle checked={full} onChange={setFull} label="Stockfish بكامل قوته" />}
             </div>
 
-            {!preset && (
+            {!preset && mode !== 'thematic' && (
               <div>
                 <div className="mb-1.5 font-bold">اللون</div>
                 <Segmented
@@ -369,19 +456,21 @@ function Lobby({
                 value={time}
                 onChange={setTime}
                 options={[
-                  ...(mode === 'sparring' ? [{ value: 'none' as const, label: 'بدون وقت' }] : []),
-                  { value: '10' as const, label: <bdi dir="ltr">10+0</bdi> },
+                  ...(mode !== 'strict' ? [{ value: 'none' as const, label: 'بدون وقت' }] : []),
+                  ...(mode === 'thematic' ? [{ value: '5+3' as const, label: <bdi dir="ltr">5+3</bdi> }] : []),
+                  ...(mode !== 'thematic' ? [{ value: '10' as const, label: <bdi dir="ltr">10+0</bdi> }] : []),
                   { value: '10+5' as const, label: <bdi dir="ltr">10+5</bdi> },
-                  { value: '15' as const, label: <bdi dir="ltr">15+10</bdi> },
-                  { value: '30' as const, label: <bdi dir="ltr">30+0</bdi> },
+                  ...(mode !== 'thematic' ? [{ value: '15' as const, label: <bdi dir="ltr">15+10</bdi> }, { value: '30' as const, label: <bdi dir="ltr">30+0</bdi> }] : []),
                 ]}
               />
               <p className="mt-1.5 text-sm text-mute">
-                الزيادة (<bdi dir="ltr">10+5</bdi> أو <bdi dir="ltr">15+10</bdi>) تمنحك وقتًا لتطبيق فحص <bdi dir="ltr">CCA</bdi> والحساب بدون استعجال في النهايات.
+                {mode === 'thematic'
+                  ? 'ابدأ بدون وقت للتفكير الهادئ في خطة الموقف، أو اختر 5+3 / 10+5 لضغط عملي.'
+                  : <>الزيادة (<bdi dir="ltr">10+5</bdi> أو <bdi dir="ltr">15+10</bdi>) تمنحك وقتًا لتطبيق فحص <bdi dir="ltr">CCA</bdi> والحساب بدون استعجال في النهايات.</>}
               </p>
             </div>
 
-            {mode === 'sparring' && (
+            {mode !== 'strict' && (
               <Toggle
                 checked={guard}
                 onChange={setGuard}
@@ -391,7 +480,7 @@ function Lobby({
             )}
 
             <Button variant="primary" size="lg" block icon={Play} onClick={start}>
-              ابدأ المباراة
+              {mode === 'thematic' && !preset ? 'ابدأ التطبيق من هذا الموقف' : 'ابدأ المباراة'}
             </Button>
           </div>
         </Card>

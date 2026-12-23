@@ -26,7 +26,7 @@ export async function saveFinishedGame(record: Omit<GameRecord, 'updatedAt'>, en
   }
   const full: GameRecord = { ...record, playerElo: before, ratingAfter: counts ? after : undefined, updatedAt: Date.now() };
   await db.games.put(full);
-  if (record.source === 'strict') recordSessionGame(record.id);
+  if (record.source === 'strict' || record.source === 'opening' || record.source === 'position') recordSessionGame(record.id);
   return { record: full, ratingBefore: before, ratingAfter: after };
 }
 

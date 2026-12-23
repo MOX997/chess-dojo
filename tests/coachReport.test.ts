@@ -1,12 +1,13 @@
 import 'fake-indexeddb/auto';
 import { describe, expect, it } from 'vitest';
-import type { GameRecord, MistakeCard } from '@/db/dojoDb';
+import { db, type GameRecord, type MistakeCard } from '@/db/dojoDb';
 import type { GameAnalysis } from '@/engine/gameAnalyzer';
-import { buildCoachReport } from '@/lib/coachReport';
+import { adaptiveForDay, buildCoachReport } from '@/lib/coachReport';
 import { blockTarget } from '@/lib/plan';
-import { planFor, sessionStore, setActiveAdaptive, startSession } from '@/lib/session';
+import { planFor, sessionStore, setActiveAdaptive, startDayPlan, startSession } from '@/lib/session';
 import { normalizeSessionMode } from '@/lib/settings';
 import { newCard } from '@/lib/srs';
+import { buildThematicScenarios } from '@/lib/thematicPlay';
 
 const EMPTY_BADGES = { brilliant: 0, great: 0, best: 0, excellent: 0, good: 0, book: 0, inaccuracy: 0, mistake: 0, miss: 0, blunder: 0 };
 
@@ -179,5 +180,40 @@ describe('personal Chess.com coach report and adaptive 30/60/90 plans', () => {
     const m = await blockTarget('masters');
     expect(m.route).toMatch(/^\/masters\//);
     expect(m.board?.fen).toBeTruthy();
+
+    const p = await blockTarget('play');
+    expect(p.route).toBe('/play?mode=thematic');
+    expect(p.board?.fen).toBeTruthy();
+  });
+
+  it('builds rich Thematic Sparring scenarios (opening, strategy, Chess.com revenge, endgame) and supports previous-day replay', async () => {
+    await db.mistakeCards.clear();
+    await db.games.clear();
+    const g = makeAnalysedGame('chesscom1', { openingAcc: 80, middleAcc: 64, endAcc: 70, blunders: 2, outcome: 'loss', opening: 'الافتتاح الإيطالي' });
+    await db.games.put(g);
+    await db.mistakeCards.put({ ...makeCard('revenge1', 'fork'), gameId: 'chesscom1' });
+
+    const scenarios = await buildThematicScenarios({ focusKind: 'strategy', extraKind: 'openings', hangingAlert: false, reason: 'strategy day' });
+    expect(scenarios.map((s) => s.kind)).toEqual(['strategy', 'opening', 'mistake', 'endgame']);
+    expect(scenarios[0].startFen).toBeTruthy();
+    expect(scenarios[1].sans?.length).toBeGreaterThan(0);
+    expect(scenarios[2].badge).toContain('Chess.com');
+    expect(scenarios.every((s) => s.goals.length > 0)).toBe(true);
+
+    // Previous-day navigation & Round-1 replay preserve today's training time
+    const report = buildCoachReport({
+      profile: { rating: 1150, tacticsRating: 1150 },
+      games: [g],
+      cards: [],
+      progress: [],
+      endgames: new Map(),
+      openings: new Map(),
+      now: new Date(2026, 11, 23, 12).getTime(), // Wednesday = dayIndex 4
+    });
+    const yesterday = adaptiveForDay(report, 3); // Tuesday
+    expect(yesterday.reason).toContain('الثلاثاء');
+    const replayed = await startDayPlan(60, yesterday);
+    expect(replayed.blocks.reduce((s, b) => s + b.targetSec, 0)).toBe(3600);
+    expect(replayed.blocks).toHaveLength(5);
   });
 });

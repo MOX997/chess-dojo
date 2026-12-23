@@ -1,4 +1,4 @@
-import { Flag, FlipVertical2, GraduationCap, Handshake, Undo2, X } from 'lucide-react';
+import { Flag, FlipVertical2, GraduationCap, Handshake, Sparkles, Undo2, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { BoardLayout } from '@/components/board/BoardLayout';
 import { ChessBoard, type BoardArrow, type BoardMove, type ChessBoardHandle, type PenColor, type SquareMark } from '@/components/board/ChessBoard';
@@ -7,6 +7,7 @@ import { MoveList, MoveNav } from '@/components/board/MoveList';
 import { PenTools } from '@/components/board/PenTools';
 import { PlayerBar } from '@/components/board/PlayerBar';
 import { CoachPanel, CoachSheet, type CoachMessage } from '@/components/coach/CoachPanel';
+import { CoachText } from '@/components/coach/CoachText';
 import { useImmersive } from '@/components/layout/shellStore';
 import { Button, IconButton, Modal } from '@/components/ui';
 import type { GameRecord } from '@/db/dojoDb';
@@ -148,6 +149,28 @@ export function GameScreen({ config, resume, onFinish, extra }: Props) {
     </div>
   );
 
+  const goalBox = config.goalCard ? (
+    <section className="card border border-brand/25 bg-brand/8 p-3.5">
+      <div className="flex items-center gap-1.5 text-xs font-extrabold text-brand-hi">
+        <Sparkles size={14} aria-hidden />
+        <span>{config.goalCard.badge} — هدفك في هذا الموقف</span>
+      </div>
+      <h3 className="mt-1 text-sm font-extrabold text-ink">
+        <CoachText text={config.goalCard.title} />
+      </h3>
+      <ul className="mt-2 space-y-1 text-xs leading-relaxed text-soft">
+        {config.goalCard.goals.map((g, i) => (
+          <li key={i} className="flex items-start gap-1.5">
+            <span className="mt-1.5 size-1.5 shrink-0 rounded-full bg-brand" aria-hidden />
+            <span>
+              <CoachText text={g} />
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  ) : null;
+
   return (
     <div className={over ? '' : 'pt-safe lg:pt-0'}>
       <BoardLayout
@@ -177,6 +200,7 @@ export function GameScreen({ config, resume, onFinish, extra }: Props) {
         }
         below={
           <div className="w-(--board) border-t border-white/6 lg:hidden">
+            {goalBox && <div className="mx-3 mt-2">{goalBox}</div>}
             {game.notice && (
               <div className="mx-3 mt-2 flex items-center gap-2 rounded-xl bg-gold/16 px-3 py-2 text-sm font-semibold" role="status">
                 <span className="min-w-0 flex-1">{game.notice}</span>
@@ -200,6 +224,7 @@ export function GameScreen({ config, resume, onFinish, extra }: Props) {
         side={
           <div className="flex flex-col gap-4">
             {extra}
+            {goalBox}
             <div className="hidden lg:block">{coach}</div>
             {!coached && message && <p className="hidden rounded-xl bg-card px-4 py-3 text-sm font-semibold lg:block">{message.text}</p>}
             <section className="card hidden flex-col lg:flex">

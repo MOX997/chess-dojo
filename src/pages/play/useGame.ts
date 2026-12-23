@@ -30,6 +30,8 @@ export interface GameConfig {
   timeCoach: boolean;
   rated: boolean;
   title?: string;
+  /** Live mission checklist shown beside the board during thematic sparring games. */
+  goalCard?: { badge: string; title: string; goals: string[] };
   /** Endgame drills end as soon as their goal is met. */
   stopWhen?: (chess: Chess, playerColor: Color) => { success: boolean; reason: string } | null;
 }

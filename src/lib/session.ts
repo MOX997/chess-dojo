@@ -20,12 +20,13 @@ export const BLOCK_INFO: Record<BlockKind, { title: string; route: string; text:
   endgames: { title: 'معمل النهايات', route: '/endgames', text: 'تثبيت النهايات الأساسية ضد Stockfish' },
   openings: { title: 'تدريب الافتتاحيات', route: '/openings', text: 'الأفكار قبل الحفظ' },
   masters: { title: 'مباريات الأساتذة', route: '/masters', text: 'تعلّم التفكير العميق من أعظم المباريات' },
-  play: { title: `مباراتان ${isolate('10+5')}`, route: '/play?mode=strict', text: 'تركيز كامل بدون مساعدة وبزيادة وقت' },
+  play: { title: 'تطبيق عملي (مباراة موجّهة)', route: '/play?mode=thematic', text: 'تبدأ مباشرة من موقف ما تعلّمته اليوم ضد البوت' },
   review: { title: 'مراجعة بعقلك أولًا', route: '/review', text: 'صحّح أخطاءك قبل أن ترى المحرك' },
 };
 
-/** "مباراة 10+5" or "مباراتان 10+5", and the plain title for every other block. */
-export const blockTitle = (b: Pick<SessionBlock, 'kind' | 'games'>): string => (b.kind === 'play' && b.games === 1 ? `مباراة ${isolate('10+5')}` : BLOCK_INFO[b.kind].title);
+/** "مباراة تطبيقية" or "مباراتان تطبيقيتان", and the plain title for every other block. */
+export const blockTitle = (b: Pick<SessionBlock, 'kind' | 'games'>): string =>
+  b.kind === 'play' ? (b.games === 1 ? 'مباراة تطبيقية لما تعلّمته' : 'مباراتان تطبيقيتان لما تعلّمته') : BLOCK_INFO[b.kind].title;
 
 type PlanRow = readonly [kind: BlockKind, minutes: number];
 
@@ -333,6 +334,26 @@ export async function startSession(mode: SessionMode, adaptive?: AdaptiveHints):
     fresh.totalSec = log.totalSec;
     fresh.gameIds = log.gameIds;
     fresh.gamesBefore = log.completed ? log.gameIds.length : log.gamesBefore;
+    fresh.endgameDay = log.endgameDay || log.blocks.some((b) => b.swapped);
+  }
+  commit(fresh, true);
+  return fresh;
+}
+
+/** Starts a specific day's full Round-1 plan (e.g. replaying yesterday or repeating today's main session) without losing today's streak or stats. */
+export async function startDayPlan(mode: SessionMode, adaptive?: AdaptiveHints): Promise<DailyLog> {
+  const safeMode = normalizeSessionMode(mode);
+  const hints = adaptive ?? activeAdaptive;
+  if (adaptive) activeAdaptive = adaptive;
+  const { log } = sessionStore.get();
+  const endgameDay = await endgameDayNow();
+  const fresh = emptyLog(safeMode, endgameDay, hints);
+  fresh.blocks = planFor(safeMode, false, getProfile().rating, hints);
+  if (log?.id === fresh.id) {
+    fresh.round = roundOf(log);
+    fresh.totalSec = log.totalSec;
+    fresh.gameIds = log.gameIds;
+    fresh.gamesBefore = log.gameIds.length;
     fresh.endgameDay = log.endgameDay || log.blocks.some((b) => b.swapped);
   }
   commit(fresh, true);

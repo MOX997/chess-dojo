@@ -19,10 +19,11 @@ import { dueCards } from './mistakes';
 import { dueLines, findLine, linePosition, nextLine, openingProgress } from './openings';
 import { puzzleInWaiting } from './puzzles';
 import { stageOf } from './roadmap';
-import { BLOCK_INFO, getActiveAdaptive, startSession } from './session';
+import { BLOCK_INFO, getActiveAdaptive, startDayPlan, startSession } from './session';
 import { clampRating, contentRating, getProfile } from './settings';
 import { startOfDay } from './srs';
 import { nextStrategy, strategyDemoOf, strategyProgress } from './strategy';
+import { buildThematicScenarios, scenarioOrientation } from './thematicPlay';
 
 export interface BlockTarget {
   route: string;
@@ -171,7 +172,17 @@ export async function blockTarget(kind: BlockKind, adaptive: AdaptiveHints | und
       const game = (await pendingReview()) ?? (await nextReview());
       return game ? { route: `/review/${game.id}`, detail: `مباراتك ضد ${game.playerColor === 'w' ? game.black : game.white}`, board: reviewBoard(game) } : fallback;
     }
-    if (kind === 'play') return { ...fallback, detail: `ضد بوت بمستواك: ${Math.round(clampRating(profile.rating) / 50) * 50}`, board: { fen: START_FEN, side: 'white' } };
+    if (kind === 'play') {
+      const [primary] = await buildThematicScenarios(adaptive);
+      if (primary) {
+        return {
+          route: '/play?mode=thematic',
+          detail: `تطبيق عملي: ${primary.title} (${primary.startMoveLabel})`,
+          board: { fen: primary.fen, side: scenarioOrientation(primary) },
+        };
+      }
+      return { ...fallback, detail: `ضد بوت بمستواك: ${Math.round(clampRating(profile.rating) / 50) * 50}`, board: { fen: START_FEN, side: 'white' } };
+    }
   } catch {
     /* Without storage the general page is still a good place to go. */
   }
@@ -179,7 +190,7 @@ export async function blockTarget(kind: BlockKind, adaptive: AdaptiveHints | und
 }
 
 /** Starts or resumes the guided session and returns the page to open. */
-export async function enterSession(mode: SessionMode, adaptive?: AdaptiveHints): Promise<string> {
-  const log = await startSession(mode, adaptive);
+export async function enterSession(mode: SessionMode, adaptive?: AdaptiveHints, customDay = false): Promise<string> {
+  const log = customDay ? await startDayPlan(mode, adaptive) : await startSession(mode, adaptive);
   return (await blockTarget(log.blocks[log.current].kind, adaptive)).route;
 }
