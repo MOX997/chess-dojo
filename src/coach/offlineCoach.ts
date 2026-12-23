@@ -198,11 +198,13 @@ export function explainMistake({ fen, playedUci, best, reply, ply = 20 }: Mistak
   const bestSan = pvToSan(fen, best.pv, 1)[0] ?? '';
   const idea = describeIdea(fen, best, ply);
   const better = bestSan ? ` الأفضل كان ${ltr(bestSan)}: ${idea.text}.` : '';
+  // The best move saved a piece that was under attack. Unless it is lost at once (3), the answer was wrong, not the watch.
+  const reason: Motif = idea.motif === 'hangingPiece' && !idea.tactic ? 'threat' : idea.motif;
   const generic: CoachExplanation = {
-    motif: idea.motif,
+    motif: reason,
     title: 'نقلة أضعف من اللازم',
     text: `النقلة لا تعالج أهم شيء في الوضع.${better}`,
-    hint: MOTIF_HINT[idea.motif],
+    hint: MOTIF_HINT[reason],
     squares: [],
   };
   if (!played) return generic;

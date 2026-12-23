@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { countNoun } from '@/coach/arabic';
 import { Button, Card, cx, Segmented, Toggle } from '@/components/ui';
 import { ACCOUNT_FIELD, cleanUsername, deepScanOnline, fetchLatest, FetchGamesError, SITE_NAME, trimFetchedWaiting, type Site } from '@/lib/onlineGames';
+import { followOnlineLevel } from '@/lib/level';
 import { markChecked } from '@/lib/newGames';
 import { updateSettings, useSettings } from '@/lib/settings';
 
@@ -40,11 +41,13 @@ export function AccountBoxes() {
         totalFound += r.found;
         totalQueued += r.queued;
       }
+      const level = await followOnlineLevel(true);
+      const set = level ? `ضبطت مستواك على ${level.mine}، والبوت الآن مثل خصومك هناك (${level.theirs}). ` : '';
       setScanStatus({
         kind: 'ok',
-        text: totalQueued
+        text: set + (totalQueued
           ? `جاري تحليل ${countNoun(totalQueued, 'مباراة', 'مباراتين', 'مباريات', 'مباراة')} في الخلفية لتشخيص نقاط ضعفك وقوتك (دون زحمة قائمة المراجعة).`
-          : `آخر ${countNoun(totalFound, 'مباراة', 'مباراتين', 'مباريات', 'مباراة')} محلّلة بالفعل وتقرير المدرب محدّث!`,
+          : `آخر ${countNoun(totalFound, 'مباراة', 'مباراتين', 'مباريات', 'مباراة')} محلّلة بالفعل وتقرير المدرب محدّث!`),
       });
     } catch (error) {
       setScanStatus({ kind: 'bad', text: error instanceof FetchGamesError ? error.message : 'تعذر إكمال الفحص العميق.' });
@@ -78,15 +81,15 @@ export function AccountBoxes() {
           checked={settings.rapidOnlyFetch}
           onChange={(rapidOnlyFetch) => void updateSettings({ rapidOnlyFetch })}
           label="مباريات رابيد فقط (تجاهل الـ 3 دقائق والبولت)"
-          hint="يجلب مباريات 10 دقائق فأكثر فقط حتى يكون تحليل المدرب وتقييمك دقيقًا 100%."
+          hint="في المباريات السريعة تأتي الأخطاء من ضيق الوقت، فلا تصلح لقياس مستواك."
         />
       </div>
       {hasSavedAccount && (
         <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl bg-brand/10 px-3 py-2.5">
-          <div className="min-w-0 flex-1 text-sm text-soft">
-            <b className="text-ink">تشخيص المدرب العميق:</b> يحلّل آخر 15 مباراة رابيد (10+ د) فقط — بدون الـ 3 دقائق والبولت — لاكتشاف نقاط ضعفك وقوتك بدقة 100%.
+          <div className="min-w-0 basis-full text-sm text-soft sm:flex-1 sm:basis-0">
+            <b className="text-ink">تشخيص المدرب العميق:</b> يحلّل آخر 15 مباراة (10 دقائق فأكثر)، ويقارنك بخصومك فيها، ثم يضبط مستواك ومستوى البوت وخطتك.
           </div>
-          <Button size="sm" variant="soft" icon={scanStatus.kind === 'busy' ? LoaderCircle : Sparkles} disabled={scanStatus.kind === 'busy'} onClick={() => void runDeepScan()}>
+          <Button size="sm" variant="soft" className="max-sm:w-full" icon={scanStatus.kind === 'busy' ? LoaderCircle : Sparkles} disabled={scanStatus.kind === 'busy'} onClick={() => void runDeepScan()}>
             {scanStatus.kind === 'busy' ? 'جارٍ الجلب…' : 'فحص 15 مباراة'}
           </Button>
           {scanStatus.kind !== 'idle' && scanStatus.kind !== 'busy' && (

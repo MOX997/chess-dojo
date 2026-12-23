@@ -52,6 +52,8 @@ export interface Settings {
   sidebarCollapsed: boolean;
   /** Content up to this rating was opened early by the player. 0 follows the rating alone. */
   openRating: number;
+  /** The newest Chess.com game the rating was taken from. */
+  levelAt: number;
   /** Accounts that new games are fetched from. */
   chesscomUser: string;
   lichessUser: string;

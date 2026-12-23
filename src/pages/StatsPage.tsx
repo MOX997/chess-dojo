@@ -210,7 +210,7 @@ function Leaks({ insights }: { insights: Insights }) {
               action={
                 <button
                   type="button"
-                  onClick={() => navigate(m.trainable ? `/tactics?motif=${m.motif}` : '/mistakes')}
+                  onClick={() => navigate(m.trainable ? `/tactics?motif=${m.motif}` : m.motif === 'threat' ? '/calculation?tab=candidates&focus=threat' : '/mistakes')}
                   className="grid size-9 shrink-0 place-items-center rounded-lg bg-raised text-soft hover:text-ink"
                   aria-label={`تدرّب على ${MOTIF_AR[m.motif]}`}
                   title="تدرّب عليها"

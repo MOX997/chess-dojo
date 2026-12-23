@@ -40,6 +40,9 @@ export const fromRating = (r: number): number => clamp(r < 1100 ? 4 + ((r - 400)
 /** Accuracy only carries information between about 55% and 97%. */
 const fromAccuracy = (a: number): number => clamp(((a - 55) / 42) * 100);
 
+/** What the games show, lifted by finished training. Drills that were not done yet say nothing about the play. */
+const lifted = (play: number, trained: number, share: number): number => play + Math.max(0, trained - play) * share;
+
 const mean = (xs: readonly number[]): number => xs.reduce((a, b) => a + b, 0) / Math.max(1, xs.length);
 
 const mySide = (g: GameRecord) => (g.playerColor === 'w' ? g.analysis!.white : g.analysis!.black);
@@ -111,12 +114,12 @@ export function computeSkills({ profile, games, progress, endgames, openings }: 
   const mastery = (openLines.filter((l) => openings.get(l.id)?.passed).length / Math.max(1, openLines.length)) * 100;
   const openingPlay = phaseScore(analysed, 'opening');
   const drilled = [...openings.values()].some((p) => p.runs > 0);
-  const openingValue = openingPlay !== null ? openingPlay * 0.6 + mastery * 0.4 : drilled ? base * 0.5 + mastery * 0.5 : null;
+  const openingValue = openingPlay !== null ? lifted(openingPlay, mastery, 0.3) : drilled ? base * 0.5 + mastery * 0.5 : null;
 
   const lab = tierCompletion(endgames, 1) * 40 + tierCompletion(endgames, 2) * 32 + tierCompletion(endgames, 3) * 28;
   const endPlay = phaseScore(analysed, 'endgame');
   const solvedAny = [...endgames.values()].some((e) => e.solved);
-  const endValue = endPlay !== null ? endPlay * 0.45 + lab * 0.55 : solvedAny ? lab * 0.75 + base * 0.25 : null;
+  const endValue = endPlay !== null ? lifted(endPlay, lab, 0.3) : solvedAny ? lab * 0.75 + base * 0.25 : null;
 
   const times = live
     .slice(0, 12)
@@ -142,7 +145,7 @@ export function computeSkills({ profile, games, progress, endgames, openings }: 
 }
 
 /** What the other skills average, estimates included. A first measurement of 97 is no weakness just because it is alone. */
-const beside = (skills: readonly Skill[], one: Skill): number => mean(skills.filter((s) => s.id !== one.id).map((s) => s.value));
+const beside = (skills: readonly Skill[], one: Skill): number => mean(skills.filter((s) => s.id !== one.id && s.id !== 'time').map((s) => s.value));
 
 /** The measured skill that lags most behind the rest; null until one does. */
 export function weakestSkill(skills: readonly Skill[]): Skill | null {
@@ -154,7 +157,9 @@ export function weakestSkill(skills: readonly Skill[]): Skill | null {
 
 /** The measured skill that leads the rest most, never the weakest one. */
 export function strongestSkill(skills: readonly Skill[]): Skill | null {
-  const measured = skills.filter((s) => s.measured);
+  const all = skills.filter((s) => s.measured);
+  // Whoever does not flag scores near 100 on the clock, so it only counts when nothing about chess is known.
+  const measured = all.some((s) => s.id !== 'time') ? all.filter((s) => s.id !== 'time') : all;
   if (!measured.length) return null;
   const best = measured.reduce((a, b) => (b.value > a.value ? b : a));
   return best.value >= beside(skills, best) && best.id !== weakestSkill(skills)?.id ? best : null;

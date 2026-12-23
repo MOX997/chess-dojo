@@ -54,7 +54,7 @@ export interface BotEngineInterface {
 export const BOT_MIN_ELO = 500;
 export const BOT_MAX_ELO = 2500;
 /** Up to this rating the Human Move Selector plays; above it Stockfish limits itself. */
-export const HUMAN_SELECTOR_MAX = 1600;
+export const HUMAN_SELECTOR_MAX = 1650;
 
 /* ------------------------------------------------------------------ */
 /* Human Move Selector: strength table                                 */
@@ -78,17 +78,19 @@ export interface HumanProfile {
 type ProfileRow = [elo: number, profile: HumanProfile];
 
 /**
- * The ladder for 500–1600, chosen by feel: the settings of 2.0.3, brought back in 2.8.1 because milder
- * ones that matched the number (2.7.2) left pieces hanging and were no fun to play. These bots are
- * much stronger than their number; docs/bot-calibration.md has both measurements.
+ * The number on a bot means a Chess.com rating in ten-minute games. The row for 1200 was fitted to
+ * real games between players of 1150 to 1260: the same average loss per move, the same number of big
+ * mistakes and of pieces left hanging (docs/bot-calibration.md). The other rows keep the measured
+ * distances between the bots around it.
  */
 const PROFILES: ProfileRow[] = [
-  [500, { depth: 2, temperature: 13.0, maxDrop: 40, oversight: 0.24, careless: 0.35, bookPlies: 2 }],
-  [750, { depth: 3, temperature: 8.5, maxDrop: 30, oversight: 0.13, careless: 0.18, bookPlies: 4 }],
-  [1000, { depth: 5, temperature: 5.0, maxDrop: 20, oversight: 0.05, careless: 0.06, bookPlies: 6 }],
-  [1200, { depth: 6, temperature: 3.4, maxDrop: 14, oversight: 0.025, careless: 0.02, bookPlies: 8 }],
-  [1400, { depth: 7, temperature: 2.2, maxDrop: 10, oversight: 0.012, careless: 0.0, bookPlies: 10 }],
-  [1600, { depth: 9, temperature: 1.4, maxDrop: 6, oversight: 0.004, careless: 0.0, bookPlies: 12 }],
+  [500, { depth: 3, temperature: 15.5, maxDrop: 51, oversight: 0.32, careless: 0.34, bookPlies: 2 }],
+  [700, { depth: 3, temperature: 11.3, maxDrop: 39, oversight: 0.205, careless: 0.245, bookPlies: 3 }],
+  [900, { depth: 4, temperature: 9.8, maxDrop: 35, oversight: 0.165, careless: 0.198, bookPlies: 4 }],
+  [1050, { depth: 4, temperature: 8.25, maxDrop: 30, oversight: 0.126, careless: 0.16, bookPlies: 5 }],
+  [1200, { depth: 4, temperature: 6.4, maxDrop: 24, oversight: 0.082, careless: 0.108, bookPlies: 6 }],
+  [1400, { depth: 5, temperature: 5.0, maxDrop: 20, oversight: 0.05, careless: 0.06, bookPlies: 7 }],
+  [1650, { depth: 6, temperature: 3.4, maxDrop: 14, oversight: 0.025, careless: 0.02, bookPlies: 8 }],
 ];
 
 export function humanProfile(elo: number, rows: ProfileRow[] = PROFILES): HumanProfile {
@@ -132,16 +134,28 @@ const UCI_SCALE: readonly [measured: number, uciElo: number][] = [
   [2852, 2900],
 ];
 
-export function uciEloFor(rating: number): number {
-  if (rating <= UCI_SCALE[0][0]) return UCI_SCALE[0][1];
-  for (let i = 1; i < UCI_SCALE.length; i++) {
-    const [r1, u1] = UCI_SCALE[i];
-    if (rating > r1) continue;
-    const [r0, u0] = UCI_SCALE[i - 1];
-    return Math.round(u0 + ((rating - r0) / (r1 - r0)) * (u1 - u0));
+/**
+ * Stockfish's scale comes from engine matches, where club players score lower than on Chess.com:
+ * 1200 there plays like about 1625 here. Nobody was measured above 1260, so the gap closes gradually.
+ */
+const ONLINE_SCALE: readonly [online: number, engine: number][] = [
+  [1650, 2130],
+  [2000, 2350],
+  [2500, 2700],
+];
+
+function along(rows: readonly (readonly [number, number])[], x: number): number {
+  if (x <= rows[0][0]) return rows[0][1];
+  for (let i = 1; i < rows.length; i++) {
+    const [x1, y1] = rows[i];
+    if (x > x1) continue;
+    const [x0, y0] = rows[i - 1];
+    return y0 + ((x - x0) / (x1 - x0)) * (y1 - y0);
   }
-  return UCI_SCALE[UCI_SCALE.length - 1][1];
+  return rows[rows.length - 1][1];
 }
+
+export const uciEloFor = (rating: number): number => Math.round(along(UCI_SCALE, along(ONLINE_SCALE, rating)));
 
 /** How inviting a move looks to a club player before any calculation. */
 function naturalness(move: Move, ply: number, lastTo: string | null): number {

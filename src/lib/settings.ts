@@ -28,6 +28,7 @@ export const DEFAULT_SETTINGS: Settings = {
   sessionMode: 60,
   sidebarCollapsed: false,
   openRating: 0,
+  levelAt: 0,
   // Always empty: everyone types their own names.
   chesscomUser: '',
   lichessUser: '',

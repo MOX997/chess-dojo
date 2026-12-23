@@ -2,6 +2,7 @@
  * Brings games played since the last visit without a tap. It asks each site at most once in a
  * quarter of an hour, and says nothing when there is no connection: the button does that.
  */
+import { followOnlineLevel } from './level';
 import { ACCOUNT_FIELD, fetchLatest, type Site } from './onlineGames';
 import { scoped } from './players';
 import { getSettings } from './settings';
@@ -37,6 +38,7 @@ export function checkNewGames(now = Date.now()): Promise<number> {
       markChecked(site, user, now);
       added += await fetchLatest(site, user, settings.fetchCount, undefined, true, settings.rapidOnlyFetch).then((r) => r.added, () => 0);
     }
+    if (added) await followOnlineLevel().catch(() => null);
     return added;
   })().finally(() => {
     running = null;

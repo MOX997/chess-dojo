@@ -135,8 +135,8 @@ describe('bots', () => {
     expect(choice?.uci.startsWith('d4')).toBe(true);
   });
 
-  it('plays sensible chess at 1000, as the player asked', async () => {
-    // Milder settings in 2.7.2 matched the number better, and felt silly. Ask before changing them again.
+  it('plays at 1200 like people of 1200, neither silly nor like a master', async () => {
+    // Fitted to ten-minute games on Chess.com. Measure again (docs/bot-calibration.md) if this fails after a change.
     const fens: string[] = [];
     for (const game of MASTER_GAMES) {
       const chess = new Chess();
@@ -151,12 +151,14 @@ describe('bots', () => {
     for (const fen of fens) {
       const { bestMove } = await engine.search({ fen, depth: 10, fresh: true });
       for (let i = 0; i < 4; i++) {
-        const choice = await chooseHumanMove(engine, { fen, startFen: fen, history: [], elo: 1000 }, random);
+        const choice = await chooseHumanMove(engine, { fen, startFen: fen, history: [], elo: 1200 }, random);
         all++;
         if (choice?.uci === bestMove) same++;
       }
     }
-    expect(same / all).toBeGreaterThan(0.39); // Measured: 0.48 now, 0.28 with the settings of 2.7.2.
+    console.info(`a 1200 bot finds the best move in ${Math.round((100 * same) / all)}% of these positions`);
+    expect(same / all).toBeGreaterThan(0.3);
+    expect(same / all).toBeLessThan(0.55);
   }, 60_000);
 
   it('hurries when its own clock is short', () => {

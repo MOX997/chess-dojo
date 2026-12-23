@@ -17,13 +17,14 @@ import {
   readWoodpecker,
   saveWoodpecker,
   solvesVisualization,
+  pickCandidatePuzzle,
   withKnownPuzzles,
   type VisualizationTask,
   type WoodpeckerState,
 } from '@/lib/calculation';
 import { sideOf, type Square } from '@/lib/chessUtils';
 import { haptic } from '@/lib/deviceUtils';
-import { loadPuzzles, pickPuzzle, type Puzzle } from '@/lib/puzzles';
+import { loadPuzzles, type Puzzle } from '@/lib/puzzles';
 import { formatMinutes, useTrainingTimer } from '@/lib/session';
 import { useProfile } from '@/lib/settings';
 import { playSound, soundForSan } from '@/lib/soundManager';
@@ -31,7 +32,8 @@ import { playSound, soundForSan } from '@/lib/soundManager';
 type Tab = 'visual' | 'candidates' | 'woodpecker';
 
 export default function CalculationPage() {
-  const [tab, setTab] = useState<Tab>('visual');
+  const [params] = useSearchParams();
+  const [tab, setTab] = useState<Tab>(params.get('tab') === 'candidates' ? 'candidates' : 'visual');
   const [puzzles, setPuzzles] = useState<Puzzle[] | null>(null);
   useTrainingTimer('calculation');
 
@@ -300,10 +302,12 @@ function VisualizationDrill({ puzzles }: { puzzles: readonly Puzzle[] }) {
 
 function CandidateCalculation({ puzzles }: { puzzles: readonly Puzzle[] }) {
   const { tacticsRating } = useProfile();
+  const [params] = useSearchParams();
+  // Chosen by the coach report for players whose points go when a piece of theirs is attacked.
+  const threatened = params.get('focus') === 'threat';
   const seen = useRef(new Set<string>());
   const [puzzle, setPuzzle] = useState<Puzzle | null>(() => {
-    const multi = puzzles.filter((p) => p.moves.length >= 4);
-    const p = pickPuzzle(multi, { target: tacticsRating + 40, exclude: seen.current, weights: {} });
+    const p = puzzles.find((x) => x.id === params.get('puzzle')) ?? pickCandidatePuzzle(puzzles, tacticsRating + 40, seen.current, threatened);
     if (p) seen.current.add(p.id);
     return p;
   });
@@ -312,8 +316,7 @@ function CandidateCalculation({ puzzles }: { puzzles: readonly Puzzle[] }) {
   const [stats, setStats] = useState({ total: 0, clean: 0, foresawTotal: 0, foresawRight: 0 });
 
   const serveNext = () => {
-    const multi = puzzles.filter((p) => p.moves.length >= 4);
-    const p = pickPuzzle(multi, { target: tacticsRating + 40, exclude: seen.current, weights: {} });
+    const p = pickCandidatePuzzle(puzzles, tacticsRating + 40, seen.current, threatened);
     if (p) seen.current.add(p.id);
     setPuzzle(p);
     setRound((n) => n + 1);
@@ -331,13 +334,15 @@ function CandidateCalculation({ puzzles }: { puzzles: readonly Puzzle[] }) {
     heading: (
       <>
         <Eye size={16} className="text-gold" aria-hidden />
-        <span>حساب صارم (توقّع الرد إجباري)</span>
+        <span>{threatened ? 'قطعتك مهددة: اختر الرد' : 'حساب صارم (توقّع الرد إجباري)'}</span>
         <bdi dir="ltr" className="num font-bold">
           {puzzle.rating}
         </bdi>
       </>
     ),
-    prompt: 'استخرج 2–3 نقلات مرشّحة، ثم احسب أقوى رد للخصم قبل أن تلمس القطعة.',
+    prompt: threatened
+      ? 'إحدى قطعك مهددة. قارن ثلاثة حلول: تهرب، أو تحمي، أو تهدد ما هو أغلى. ثم احسب رد الخصم.'
+      : 'استخرج 2–3 نقلات مرشّحة، ثم احسب أقوى رد للخصم قبل أن تلمس القطعة.',
   };
 
   const onResult = (r: SolverResult) => {

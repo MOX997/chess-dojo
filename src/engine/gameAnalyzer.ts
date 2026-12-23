@@ -1,3 +1,4 @@
+import type { Leaks } from '@/lib/leaks';
 import { Chess } from 'chess.js';
 import {
   hangingPieces,
@@ -69,6 +70,9 @@ export interface SideSummary {
   estimatedElo: number;
   badges: Record<MoveBadge, number>;
   phases: Partial<Record<Phase, { accuracy: number; moves: number }>>;
+  /** Serious mistakes by habit, and the best winning chance this side held. Added by lib/leaks.ts. */
+  leaks?: Leaks;
+  held?: number;
 }
 
 export interface GameAnalysis {

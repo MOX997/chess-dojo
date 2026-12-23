@@ -438,7 +438,7 @@ function Lobby({
                 ))}
               </div>
               <div className="flex justify-between text-sm text-mute">
-                <span>{full ? 'Stockfish بدون حدود' : botTitle(elo)}</span>
+                <span>{full ? 'Stockfish بدون حدود' : `${botTitle(elo)}${elo >= 1000 && elo <= 1400 ? `، مثل لاعب ${elo} على Chess.com` : ''}`}</span>
                 <span className="num">تقييمك {rating}</span>
               </div>
               {(preset || mode !== 'strict') && <Toggle checked={full} onChange={setFull} label="Stockfish بكامل قوته" />}

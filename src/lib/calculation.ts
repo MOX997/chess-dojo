@@ -1,6 +1,6 @@
 import { Chess } from 'chess.js';
 import { dayId, db } from '@/db/dojoDb';
-import { moveUci, toUci, turnOf, type Color } from './chessUtils';
+import { fenAfter, hangingPieces, moveUci, toUci, turnOf, type Color } from './chessUtils';
 import { carry } from './carry';
 import { activePlayer, scoped } from './players';
 import { loadPuzzles, pickPuzzle, seeded, type Puzzle } from './puzzles';
@@ -133,6 +133,39 @@ export async function visualizationInWaiting(rating: number, tacticsRating: numb
   const today = rows.filter((r) => r.at >= startOfDay(now)).length;
   const seen = new Set(rows.sort((a, b) => b.at - a.at).slice(0, 250).map((r) => r.ref ?? ''));
   return pickVisualizationTask(list, tacticsRating, seen, calculationDepth(rating), seeded(`calculation:${dayId(now)}:${today}`));
+}
+
+/* ------------------------------------------------------------------ */
+/* Candidate moves                                                     */
+/* ------------------------------------------------------------------ */
+
+/** The position the player has to solve, when one of their own pieces is under attack in it. */
+export function underAttack(puzzle: Puzzle): string | null {
+  const fen = fenAfter(puzzle.fen, puzzle.moves[0]);
+  return fen && hangingPieces(fen, turnOf(fen), 200).length ? fen : null;
+}
+
+/** A position that needs a full calculation. With `threatened`, one of the player's own pieces is attacked in it. */
+export function pickCandidatePuzzle(puzzles: readonly Puzzle[], target: number, seen: ReadonlySet<string>, threatened: boolean, random: () => number = Math.random): Puzzle | null {
+  const long = puzzles.filter((p) => p.moves.length >= 4);
+  const exclude = new Set(seen);
+  // About every third position fits, so a few looks are enough and nothing has to be prepared.
+  for (let i = 0; i < 40; i++) {
+    const puzzle = pickPuzzle(long, { target, exclude, weights: {} }, random);
+    if (!puzzle || !threatened || underAttack(puzzle)) return puzzle;
+    exclude.add(puzzle.id);
+  }
+  return pickPuzzle(long, { target, exclude: seen, weights: {} }, random);
+}
+
+/** What waits today for a player who answers threats badly: the same position on the home page and in the drill. */
+export async function threatInWaiting(tacticsRating: number, now = Date.now()): Promise<{ puzzle: Puzzle; fen: string } | null> {
+  const [list, rows] = await Promise.all([loadPuzzles(), db.progressRecords.where('kind').equals('calculation').toArray()]);
+  const seen = new Set(rows.sort((a, b) => b.at - a.at).slice(0, 250).map((r) => r.ref ?? ''));
+  const today = rows.filter((r) => r.at >= startOfDay(now)).length;
+  const puzzle = pickCandidatePuzzle(list, tacticsRating + 40, seen, true, seeded(`threat:${dayId(now)}:${today}`));
+  const fen = puzzle && underAttack(puzzle);
+  return puzzle && fen ? { puzzle, fen } : null;
 }
 
 /* ------------------------------------------------------------------ */

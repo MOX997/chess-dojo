@@ -3,6 +3,7 @@ import { isTacticMotif, type Motif } from '@/coach/motifs';
 import type { DailyLog, GameRecord, MistakeCard } from '@/db/dojoDb';
 import type { Color, Phase } from './chessUtils';
 import { dayId } from '@/db/dojoDb';
+import { motifOfCard } from './leaks';
 import { selectDiagnosticGames } from './timeControl';
 
 const mine = (g: GameRecord) => (g.playerColor === 'w' ? g.analysis!.white : g.analysis!.black);
@@ -62,7 +63,8 @@ export function buildInsights(all: readonly GameRecord[], cards: readonly Mistak
     if (c.deletedAt) continue;
     // Ignore mistake cards from Bullet or excluded Blitz games when Rapid games are diagnosing.
     if (knownGameIds.has(c.gameId) && !diag.gameIds.has(c.gameId)) continue;
-    counts.set(c.motif, (counts.get(c.motif) ?? 0) + 1);
+    const motif = motifOfCard(c);
+    counts.set(motif, (counts.get(motif) ?? 0) + 1);
   }
 
   const byOpening = new Map<string, OpeningRow & { points: number; sum: number }>();

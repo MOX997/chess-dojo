@@ -7,6 +7,7 @@ import { analyzeGame, type StoredLine } from '@/engine/gameAnalyzer';
 import { engine } from '@/engine/stockfishService';
 import { analysisDepth } from './deviceUtils';
 import { hasFullAnalysis, KEEP_ANALYSED, tidyGames } from './gameShelf';
+import { withLeaks } from './leaks';
 import { cardsFromAnalysis, storeCards } from './mistakes';
 import { createStore, useStore } from './store';
 
@@ -32,7 +33,7 @@ let unfinished: { id: string; found: StoredLine[][] } | null = null;
 export async function analyseAndStore(game: GameRecord, signal: AbortSignal, onProgress: (done: number, total: number) => void, opened = false): Promise<boolean> {
   if (unfinished?.id !== game.id) unfinished = { id: game.id, found: [] };
   const { found } = unfinished;
-  const analysis = await analyzeGame(
+  const raw = await analyzeGame(
     engine,
     {
       startFen: game.startFen,
@@ -44,10 +45,11 @@ export async function analyseAndStore(game: GameRecord, signal: AbortSignal, onP
     },
     { depth: analysisDepth(), signal, onProgress, found },
   );
-  if (!analysis || signal.aborted) return false;
+  if (!raw || signal.aborted) return false;
   unfinished = null;
   // Another device may have analysed or even reviewed it in the meantime.
   const { reviewStatus } = (await db.games.get(game.id)) ?? game;
+  const analysis = withLeaks(raw, game);
   await storeCards(cardsFromAnalysis(game, analysis));
   await db.games.update(game.id, {
     analysis,

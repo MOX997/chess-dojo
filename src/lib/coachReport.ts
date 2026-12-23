@@ -11,6 +11,7 @@ import { isTacticMotif, MOTIF_AR, type Motif } from '@/coach/motifs';
 import type { BlockKind, DailyLog, GameRecord, MistakeCard, ProgressRecord, UserProfile } from '@/db/dojoDb';
 import type { Phase } from './chessUtils';
 import { buildInsights, type Insights, type OpeningRow } from './insights';
+import { bestPhaseOf, compareSides, worstLeak, type Compared, type Leak } from './leaks';
 import type { OpeningProgress } from './openings';
 import { needsBoardDrill } from './rating';
 import { BLOCK_SHORT, cycleCreditsOf } from './session';
@@ -52,6 +53,8 @@ export interface AdaptiveHints {
   tacticMotif?: Motif;
   /** Whether a 1000+ player needs a hanging-piece vision drill because of blunders. */
   hangingAlert: boolean;
+  /** The points go when a piece of the player is attacked, so calculation trains answering that. */
+  threatFocus?: boolean;
   /** One-line Arabic explanation shown on the session hero. */
   reason: string;
 }
@@ -71,6 +74,8 @@ export interface CoachReport {
   completedSessions: number;
   skills: Skill[];
   insights: Insights;
+  /** The player beside the opponents of the same games. */
+  compared: Compared;
   weakness: CoachFocusItem | null;
   strength: CoachFocusItem | null;
   bestOpening: OpeningRow | null;
@@ -78,6 +83,65 @@ export interface CoachReport {
   cycleSchedule: CycleStep[];
   adaptive: AdaptiveHints;
 }
+
+/** Each habit with the drill that trains it. */
+const LEAK_FIX: Record<Leak, { title: string; what: string; tip: string; action: string; route: string; blockKind: BlockKind; skillId: SkillId }> = {
+  threat: {
+    title: 'الرد على التهديد',
+    what: 'كانت قطعتك مهددة واخترت ردًا يخسر',
+    tip: 'قبل أن ترد قارن ثلاثة حلول: تهرب، أو تحمي، أو تهدد ما هو أغلى.',
+    action: 'تدرّب على النقلات المرشّحة',
+    route: '/calculation?tab=candidates&focus=threat',
+    blockKind: 'calculation',
+    skillId: 'blunders',
+  },
+  hanging: {
+    title: 'قطعة بلا حماية',
+    what: 'تركت قطعة يأخذها الخصم مجانًا',
+    tip: 'قبل أن تترك النقلة اسأل: هل كل قطعي محمية الآن؟',
+    action: 'ماسح القطع المعلّقة',
+    route: '/vision?tab=hanging',
+    blockKind: 'vision',
+    skillId: 'blunders',
+  },
+  free: {
+    title: 'فرص لم تأخذها',
+    what: 'كانت عند الخصم قطعة مجانية ولم تأخذها',
+    tip: 'بعد كل نقلة للخصم انظر أولًا: ماذا ترك بلا حماية؟',
+    action: 'تدرّب على القطع المجانية',
+    route: '/tactics?motif=hangingPiece',
+    blockKind: 'tactics',
+    skillId: 'tactics',
+  },
+  tactic: {
+    title: 'التكتيك',
+    what: 'حسمت ضربة تكتيكية المباراة ضدك أو فاتتك',
+    tip: 'افحص الكشات والأخذات والتهديدات للطرفين قبل كل نقلة.',
+    action: 'تدرّب على التكتيك',
+    route: '/tactics',
+    blockKind: 'tactics',
+    skillId: 'tactics',
+  },
+  king: {
+    title: 'أمان الملك',
+    what: 'سمحت بهجوم على ملكك أو فاتك مات',
+    tip: 'قبل أن تهاجم تأكد أن ملكك مُبيّت وأمامه بيادقه.',
+    action: 'تدرّب على المات في نقلتين',
+    route: '/tactics?motif=mateIn2',
+    blockKind: 'tactics',
+    skillId: 'tactics',
+  },
+  plan: {
+    title: 'اختيار الخطة',
+    what: 'لعبت في وضع هادئ نقلة أضعفت وضعك كثيرًا',
+    tip: 'اسأل: ما أسوأ قطعة عندي؟ ثم حسّنها.',
+    action: 'افتح معمل الاستراتيجية',
+    route: '/strategy',
+    blockKind: 'strategy',
+    skillId: 'middlegame',
+  },
+};
+const PHASE_SKILL: Record<Phase, SkillId> = { opening: 'openings', middlegame: 'middlegame', endgame: 'endgames' };
 
 const PHASE_AR: Record<Phase, string> = { opening: 'الافتتاح', middlegame: 'وسط المباراة', endgame: 'النهاية' };
 
@@ -182,6 +246,10 @@ export function buildCoachReport({ profile, games, cards, logs = [], progress, e
   const strongSkill = strongestSkill(skills);
   const topMotif = insights.motifs[0] ?? null;
   const hangingCount = insights.motifs.find((m) => m.motif === 'hangingPiece')?.count ?? 0;
+  // The newest games say what is true now; older ones would hide what has been fixed since.
+  const compared = compareSides(analysed.slice(0, 20));
+  const leak = worstLeak(compared);
+  const lead = bestPhaseOf(compared);
 
   const measuredPhases = insights.phases.filter((p) => p.moves >= 8);
   const weakPhase = measuredPhases.length >= 2 ? measuredPhases.reduce((a, b) => (b.accuracy < a.accuracy ? b : a)) : null;
@@ -201,7 +269,22 @@ export function buildCoachReport({ profile, games, cards, logs = [], progress, e
   let weakness: CoachFocusItem | null = null;
   const hangingAlert = hangingCount >= 3 || (topMotif?.motif === 'hangingPiece' && hangingCount >= 2);
 
-  if (weakSkill) {
+  if (leak) {
+    const fix = LEAK_FIX[leak];
+    const mine = compared.mine[leak]!.count;
+    const theirs = compared.theirs[leak]?.count ?? 0;
+    const against = theirs < mine ? (theirs ? `، وخصومك ${times(theirs)} فقط` : '، وخصومك ولا مرة') : '';
+    const motif = leak === 'tactic' ? insights.motifs.find((m) => m.trainable && m.motif !== 'hangingPiece')?.motif : undefined;
+    weakness = {
+      title: motif ? `${fix.title}: ${MOTIF_AR[motif]}` : fix.title,
+      detail: `${times(mine)} في ${countNoun(compared.games, 'مباراة', 'مباراتين', 'مباريات', 'مباراة')} ${fix.what}${against}. ${fix.tip}`,
+      actionLabel: motif ? `تدرّب على ${MOTIF_AR[motif]}` : fix.action,
+      route: motif ? `/tactics?motif=${motif}` : fix.route,
+      blockKind: fix.blockKind,
+      skillId: fix.skillId,
+      motif,
+    };
+  } else if (weakSkill) {
     const fix = SKILL_FIX[weakSkill.id];
     let route = fix.route;
     let actionLabel = fix.action;
@@ -267,7 +350,18 @@ export function buildCoachReport({ profile, games, cards, logs = [], progress, e
 
   // --- 2. Diagnose #1 Strength + Growth Path ---
   let strength: CoachFocusItem | null = null;
-  if (strongSkill) {
+  if (lead && PHASE_SKILL[lead.phase] !== weakness?.skillId) {
+    const id = PHASE_SKILL[lead.phase];
+    const grow = SKILL_GROW[id];
+    strength = {
+      title: `${PHASE_AR[lead.phase]}: أدق من خصومك`,
+      detail: `دقتك ${Math.round(lead.mine)}% وخصومك ${Math.round(lead.theirs)}% في نفس المباريات. ${grow.tip}`,
+      actionLabel: grow.action,
+      route: grow.route,
+      blockKind: grow.blockKind,
+      skillId: id,
+    };
+  } else if (strongSkill && strongSkill.id !== weakness?.skillId) {
     const grow = SKILL_GROW[strongSkill.id];
     let detail = grow.tip;
     if (strongSkill.id === 'openings' && bestOpening) {
@@ -337,7 +431,7 @@ export function buildCoachReport({ profile, games, cards, logs = [], progress, e
   }));
 
   const trainableMotif = topMotif && isTacticMotif(topMotif.motif) ? topMotif.motif : undefined;
-  const baseHints = buildStepHints(cycleSchedule, currentStep, weakness, strength, trainableMotif, hangingAlert);
+  const baseHints = buildStepHints(cycleSchedule, currentStep, weakness, strength, trainableMotif, hangingAlert, leak === 'threat');
 
   return {
     analysedGames: analysed.length,
@@ -349,6 +443,7 @@ export function buildCoachReport({ profile, games, cards, logs = [], progress, e
     completedSessions,
     skills,
     insights,
+    compared,
     weakness,
     strength,
     bestOpening,
@@ -378,6 +473,7 @@ function buildStepHints(
   strength: CoachFocusItem | null,
   tacticMotif: Motif | undefined,
   hangingAlert: boolean,
+  threatFocus: boolean | undefined,
 ): AdaptiveHints {
   const safeIdx = ((stepIndex % 7) + 7) % 7;
   const slot = schedule[safeIdx];
@@ -400,6 +496,7 @@ function buildStepHints(
     extraKind,
     tacticMotif,
     hangingAlert,
+    threatFocus,
     reason,
   };
 }
@@ -415,5 +512,6 @@ export function adaptiveForStep(report: CoachReport, stepIndex: number): Adaptiv
     report.strength,
     report.adaptive.tacticMotif,
     report.adaptive.hangingAlert,
+    report.adaptive.threatFocus,
   );
 }

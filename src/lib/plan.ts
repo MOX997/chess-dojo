@@ -8,7 +8,7 @@ import { isTacticMotif, MOTIF_AR } from '@/coach/motifs';
 import { MASTER_GAMES } from '@/data/masterGames';
 import { STRATEGY_LESSONS } from '@/data/strategy';
 import { db, type BlockKind, type GameRecord, type SessionMode } from '@/db/dojoDb';
-import { visualizationInWaiting } from './calculation';
+import { threatInWaiting, visualizationInWaiting } from './calculation';
 import { fenAfter, sideOf, START_FEN, turnOf, type Side } from './chessUtils';
 import type { AdaptiveHints } from './coachReport';
 import { dueEndgames, ENDGAMES, endgameProgress, positionKeyOf, type EndgameDrill } from './endgames';
@@ -90,6 +90,13 @@ export async function blockTarget(kind: BlockKind, adaptive: AdaptiveHints | und
       };
     }
     if (kind === 'calculation') {
+      const threat = adaptive?.threatFocus ? await threatInWaiting(profile.tacticsRating) : null;
+      if (threat)
+        return {
+          route: `/calculation?tab=candidates&focus=threat&puzzle=${encodeURIComponent(threat.puzzle.id)}`,
+          detail: 'قطعتك مهددة: قارن الحلول واختر الأفضل',
+          board: { fen: threat.fen, side: sideOf(turnOf(threat.fen)) },
+        };
       const task = await visualizationInWaiting(profile.rating, profile.tacticsRating);
       return {
         route: task ? `/calculation?puzzle=${encodeURIComponent(task.puzzle.id)}` : '/calculation',

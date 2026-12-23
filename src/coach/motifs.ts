@@ -35,7 +35,7 @@ export const TACTIC_MOTIFS = [
 export type TacticMotif = (typeof TACTIC_MOTIFS)[number];
 
 /** Reasons that are not tactics but still explain a mistake. */
-export type Motif = TacticMotif | 'mate' | 'kingSafety' | 'development' | 'earlyQueen' | 'opposition' | 'passedPawn' | 'positional';
+export type Motif = TacticMotif | 'mate' | 'kingSafety' | 'development' | 'earlyQueen' | 'opposition' | 'passedPawn' | 'threat' | 'positional';
 
 export const MOTIF_AR: Record<Motif, string> = {
   fork: 'الشوكة',
@@ -56,6 +56,7 @@ export const MOTIF_AR: Record<Motif, string> = {
   earlyQueen: 'خروج الوزير مبكرًا',
   opposition: 'المواجهة',
   passedPawn: 'البيدق الحر',
+  threat: 'الرد على التهديد',
   positional: 'فهم الوضع',
 };
 
@@ -79,6 +80,7 @@ export const MOTIF_HINT: Record<Motif, string> = {
   earlyQueen: 'الوزير هدف سهل في الافتتاح. طوّر القطع الخفيفة أولًا.',
   opposition: 'فكّر في المربعات بين الملكين: من عليه الدور ومن يملك المواجهة؟',
   passedPawn: 'البيدق الحر يحتاج إلى دعم الملك أو القلعة قبل أن يتقدم.',
+  threat: 'قطعتك مهددة. قارن ثلاثة حلول قبل أن تلعب: تهرب، أو تحمي، أو تهدد ما هو أغلى.',
   positional: 'ما أضعف قطعة عندك؟ ابحث عن نقلة تحسّنها أو توقف خطة الخصم.',
 };
 

@@ -1,4 +1,4 @@
-import { Check, ChevronLeft, Clock, Download, Layers, LoaderCircle, Sparkles, Target, TrendingUp } from 'lucide-react';
+import { Check, ChevronLeft, Clock, Download, Layers, LoaderCircle, Sparkles, Target, TrendingUp, Trophy } from 'lucide-react';
 import { Link, useNavigate } from 'react-router';
 import { countNoun } from '@/coach/arabic';
 import { Button, Card, cx, ProgressBar } from '@/components/ui';
@@ -26,7 +26,7 @@ export function CoachReportCard({
   const paceNote =
     report.excludedFastGames > 0
       ? report.analysedGames > 0
-        ? `تم استبعاد ${countNoun(report.excludedFastGames, 'مباراة سريعة واحدة', 'مباراتين سريعتين', 'مباريات سريعة', 'مباراة سريعة')} (3 دقائق/بولت) تلقائيًا — تشخيصك مبني على مبارياتك الهادئة فقط لدقة 100%.`
+        ? `تم استبعاد ${countNoun(report.excludedFastGames, 'مباراة سريعة واحدة', 'مباراتين سريعتين', 'مباريات سريعة', 'مباراة سريعة')} (3 دقائق/بولت) تلقائيًا — تشخيصك مبني على مبارياتك الهادئة فقط.`
         : `تم استبعاد ${countNoun(report.excludedFastGames, 'مباراة سريعة واحدة', 'مباراتين سريعتين', 'مباريات سريعة', 'مباراة سريعة')} (3 دقائق/بولت) حتى لا تعطيك تشخيصًا خاطئًا. العب 3 مباريات 10+0 أو 10+5 (هنا أو على Chess.com) ليظهر تقريرك الدقيق.`
       : null;
 
@@ -206,6 +206,16 @@ export function CoachReportCard({
           )}
         </div>
       </div>
+
+      {/* The third fact: good positions that got away. */}
+      {report.compared.winning - report.compared.converted >= 3 && (
+        <p className="mt-3 flex items-start gap-2 rounded-xl bg-black/20 px-3 py-2.5 text-sm leading-relaxed text-soft">
+          <Trophy size={17} className="mt-0.5 shrink-0 text-gold" aria-hidden />
+          <span>
+            كنت أفضل بوضوح في {countNoun(report.compared.winning, 'مباراة واحدة', 'مباراتين', 'مباريات', 'مباراة')} من {report.compared.games}، وكسبت منها {report.compared.converted || 'صفرًا'}. وأنت متقدم العب أبطأ: بادل القطع واسأل ماذا يهدد الخصم.
+          </span>
+        </p>
+      )}
 
       {paceNote && (
         <p className="mt-3 flex items-start gap-2 rounded-xl bg-black/20 px-3 py-2 text-xs leading-relaxed text-soft">
