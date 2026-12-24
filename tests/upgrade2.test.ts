@@ -26,13 +26,15 @@ describe('strategy lessons (1000-2200)', () => {
       expect(demo.steps.length, `${l.id} demo legal moves`).toBe(expectedSteps);
       expect(demo.steps.length, `${l.id} demo says count`).toBe(l.demo.says.length);
 
-      // Quiz
-      expect(turnOf(l.quiz.fen), `${l.id} quiz turn`).toBe(l.quiz.side);
-      const qChess = new Chess(l.quiz.fen);
-      for (const uci of l.quiz.solution) expect(moveUci(qChess, uci), `${l.id} quiz ${uci}`).not.toBeNull();
-      for (const alt of l.quiz.accept ?? []) {
-        const altChess = new Chess(l.quiz.fen);
-        expect(moveUci(altChess, alt), `${l.id} quiz alt ${alt}`).not.toBeNull();
+      // Quiz & extraQuizzes
+      for (const [qi, q] of [l.quiz, ...(l.extraQuizzes ?? [])].entries()) {
+        expect(turnOf(q.fen), `${l.id} quiz#${qi} turn`).toBe(q.side);
+        const qChess = new Chess(q.fen);
+        for (const uci of q.solution) expect(moveUci(qChess, uci), `${l.id} quiz#${qi} ${uci}`).not.toBeNull();
+        for (const alt of q.accept ?? []) {
+          const altChess = new Chess(q.fen);
+          expect(moveUci(altChess, alt), `${l.id} quiz#${qi} alt ${alt}`).not.toBeNull();
+        }
       }
 
       // Sparring
@@ -45,7 +47,12 @@ describe('strategy lessons (1000-2200)', () => {
   it('teach on real positions: full armies, fair games, and no example that ends in mate', () => {
     const VALUE = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 } as const;
     for (const l of STRATEGY_LESSONS) {
-      for (const [part, fen] of [['demo', l.demo.fen], ['quiz', l.quiz.fen], ['sparring', l.sparring.fen]] as const) {
+      for (const [part, fen] of [
+        ['demo', l.demo.fen],
+        ['quiz', l.quiz.fen],
+        ...(l.extraQuizzes ?? []).map((q, i) => [`extraQuiz#${i}`, q.fen] as const),
+        ['sparring', l.sparring.fen],
+      ] as const) {
         const pieces = new Chess(fen).board().flat().filter((p) => p !== null);
         for (const color of ['w', 'b'] as const) expect(pieces.filter((p) => p.color === color && p.type === 'p').length, `${l.id} ${part} pawns`).toBeLessThanOrEqual(8);
         const gap = pieces.reduce((n, p) => n + VALUE[p.type] * (p.color === 'w' ? 1 : -1), 0);

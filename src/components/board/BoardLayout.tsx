@@ -54,7 +54,7 @@ export function BoardLayout({
         !top && !bottom && 'no-players',
       )}
     >
-      <div className={`flex w-full flex-col items-center lg:w-auto ${evalBar ? 'lg:pl-9' : ''}`}>
+      <div className={`flex w-full flex-col items-center lg:sticky lg:top-5 lg:w-auto ${evalBar ? 'lg:pl-9' : ''}`}>
         {phoneTop && <div className="board-bar-glass w-(--board) px-2 py-1 lg:hidden">{phoneTop}</div>}
         {top && <div className="board-bar-glass w-(--board) px-2 py-1.5">{top}</div>}
         {evalStrip && <div className="w-(--board) lg:hidden">{evalStrip}</div>}
@@ -66,7 +66,7 @@ export function BoardLayout({
         {toolbar && <div className="board-bar-glass w-(--board) px-1">{toolbar}</div>}
         {below}
       </div>
-      {side && <aside className="w-full max-w-[500px] px-3 pb-4 lg:sticky lg:top-5 lg:w-(--side) lg:max-w-none lg:px-0">{side}</aside>}
+      {side && <aside className="w-full max-w-[500px] px-3 pb-4 lg:w-(--side) lg:max-w-none lg:px-0">{side}</aside>}
     </div>
   );
 }

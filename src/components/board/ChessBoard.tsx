@@ -139,6 +139,7 @@ export function ChessBoard({
   const queueRef = useRef<Premove[]>([]);
   const [promotion, setPromotion] = useState<{ from: Square; to: Square; color: Side; premove: boolean } | null>(null);
   const interactive = movable !== null;
+  const lockTouch = interactive || Boolean(onMove) || Boolean(pen) || Boolean(onSquareTap);
   const boardFx = settings.interactiveBoard || Boolean(theme.interactive);
   const pieceFx = settings.interactivePieces || settings.pieceSet === 'neon';
 
@@ -178,8 +179,8 @@ export function ChessBoard({
   const dests = useMemo<Dests>(() => (canMoveNow && position.chess ? legalDests(position.chess) : new Map()), [canMoveNow, position]);
 
   /* The latest props, for callbacks that chessground keeps for its whole life. */
-  const live = useRef({ onMove, onDraw, fen, position, moverSide, settings, premoves });
-  live.current = { onMove, onDraw, fen, position, moverSide, settings, premoves };
+  const live = useRef({ onMove, onDraw, fen, position, moverSide, settings, premoves, lockTouch });
+  live.current = { onMove, onDraw, fen, position, moverSide, settings, premoves, lockTouch };
 
   const lastFrom = lastMove?.[0];
   const lastTo = lastMove?.[1];
@@ -424,6 +425,10 @@ export function ChessBoard({
       if (!start || !t) return;
       if (Math.hypot(t.clientX - start[0], t.clientY - start[1]) > 10) el.classList.add('touch-lift');
     };
+    const onBoardTouchMove = (e: TouchEvent) => {
+      // Stop Android WebView / mobile browsers from scrolling the page while dragging or touching a playable board.
+      if (live.current.lockTouch && e.touches.length === 1 && e.cancelable) e.preventDefault();
+    };
     const onEnd = () => {
       start = null;
       el.classList.remove('touch-lift');
@@ -434,12 +439,14 @@ export function ChessBoard({
       if (cg.current?.state.draggable.current) cg.current.cancelMove();
     };
     el.addEventListener('touchstart', onStart, { capture: true, passive: true });
+    el.addEventListener('touchmove', onBoardTouchMove, { passive: false });
     el.addEventListener('mousedown', refreshBounds, { capture: true, passive: true });
     window.addEventListener('touchmove', onMoveTouch, { passive: true });
     window.addEventListener('touchend', onEnd, { passive: true });
     window.addEventListener('touchcancel', onCancel, { passive: true });
     return () => {
       el.removeEventListener('touchstart', onStart, true);
+      el.removeEventListener('touchmove', onBoardTouchMove);
       el.removeEventListener('mousedown', refreshBounds, true);
       window.removeEventListener('touchmove', onMoveTouch);
       window.removeEventListener('touchend', onEnd);
@@ -506,7 +513,7 @@ export function ChessBoard({
       ref={root}
       role="group"
       aria-label={label}
-      className={`dojo-board ${interactive || pen || onSquareTap ? '' : 'passive'} ${settings.legalDots ? '' : 'no-dots'} ${boardFx ? 'interactive-board' : ''} ${pieceFx ? 'interactive-pieces' : ''} ${theme.interactive ? 'board-themed-glow' : ''} ${theme.darkSquares ? 'dark-squares' : ''} ${className ?? ''}`}
+      className={`dojo-board ${lockTouch ? '' : 'passive'} ${settings.legalDots ? '' : 'no-dots'} ${boardFx ? 'interactive-board' : ''} ${pieceFx ? 'interactive-pieces' : ''} ${theme.interactive ? 'board-themed-glow' : ''} ${theme.darkSquares ? 'dark-squares' : ''} ${className ?? ''}`}
       style={{
         ['--last-move' as string]: theme.lastMove,
         ['--board-glow' as string]: glow.rgba,
@@ -522,7 +529,7 @@ export function ChessBoard({
       {showCoords && <BoardCoordinates orientation={orientation} theme={theme} opacity={coordinatesOpacity} />}
       <div ref={host} className="cg-wrap" />
       {boardFx && !hidePieces && (
-        <BoardEffects containerRef={root} fen={fen} orientation={orientation} lastMove={lastMove} glow={glow} showCheck={showCheck} />
+        <BoardEffects containerRef={root} fen={fen} orientation={orientation} lastMove={lastMove} glow={glow} showCheck={showCheck} interactive={interactive} />
       )}
       {badge && <BoardBadge {...badge} orientation={orientation} />}
       {pen && <div className="absolute inset-0 z-20 cursor-crosshair touch-none" {...penHandlers} />}

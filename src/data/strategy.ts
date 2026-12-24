@@ -2,6 +2,16 @@ import type { Color } from '@/lib/chessUtils';
 
 export type StrategyArrow = readonly [from: string, to: string | null, color: 'green' | 'red' | 'blue' | 'gold'];
 
+export interface StrategyQuiz {
+  fen: string;
+  side: Color;
+  /** UCI move sequence (odd length: user move, reply, user move... or single strategic move). */
+  solution: readonly string[];
+  accept?: readonly string[];
+  prompt: string;
+  why: string;
+}
+
 export interface StrategyLesson {
   id: string;
   tier: 1 | 2 | 3;
@@ -19,15 +29,9 @@ export interface StrategyLesson {
     says: readonly string[];
     arrows?: readonly StrategyArrow[];
   };
-  quiz: {
-    fen: string;
-    side: Color;
-    /** UCI move sequence (odd length: user move, reply, user move... or single strategic move). */
-    solution: readonly string[];
-    accept?: readonly string[];
-    prompt: string;
-    why: string;
-  };
+  quiz: StrategyQuiz;
+  /** Additional Stockfish-verified quizzes so key middlegame concepts are practiced across multiple real patterns. */
+  extraQuizzes?: readonly StrategyQuiz[];
   sparring: {
     fen: string;
     side: Color;
@@ -83,6 +87,25 @@ export const STRATEGY_LESSONS: readonly StrategyLesson[] = [
       prompt: 'أنهيت الافتتاح وبيّتّ وقلعتك على {{e1}}، بينما ملك الأسود ما زال في المركز ({{e8}}). أين وكيف تبدأ الهجوم الآن؟',
       why: '{{d4}}! عندما يبقى ملك الخصم في المركز تفتح الوسط فورًا لتصل قلعتك وفيلك ووزيرك إليه قبل أن يبيّت.',
     },
+    extraQuizzes: [
+      {
+        // Sicilian Dragon Yugoslav Attack (opposite-side castling): Stockfish #1 is h4! (+2.03), Kb1 & g4 also strong
+        fen: 'r2q1rk1/pp1bppbp/2np1np1/8/3NP3/1BN1BP2/PPPQ2PP/2KR3R w - - 1 11',
+        side: 'w',
+        solution: ['h2h4'],
+        accept: ['c1b1', 'g2g4'],
+        prompt: 'التبييت عكسي (ملكك في {{c1}} وملكه في {{g8}}). كيف تبدأ الهجوم الصحيح على جناح ملكه الآن؟',
+        why: '{{h4}}! في التبييت العكسي تطلق عاصفة البيادق لفتح عمود {{h}} نحو ملكه (كما تُعدّ {{Kb1}} الوقائية و{{g4}} نقلتين قويتين أيضًا).',
+      },
+      {
+        // Classic Greek Gift (same-side castling, no Nf6 defender): Stockfish #1 by +270cp is Bxh7+! Kxh7 Ng5+ Kg8 Qh5!
+        fen: 'r1bq1rk1/1p1n1ppp/p1n1p3/3pP3/1b1P4/2NB1N2/PPP2PPP/R1BQ1RK1 w - - 0 10',
+        side: 'w',
+        solution: ['d3h7', 'g8h7', 'f3g5', 'h7g8', 'd1h5'],
+        prompt: 'التبييت متماثل، لكن ملك الأسود بلا حصان مدافع على {{f6}} ومعك 3 قطع مصوّبة على جناح الملك ({{Bd3}} و{{Nf3}} و{{Qd1}}). ما التضحية الشهيرة التي تبدأ الهجوم القاتل؟',
+        why: '{{Bxh7+!}} (تضحية الهدية اليونانية): بعد {{Kxh7 Ng5+ Kg8 Qh5}} تجتمع 3 قطع على ملكه بلا دفاع كافٍ.',
+      },
+    ],
     sparring: {
       fen: '2rq1rk1/pp1bppbp/3p1np1/4n3/3NP3/1BN1BP2/PPPQ2PP/2KR3R w - - 9 12',
       side: 'w',
@@ -128,6 +151,16 @@ export const STRATEGY_LESSONS: readonly StrategyLesson[] = [
       prompt: 'الوضع هادئ وبلا تكتيك فوري. أي قطعة سوداء لم تشارك بعد؟ طوّرها إلى المربع الذي تتحدى منه فيل {{c4}} القوي.',
       why: '{{Be6}} يُخرج آخر قطعة خفيفة نائمة، ويعرض التبديل على أقوى فيل عند الأبيض على القطر {{a2–g8}}، ويُخلي {{c8}} لإحدى القلعتين.',
     },
+    extraQuizzes: [
+      {
+        // Classic Italian Giuoco Pianissimo: Stockfish #1 is Nbd2! (+0.90) starting Nb1-d2-f1-g3
+        fen: 'r1bq1rk1/ppp2ppp/2np1n2/2b1p3/4P3/1BPP1N1P/PP3PP1/RNBQR1K1 w - - 0 9',
+        side: 'w',
+        solution: ['b1d2'],
+        prompt: 'بيّتّ وأحضرت قلعتك لـ{{e1}}، لكن ما أسوأ قطعة نائمة في معسكرك الآن؟ ابدأ رحلتها نحو جناح الملك.',
+        why: '{{Nbd2}}! تُوقظ الحصان النائم على {{b1}} وتبدأ المسار الذهبي {{Nb1-d2-f1-g3}} نحو جناح الملك.',
+      },
+    ],
     sparring: {
       fen: 'r1bq1rk1/ppp2ppp/2np1n2/2b1p3/2B1P3/2PP1N2/PP3PPP/RNBQ1RK1 w - - 0 7',
       side: 'w',
@@ -178,6 +211,16 @@ export const STRATEGY_LESSONS: readonly StrategyLesson[] = [
       prompt: 'بدّلت {{c5}} على {{d4}}، وما زالت سلسلة {{d4–e5}} تضيّق عليك. أي كسر يضرب رأس السلسلة الآن؟',
       why: '{{f6}} يهاجم رأس السلسلة على {{e5}}: بعد {{exf6 Nxf6}} تتنفس قطع الأسود ويُفتح عمود {{f}} لقلعته. بيدق {{e6}} يصبح هدفًا، وهذا ثمن مقبول مقابل النشاط.',
     },
+    extraQuizzes: [
+      {
+        // Classic QGD central e4 break: Stockfish #1 is e4! (+0.53)
+        fen: 'r1b2rk1/pp1n1ppp/2pbpn2/q2p4/2PP4/2NBPN2/PP3PPP/R1BQ1RK1 w - - 2 9',
+        side: 'w',
+        solution: ['e3e4'],
+        prompt: 'قطعك كلها مطوّرة وملكك آمن على {{g1}}. ما كسر البيدق المركزي الذي يفتح القطر لفيل {{c1}} ويضغط على وسط الأسود؟',
+        why: '{{e4}}! هو كسر البيدق الذهبي في وسط المباراة: يفتح الطريق لفيل {{c1}} ويستغل تفوّقك في التطوير لفتح الخطوط.',
+      },
+    ],
     sparring: {
       fen: 'r1bq1rk1/pp2bppp/2n1pn2/2pp4/3P4/2PBPN2/PP1N1PPP/R1BQ1RK1 b - - 0 8',
       side: 'b',
@@ -397,6 +440,16 @@ export const STRATEGY_LESSONS: readonly StrategyLesson[] = [
       prompt: 'أنت متقدم بوزير كامل، لكن انتبه للصف الأخير! التبادل الصحيح الآن يحسم المباراة فورًا.',
       why: '{{Rxe8#}} ليست مجرد تبديل: إنها كش مات على الصف الأخير! وحتى في الأوضاع العادية، تبديل القلاع وأنت متقدم بالمادة يقتل فرص الخصم.',
     },
+    extraQuizzes: [
+      {
+        // Up a clean pawn, offer queen trade Qe3! (Stockfish #1 by +32cp: +2.01)
+        fen: '3r2k1/pp3ppp/2p1q3/8/3P4/P1P2Q2/1P3PPP/3R2K1 w - - 0 22',
+        side: 'w',
+        solution: ['f3e3'],
+        prompt: 'أنت متقدم ببيدق نظيف، لكن وزير الأسود نشط في الوسط. كيف تطبّق قاعدة التبادل لتحويل تفوّقك إلى فوز هادئ؟',
+        why: '{{Qe3}}! يعرض تبادل الوزراء وأنت متقدم بالمادة؛ إذا بدّل تدخل نهاية قلعة رابحة ببيدق زائد، وإذا هرب تكسب عمود {{e}} ومبادرة كاملة.',
+      },
+    ],
     sparring: {
       fen: 'r4rk1/pp1bq1pp/2p1p3/3pNp2/3P4/2P1P3/PP2QPPP/R4RK1 w - - 0 16',
       side: 'w',

@@ -1,17 +1,19 @@
+import { Chess } from 'chess.js';
 import { ArrowLeft, Bot, Check, ChevronLeft, ChevronRight, Compass, Eye, Lightbulb, Play, RotateCcw, Sparkles, TriangleAlert } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams } from 'react-router';
 import { BoardLayout } from '@/components/board/BoardLayout';
-import { ChessBoard, type BoardArrow } from '@/components/board/ChessBoard';
+import { ChessBoard, type BoardArrow, type BoardMove, type ChessBoardHandle } from '@/components/board/ChessBoard';
 import { MiniBoard } from '@/components/board/MiniBoard';
 import { MoveNav } from '@/components/board/MoveList';
 import { CoachText } from '@/components/coach/CoachText';
 import { PAGE_COLOR } from '@/components/layout/icons';
 import { colorWash, Ring } from '@/components/openings/parts';
 import { Solver, type SolverTask } from '@/components/tactics/Solver';
-import { Button, Card, Chip, cx, IconButton, PageTitle, Segmented } from '@/components/ui';
+import { Button, Card, Chip, cx, IconButton, PageTitle, ProgressBar, Segmented } from '@/components/ui';
 import { STRATEGY_LESSONS, type StrategyLesson } from '@/data/strategy';
-import { sideOf } from '@/lib/chessUtils';
+import { sideOf, tryMove } from '@/lib/chessUtils';
+import { haptic } from '@/lib/deviceUtils';
 import { useBoardKeys } from '@/lib/hooks';
 import { useTrainingTimer } from '@/lib/session';
 import { playSound, soundForSan } from '@/lib/soundManager';
@@ -42,7 +44,7 @@ function Shelf() {
 
   return (
     <div className="mx-auto w-full max-w-6xl p-4 lg:p-6">
-      <PageTitle title="الاستراتيجية ووسط المباراة" subtitle="كيف تضع خطة بعد الافتتاح: كسر البيادق، المربعات القوية، الوقاية، وتحويل الأفضلية" />
+      <PageTitle title="الاستراتيجية ووسط المباراة" subtitle="كيف تضع خطة بعد الافتتاح: الهجوم، كسر البيادق، المربعات القوية، الوقاية، وتحويل الأفضلية" />
 
       <section className="card relative overflow-hidden" style={colorWash(COLOR, 30)}>
         <div className="flex items-stretch gap-4 p-4 sm:gap-5 lg:p-5">
@@ -131,23 +133,87 @@ function Shelf() {
   );
 }
 
-type Mode = 'idea' | 'quiz';
+type Mode = 'idea' | 'quiz' | 'spar';
+
+function RulesList({ lesson }: { lesson: StrategyLesson }) {
+  return (
+    <>
+      <ol className="space-y-2 text-[15px] leading-relaxed">
+        {lesson.rules.map((r, i) => (
+          <li key={i} className="flex gap-2.5">
+            <span className="num mt-0.5 grid size-6 shrink-0 place-items-center rounded-full bg-brand/20 text-sm font-extrabold text-brand-hi">{i + 1}</span>
+            <span>
+              <CoachText text={r} />
+            </span>
+          </li>
+        ))}
+      </ol>
+      <p className="mt-3 flex gap-2 rounded-lg bg-danger/18 px-3 py-2 text-sm leading-relaxed">
+        <TriangleAlert size={18} className="mt-0.5 shrink-0 text-danger-hi" aria-hidden />
+        <span>
+          <CoachText text={lesson.trap} />
+        </span>
+      </p>
+    </>
+  );
+}
 
 function LessonView({ lesson }: { lesson: StrategyLesson }) {
   const navigate = useNavigate();
+  const demoBoard = useRef<ChessBoardHandle>(null);
   const [mode, setMode] = useState<Mode>('idea');
   const [step, setStep] = useState(0);
+  const [browsing, setBrowsing] = useState(false);
+  const [nope, setNope] = useState(false);
+  const [quizIdx, setQuizIdx] = useState(0);
   const [quizKey, setQuizKey] = useState(0);
+  const [passedAny, setPassedAny] = useState(false);
+
   const demo = useMemo(() => strategyDemoOf(lesson), [lesson]);
+  const quizzes = useMemo(() => [lesson.quiz, ...(lesson.extraQuizzes ?? [])], [lesson]);
+  const currentQuiz = quizzes[Math.min(quizIdx, quizzes.length - 1)];
+  const nextIdx = STRATEGY_LESSONS.findIndex((l) => l.id === lesson.id) + 1;
+  const nextL = STRATEGY_LESSONS[nextIdx];
   useTrainingTimer('strategy');
+
+  const atEnd = step >= demo.steps.length;
+  const mine = !atEnd && step % 2 === 0;
+
+  /* Auto-play the opponent's demo reply when the user played their own move on the board. */
+  useEffect(() => {
+    if (mode !== 'idea' || atEnd || mine || browsing) return;
+    const timer = setTimeout(() => {
+      playSound(soundForSan(demo.steps[step].san));
+      setStep((s) => Math.min(demo.steps.length, s + 1));
+    }, 680);
+    return () => clearTimeout(timer);
+  }, [mode, step, atEnd, mine, browsing, demo]);
 
   const go = (next: number) => {
     const clamped = Math.max(0, Math.min(demo.steps.length, next));
+    setBrowsing(true);
+    setNope(false);
     if (clamped > step && demo.steps[clamped - 1]) playSound(soundForSan(demo.steps[clamped - 1].san));
     setStep(clamped);
   };
 
   useBoardKeys({ prev: () => go(step - 1), next: () => go(step + 1), first: () => go(0), last: () => go(demo.steps.length) }, mode === 'idea');
+
+  const onDemoMove = (m: BoardMove) => {
+    if (!mine) return demoBoard.current?.reset();
+    const played = tryMove(new Chess(demo.fens[step]), m);
+    if (played?.san === demo.steps[step].san) {
+      playSound(soundForSan(played.san));
+      haptic('move');
+      setNope(false);
+      setBrowsing(false);
+      setStep(step + 1);
+      return;
+    }
+    playSound('illegal');
+    setNope(true);
+    demoBoard.current?.reset();
+  };
 
   const launchSparring = () => {
     const preset: PlayPreset = {
@@ -181,38 +247,48 @@ function LessonView({ lesson }: { lesson: StrategyLesson }) {
     <Segmented<Mode>
       label="مرحلة الدرس"
       value={mode}
-      onChange={setMode}
+      onChange={(nextMode) => {
+        setMode(nextMode);
+        if (nextMode === 'idea') setNope(false);
+      }}
       options={[
-        { value: 'idea', label: '1. الفكرة والمثال' },
-        { value: 'quiz', label: '2. اختبر فهمك' },
+        { value: 'idea', label: '1. المثال' },
+        { value: 'quiz', label: quizzes.length > 1 ? `2. الاختبار (${quizzes.length})` : '2. الاختبار' },
+        { value: 'spar', label: '3. ضد البوت' },
       ]}
     />
   );
 
   const quizTask = useMemo<SolverTask>(
     () => ({
-      key: `${lesson.id}:${quizKey}`,
-      fen: lesson.quiz.fen,
-      solution: [...lesson.quiz.solution],
-      accept: lesson.quiz.accept ? [...lesson.quiz.accept] : undefined,
+      key: `${lesson.id}:${quizIdx}:${quizKey}`,
+      fen: currentQuiz.fen,
+      solution: [...currentQuiz.solution],
+      accept: currentQuiz.accept ? [...currentQuiz.accept] : undefined,
       motifs: ['positional'],
       heading: (
-        <>
-          <Sparkles size={16} className="text-gold" aria-hidden />
-          <span>اختبار الفهم الاستراتيجي</span>
-        </>
+        <div className="flex w-full items-center justify-between gap-2">
+          <span className="inline-flex items-center gap-1.5">
+            <Sparkles size={16} className="text-gold" aria-hidden />
+            <span>اختبار الفهم الاستراتيجي</span>
+          </span>
+          {quizzes.length > 1 && (
+            <span className="num rounded-md bg-white/10 px-2 py-0.5 text-xs font-extrabold text-soft">
+              {quizIdx + 1} / {quizzes.length}
+            </span>
+          )}
+        </div>
       ),
-      prompt: lesson.quiz.prompt,
-      explanation: lesson.quiz.why,
-      hint: lesson.rules[0],
+      prompt: currentQuiz.prompt,
+      explanation: currentQuiz.why,
+      hint: lesson.rules[Math.min(quizIdx, lesson.rules.length - 1)] ?? lesson.rules[0],
     }),
-    [lesson, quizKey],
+    [lesson, currentQuiz, quizIdx, quizKey, quizzes.length],
   );
 
+  /* Stage 2: Focused strategic quizzes (zero conflicting sparring text from a different board!). */
   if (mode === 'quiz') {
-    const nextIdx = STRATEGY_LESSONS.findIndex((l) => l.id === lesson.id) + 1;
-    const nextL = STRATEGY_LESSONS[nextIdx];
-
+    const moreQuizzes = quizIdx < quizzes.length - 1;
     return (
       <Solver
         key={quizTask.key}
@@ -225,38 +301,120 @@ function LessonView({ lesson }: { lesson: StrategyLesson }) {
             {tabs}
           </div>
         }
-        nextLabel={nextL ? `الدرس التالي: ${nextL.title}` : 'كل دروس الاستراتيجية'}
+        nextLabel={moreQuizzes ? `السؤال التالي (${quizIdx + 2} من ${quizzes.length})` : 'انتقل للتطبيق ضد البوت'}
         onResult={(r) => {
-          if (r.score > 0) void recordStrategy(lesson.id, true);
+          const ok = passedAny || r.score > 0;
+          if (r.score > 0) setPassedAny(true);
+          if (!moreQuizzes && ok) void recordStrategy(lesson.id, true);
+          else if (quizzes.length === 1 && r.score > 0) void recordStrategy(lesson.id, true);
         }}
-        onNext={() => (nextL ? navigate(`/strategy/${nextL.id}`) : navigate('/strategy'))}
+        onNext={() => {
+          if (moreQuizzes) {
+            setQuizIdx((i) => i + 1);
+            setQuizKey(0);
+          } else {
+            setMode('spar');
+          }
+        }}
         extra={
-          <Card>
-            <h3 className="font-extrabold">طبّق الخطة في مباراة حقيقية</h3>
-            <p className="mt-1 text-sm leading-relaxed text-soft">
-              <CoachText text={lesson.sparring.goal} />
-            </p>
-            <div className="mt-3 flex flex-wrap gap-2">
-              <Button variant="primary" icon={Bot} className="flex-1" onClick={launchSparring}>
-                طبّق الموقف ضد البوت
-              </Button>
-              <Button icon={RotateCcw} onClick={() => setQuizKey((k) => k + 1)}>
-                أعد السؤال
-              </Button>
-            </div>
-          </Card>
+          <div className="space-y-3">
+            {quizzes.length > 1 && (
+              <Card>
+                <div className="mb-2 flex items-center justify-between text-xs font-bold text-mute">
+                  <span>تقدّمك في اختبار هذا الدرس</span>
+                  <span className="num">
+                    سؤال {quizIdx + 1} من {quizzes.length}
+                  </span>
+                </div>
+                <ProgressBar value={(quizIdx + 1) / quizzes.length} />
+              </Card>
+            )}
+            <Card>
+              <details>
+                <summary className="flex cursor-pointer items-center gap-2 text-sm font-extrabold text-soft hover:text-ink">
+                  <Lightbulb size={16} className="text-gold" aria-hidden />
+                  <span>تذكير بقواعد «{lesson.title}»</span>
+                </summary>
+                <div className="mt-3">
+                  <RulesList lesson={lesson} />
+                </div>
+              </details>
+              <div className="mt-3 flex flex-wrap gap-2 border-t border-white/6 pt-3">
+                <Button size="sm" icon={RotateCcw} onClick={() => setQuizKey((k) => k + 1)}>
+                  أعد هذا السؤال
+                </Button>
+                <Button size="sm" variant="ghost" icon={Bot} className="ms-auto" onClick={() => setMode('spar')}>
+                  التدريب ضد البوت
+                </Button>
+              </div>
+            </Card>
+          </div>
         }
       />
     );
   }
 
-  const arrows: BoardArrow[] =
-    step === 0
-      ? (lesson.demo.arrows ?? []).map(([from, to, color]) => ({ from, to: to ?? undefined, color }))
-      : step < demo.steps.length
-        ? [{ from: demo.steps[step].from, to: demo.steps[step].to, color: 'green' }]
+  /* Stage 3: Dedicated sparring preview — board and goal match 100%! */
+  if (mode === 'spar') {
+    return (
+      <BoardLayout
+        phoneTop={
+          <div className="space-y-2">
+            {title}
+            {tabs}
+          </div>
+        }
+        board={<ChessBoard fen={lesson.sparring.fen} orientation={sideOf(lesson.sparring.side)} />}
+        side={
+          <div className="space-y-3">
+            <div className="hidden space-y-2 lg:block">
+              {title}
+              {tabs}
+            </div>
+            <Card>
+              <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-brand-hi">
+                <Bot size={15} aria-hidden /> تطبيق عملي في وسط المباراة
+              </span>
+              <h2 className="mt-1 text-lg font-black">{lesson.sparring.title}</h2>
+              <p className="mt-1.5 text-[15px] leading-relaxed text-soft">
+                <CoachText text={lesson.sparring.goal} />
+              </p>
+              <Button variant="primary" size="lg" block icon={Play} className="mt-4" onClick={launchSparring}>
+                ابدأ المباراة ضد البوت الآن
+              </Button>
+              {nextL && (
+                <Button block variant="soft" icon={ArrowLeft} className="mt-2" onClick={() => navigate(`/strategy/${nextL.id}`)}>
+                  الدرس التالي: {nextL.title}
+                </Button>
+              )}
+            </Card>
+            <Card title="تذكّر أثناء اللعب" icon={Lightbulb}>
+              <RulesList lesson={lesson} />
+            </Card>
+          </div>
+        }
+      />
+    );
+  }
+
+  /* Stage 1: Interactive guided walkthrough — drag the highlighted move OR step with buttons. */
+  const nextStep = !atEnd ? demo.steps[step] : null;
+  const arrows: BoardArrow[] = atEnd
+    ? []
+    : mine && nextStep
+      ? [
+          { from: nextStep.from, to: nextStep.to, color: 'green' },
+          ...(step === 0
+            ? (lesson.demo.arrows ?? [])
+                .filter(([from, to]) => !(from === nextStep.from && to === nextStep.to))
+                .map(([from, to, color]) => ({ from, to: to ?? undefined, color }))
+            : []),
+        ]
+      : browsing && nextStep
+        ? [{ from: nextStep.from, to: nextStep.to, color: 'blue' }]
         : [];
   const last = step > 0 ? demo.steps[step - 1] : null;
+  const opponentRecap = step > 0 && mine ? lesson.demo.says[step - 1] : null;
 
   return (
     <BoardLayout
@@ -268,9 +426,12 @@ function LessonView({ lesson }: { lesson: StrategyLesson }) {
       }
       board={
         <ChessBoard
+          ref={demoBoard}
           fen={demo.fens[step]}
           orientation={sideOf(lesson.demo.side)}
           lastMove={last ? [last.from, last.to] : null}
+          movable={mine ? sideOf(lesson.demo.side) : null}
+          onMove={onDemoMove}
           arrows={arrows}
         />
       }
@@ -295,20 +456,58 @@ function LessonView({ lesson }: { lesson: StrategyLesson }) {
                 <Eye size={20} aria-hidden />
               </span>
               <div className="min-w-0 flex-1">
-                <h2 className="text-sm font-bold text-mute">{step === 0 ? 'شاهد الخطة خطوة بخطوة' : `النقلة ${step}: ${last?.san ?? ''}`}</h2>
+                <h2 className="text-sm font-bold text-mute">
+                  <CoachText
+                    text={
+                      atEnd
+                        ? `اكتمل المثال (${last?.san ? `{{${last.san}}}` : ''})`
+                        : mine && nextStep
+                          ? `العب {{${nextStep.san}}} على الرقعة`
+                          : browsing && nextStep
+                            ? `نقلة الخصم: {{${nextStep.san}}}`
+                            : 'الخصم يرد…'
+                    }
+                  />
+                </h2>
+                {opponentRecap && last && (
+                  <p className="mt-1 text-xs leading-relaxed text-mute">
+                    <CoachText text={`رد الخصم {{${last.san}}}: ${opponentRecap}`} />
+                  </p>
+                )}
                 <p className="mt-1 text-[15px] leading-relaxed font-semibold">
-                  <CoachText text={step === 0 ? lesson.summary : (lesson.demo.says[step - 1] ?? lesson.summary)} />
+                  <CoachText
+                    text={
+                      atEnd
+                        ? (lesson.demo.says[demo.steps.length - 1] ?? lesson.summary)
+                        : (lesson.demo.says[step] ?? lesson.summary)
+                    }
+                  />
                 </p>
+                {nope && (
+                  <p className="mt-1.5 text-sm font-bold text-gold">
+                    اتبع السهم الأخضر على الرقعة لتطبيق الخطة (أو جرّب بحرية في «3. ضد البوت»).
+                  </p>
+                )}
               </div>
             </div>
             <div className="mt-3 flex gap-2">
-              {step < demo.steps.length ? (
-                <Button variant="primary" className="flex-1" icon={ChevronLeft} onClick={() => go(step + 1)}>
-                  النقلة التالية في المثال
+              {!atEnd ? (
+                <Button
+                  variant="primary"
+                  className="flex-1"
+                  icon={ChevronLeft}
+                  onClick={() => {
+                    setBrowsing(false);
+                    setNope(false);
+                    if (demo.steps[step]) playSound(soundForSan(demo.steps[step].san));
+                    setStep((s) => Math.min(demo.steps.length, s + 1));
+                  }}
+                >
+                  {mine && nextStep ? `نفّذ ${nextStep.san} تلقائيًا` : 'النقلة التالية'}
                 </Button>
               ) : (
                 <Button variant="primary" className="flex-1" icon={ArrowLeft} onClick={() => setMode('quiz')}>
-                  انتقل إلى الاختبار
+                  انتقل إلى الاختبار ({quizzes.length})
                 </Button>
               )}
               {step > 0 && <IconButton icon={RotateCcw} label="من البداية" onClick={() => go(0)} className="bg-raised" />}
@@ -316,32 +515,7 @@ function LessonView({ lesson }: { lesson: StrategyLesson }) {
           </Card>
 
           <Card title="كيف تطبقها على الرقعة؟" icon={Lightbulb}>
-            <ol className="space-y-2 text-[15px] leading-relaxed">
-              {lesson.rules.map((r, i) => (
-                <li key={i} className="flex gap-2.5">
-                  <span className="num mt-0.5 grid size-6 shrink-0 place-items-center rounded-full bg-brand/20 text-sm font-extrabold text-brand-hi">{i + 1}</span>
-                  <span>
-                    <CoachText text={r} />
-                  </span>
-                </li>
-              ))}
-            </ol>
-            <p className="mt-3 flex gap-2 rounded-lg bg-danger/18 px-3 py-2 text-sm leading-relaxed">
-              <TriangleAlert size={18} className="mt-0.5 shrink-0 text-danger-hi" aria-hidden />
-              <span>
-                <CoachText text={lesson.trap} />
-              </span>
-            </p>
-          </Card>
-
-          <Card>
-            <h3 className="font-extrabold">تدريب عملي ضد البوت</h3>
-            <p className="mt-1 text-sm text-soft">
-              <CoachText text={lesson.sparring.goal} />
-            </p>
-            <Button block icon={Bot} className="mt-3" onClick={launchSparring}>
-              طبّق هذا الموقف ضد البوت
-            </Button>
+            <RulesList lesson={lesson} />
           </Card>
         </div>
       }

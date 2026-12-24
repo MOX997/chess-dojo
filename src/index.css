@@ -214,7 +214,16 @@
   aspect-ratio: 1;
   direction: ltr;
   touch-action: none;
+  overscroll-behavior: none;
   -webkit-touch-callout: none;
+}
+.dojo-board:not(.passive),
+.dojo-board:not(.passive) .cg-wrap,
+.dojo-board:not(.passive) cg-container,
+.dojo-board:not(.passive) cg-board,
+.dojo-board:not(.passive) square,
+.dojo-board:not(.passive) piece {
+  touch-action: none;
 }
 .dojo-board.passive { touch-action: pan-y; }
 .dojo-board .texture { position: absolute; inset: 0; background-size: 100% 100%; border-radius: inherit; }
@@ -358,6 +367,7 @@
 }
 .board-stage.with-header > * { --used: 20rem; }
 @media (min-width: 1024px) {
+  #scroller { scrollbar-gutter: stable; }
   .board-stage > * { --used: 10rem; --side: 19.5rem; --size: min(calc(100dvh - var(--used)), calc(100cqi - var(--side) - 5rem), 880px); }
   .board-stage.no-players > * { --used: 6.25rem; --size: min(calc(100dvh - var(--used)), calc(100cqi - var(--side) - 2rem), 880px); }
   .board-stage.with-header > * { --used: 15.5rem; }

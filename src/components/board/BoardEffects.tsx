@@ -42,6 +42,7 @@ interface Props {
   lastMove: readonly [string, string] | null;
   glow: GlowPalette;
   showCheck: boolean;
+  interactive?: boolean;
 }
 
 function squareCenter(square: string, size: number, orientation: Side): [number, number] | null {
@@ -81,17 +82,18 @@ const PULSE_MS = 2600;
  * - Dramatic dual-ring capture explosion when a piece is taken
  * - Pulsing crimson-gold corona on the checked King square
  */
-export function BoardEffects({ containerRef, fen, orientation, lastMove, glow, showCheck }: Props) {
+export function BoardEffects({ containerRef, fen, orientation, lastMove, glow, showCheck, interactive = true }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const stateRef = useRef({
     particles: [] as Particle[],
     rings: [] as Ring[],
     beams: [] as Beam[],
-    pointer: { x: 0, y: 0, active: false, down: false, lastSpawn: 0 },
+    pointer: { x: 0, y: 0, active: false, down: false, hover: false, lastSpawn: 0 },
     checkSquare: null as string | null,
     checkSince: 0,
     orientation,
     glow,
+    interactive,
     size: 400,
     running: false,
     raf: 0,
@@ -107,6 +109,13 @@ export function BoardEffects({ containerRef, fen, orientation, lastMove, glow, s
   // Keep latest props available inside the animation loop without restarting it.
   stateRef.current.orientation = orientation;
   stateRef.current.glow = glow;
+  stateRef.current.interactive = interactive;
+  if (!interactive && stateRef.current.pointer.active) {
+    stateRef.current.pointer.active = false;
+    stateRef.current.pointer.down = false;
+    stateRef.current.pointer.hover = false;
+    startLoopRef.current();
+  }
   const checkSquare = useMemo(() => (showCheck ? findCheckedKing(fen) : null), [fen, showCheck]);
   if (stateRef.current.checkSquare !== checkSquare) {
     stateRef.current.checkSquare = checkSquare;
@@ -146,8 +155,8 @@ export function BoardEffects({ containerRef, fen, orientation, lastMove, glow, s
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
 
-      // 1. Live pointer spotlight & crisp illuminated tile border.
-      if (pointer.active) {
+      // 1. Live pointer spotlight & crisp illuminated tile border (only on interactive boards, never ghost-stuck after touch).
+      if (st.interactive && pointer.active && (pointer.down || pointer.hover)) {
         const col = Math.floor(pointer.x / sq);
         const row = Math.floor(pointer.y / sq);
         if (col >= 0 && col < 8 && row >= 0 && row < 8) {
@@ -322,17 +331,21 @@ export function BoardEffects({ containerRef, fen, orientation, lastMove, glow, s
       const box = host.getBoundingClientRect();
       stateRef.current.pointer.x = e.clientX - box.left;
       stateRef.current.pointer.y = e.clientY - box.top;
-      stateRef.current.pointer.active = true;
+      stateRef.current.pointer.hover = e.pointerType === 'mouse';
+      stateRef.current.pointer.active = e.pointerType === 'mouse' || stateRef.current.pointer.down;
     };
 
     const onMove = (e: PointerEvent) => {
+      if (!stateRef.current.interactive) return;
+      if (e.pointerType !== 'mouse' && !stateRef.current.pointer.down) return;
       updatePoint(e);
       spawnTrail(stateRef.current.pointer.x, stateRef.current.pointer.y, stateRef.current.pointer.down);
       startLoop();
     };
     const onDown = (e: PointerEvent) => {
-      updatePoint(e);
+      if (!stateRef.current.interactive) return;
       stateRef.current.pointer.down = true;
+      updatePoint(e);
       const { x, y } = stateRef.current.pointer;
       stateRef.current.rings.push({
         x,
@@ -345,27 +358,18 @@ export function BoardEffects({ containerRef, fen, orientation, lastMove, glow, s
       });
       startLoop();
     };
-    let upTimer: ReturnType<typeof setTimeout> | null = null;
-    const onUp = () => {
+    const onUp = (e: PointerEvent) => {
       stateRef.current.pointer.down = false;
-      startLoop();
-      if (matchMedia('(pointer: coarse)').matches) {
-        if (upTimer) clearTimeout(upTimer);
-        upTimer = setTimeout(() => {
-          upTimer = null;
-          if (stateRef.current.pointer.down) return;
-          stateRef.current.pointer.active = false;
-          startLoop();
-        }, 280);
+      if (e.pointerType !== 'mouse') {
+        stateRef.current.pointer.active = false;
+        stateRef.current.pointer.hover = false;
       }
+      startLoop();
     };
     const onLeave = () => {
-      if (upTimer) {
-        clearTimeout(upTimer);
-        upTimer = null;
-      }
       stateRef.current.pointer.active = false;
       stateRef.current.pointer.down = false;
+      stateRef.current.pointer.hover = false;
       startLoop();
     };
 
@@ -379,7 +383,6 @@ export function BoardEffects({ containerRef, fen, orientation, lastMove, glow, s
     if (stateRef.current.checkSquare) startLoop();
 
     return () => {
-      if (upTimer) clearTimeout(upTimer);
       ro.disconnect();
       host.removeEventListener('pointermove', onMove);
       host.removeEventListener('pointerdown', onDown);
