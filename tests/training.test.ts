@@ -65,7 +65,8 @@ describe('ratings and roadmap', () => {
   it('needs five analysed games before judging accuracy', () => {
     const empty = { profile: { rating: 1200, tacticsRating: 1200 }, games: [], endgames: new Map(), openings: new Map(), bestCoordinates: 0 };
     const gates = gatesFor(empty);
-    expect(gates).toHaveLength(6);
+    expect(gates).toHaveLength(7);
+    expect(gates.map((g) => g.link)).toContain('/strategy');
     // Naming squares is asked of a beginner only.
     expect(gatesFor({ ...empty, profile: { rating: 600, tacticsRating: 600 } }).map((g) => g.link)).toContain('/vision');
     expect(gates.some((g) => g.link === '/vision')).toBe(false);

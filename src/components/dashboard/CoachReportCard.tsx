@@ -15,11 +15,13 @@ export function CoachReportCard({
   showCycle = true,
   selectedStep,
   onSelectStep,
+  onStartStep,
 }: {
   report: CoachReport;
   showCycle?: boolean;
   selectedStep?: number;
   onSelectStep?: (stepIndex: number) => void;
+  onStartStep?: (stepIndex: number) => void;
 }) {
   const navigate = useNavigate();
   const settings = useSettings();
@@ -108,7 +110,7 @@ export function CoachReportCard({
                   type="button"
                   onClick={() => onSelectStep(step.stepIndex)}
                   aria-pressed={active}
-                  title={`${step.stepName}: ${step.label}`}
+                  title={`${step.stepName}: ${step.title}`}
                   className={cx(
                     'flex w-full flex-col items-center rounded-lg px-1 py-1.5 transition-colors',
                     active ? 'bg-raised-hi ring-1 ring-brand/70' : step.done ? 'bg-brand/12 hover:bg-brand/18' : 'bg-white/4 hover:bg-white/10',
@@ -119,7 +121,7 @@ export function CoachReportCard({
               ) : (
                 <div
                   className={cx('flex flex-col items-center rounded-lg px-1 py-1.5', active ? 'bg-raised-hi ring-1 ring-brand/60' : 'bg-white/4')}
-                  title={`${step.stepName}: ${step.label}`}
+                  title={`${step.stepName}: ${step.title}`}
                 >
                   {inner}
                 </div>
@@ -128,8 +130,29 @@ export function CoachReportCard({
           );
         })}
       </ol>
+      {(() => {
+        const picked = report.cycleSchedule[selectedStep ?? report.currentStep] ?? report.cycleSchedule[0];
+        if (!picked) return null;
+        return (
+          <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-white/5 px-3 py-2">
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-1.5 text-xs font-extrabold text-ink">
+                <span className="text-brand-hi">{picked.stepName}</span>
+                <span>·</span>
+                <span>{picked.title}</span>
+              </div>
+              <p className="mt-0.5 text-xs leading-relaxed text-soft">{picked.goal}</p>
+            </div>
+            {onStartStep && (
+              <Button size="sm" variant={picked.current ? 'primary' : 'soft'} onClick={() => onStartStep(picked.stepIndex)}>
+                {picked.current ? 'ابدأ الآن' : `ابدأ ${picked.stepName}`}
+              </Button>
+            )}
+          </div>
+        );
+      })()}
       <p className="mt-2 text-[11px] text-mute">
-        تتقدّم الجلسة التالية فقط عند إنهائك للجلسة الحالية، وعند إتمام الـ 7 جلسات تبدأ دورة جديدة محدّثة تلقائيًا.
+        كل جلسة تبني على ما قبلها، ولا تنتقل للتالية إلا عند إنهاء الحالية — غيابك أيامًا لا يُفوّت أي محور.
       </p>
     </div>
   ) : null;

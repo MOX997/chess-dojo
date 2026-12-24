@@ -42,6 +42,10 @@ export interface CycleStep {
   stepNumber: number;
   /** "جلسة 1" .. "جلسة 7". */
   stepName: string;
+  /** Short clear Arabic mission title for this session. */
+  title: string;
+  /** One-sentence explanation of what this session achieves and why it sits here in the chain. */
+  goal: string;
   tag: 'weakness' | 'core' | 'strength';
   label: string;
   kind: BlockKind;
@@ -64,6 +68,10 @@ export interface AdaptiveHints {
   threatFocus?: boolean;
   /** True on dedicated weakness-repair steps in the 7-session cycle so drills prioritize real game leaks first. */
   isWeaknessSession?: boolean;
+  /** Mission title of the active session in the 7-session sequential chain. */
+  stepTitle?: string;
+  /** Short coaching goal of the active session in the 7-session sequential chain. */
+  stepGoal?: string;
   /** One-line Arabic explanation shown on the session hero. */
   reason: string;
 }
@@ -338,11 +346,14 @@ function pickNextToLearn(
         }
       : null;
 
+  const passedOpenings = [...openings.values()].filter((p) => p.passed).length;
   const candidates = (
     stage.id === 0
       ? [asLesson(), asEndgame(), asOpening()]
       : stage.id === 1
-        ? [weakTacticLesson ? asLesson() : null, asOpening(), asLesson(), asStrategy(), asEndgame()]
+        ? passedOpenings >= 6
+          ? [weakTacticLesson ? asLesson() : null, asStrategy(), asLesson(), asEndgame(), asOpening()]
+          : [weakTacticLesson ? asLesson() : null, asOpening(), asStrategy(), asLesson(), asEndgame()]
         : stage.id === 2
           ? [asStrategy(), asOpening(), asEndgame(), asMaster()]
           : [asMaster(), asEndgame(), asStrategy(), asOpening()]
@@ -536,20 +547,67 @@ export function buildCoachReport({ profile, games, cards, logs = [], progress, e
   const early = needsBoardDrill(profile.rating);
   const fits = (kind: BlockKind): BlockKind => (early && (kind === 'calculation' || kind === 'strategy' || kind === 'masters') ? 'tactics' : kind);
 
-  const rawSteps: { tag: CycleStep['tag']; kind: BlockKind }[] = [
-    { tag: 'weakness', kind: weakClean }, // Session 1: attack #1 weakness fresh
-    { tag: 'core', kind: 'openings' }, // Session 2: openings & lines
-    { tag: 'core', kind: profile.rating >= 1000 ? 'strategy' : 'endgames' }, // Session 3: middlegame strategy / endgames
-    { tag: 'weakness', kind: weakClean === 'strategy' || weakClean === 'endgames' ? 'calculation' : weakClean }, // Session 4: reinforce weakness
-    { tag: 'core', kind: 'endgames' }, // Session 5: endgames SRS
-    { tag: 'strength', kind: strengthKind }, // Session 6: grow your #1 strength into a weapon
-    { tag: 'core', kind: profile.rating >= 1000 ? 'calculation' : 'openings' }, // Session 7: calculation & deep review
+  const rawSteps: { tag: CycleStep['tag']; kind: BlockKind; title: string; goal: string }[] = [
+    {
+      tag: 'weakness',
+      kind: weakClean,
+      title: 'أوقف نزيف النقاط',
+      goal: weakness
+        ? `تبدأ بإصلاح أكبر سبب خسارة في مبارياتك (${weakness.title}) ثم تثبّته بالتكتيك وموقف تطبيقي.`
+        : 'تبدأ بحماية قطعك وإيقاف الأخطاء المباشرة قبل أي شيء، ثم تثبّت ذلك بالتكتيك والتطبيق.',
+    },
+    {
+      tag: 'core',
+      kind: 'openings',
+      title: profile.rating >= 1000 ? 'الافتتاح وخطة ما بعده' : 'تثبيت الافتتاح',
+      goal:
+        profile.rating >= 1000
+          ? 'خط افتتاح واحد + خطة الهجوم ووسط المباراة بعده مباشرة، ثم مباراة تطبيقية من نفس الموقف.'
+          : 'خط افتتاح واحد بالأفكار الأساسية + تكتيك وتطبيق عملي ضد البوت.',
+    },
+    {
+      tag: 'core',
+      kind: profile.rating >= 1000 ? 'strategy' : 'endgames',
+      title: profile.rating >= 1000 ? 'الهجوم ووسط المباراة' : 'أساسيات النهايات',
+      goal:
+        profile.rating >= 1000
+          ? 'كيف تهاجم بعد الافتتاح، تحسين أسوأ قطعة، وكسر البيادق مع تطبيق عملي في وسط المباراة.'
+          : 'إتقان النهايات الأساسية ضد Stockfish لتحويل تفوّقك إلى فوز مضمون.',
+    },
+    {
+      tag: 'weakness',
+      kind: weakClean === 'strategy' || weakClean === 'endgames' ? 'calculation' : weakClean,
+      title: 'حساب أدق وعلاج الضعف',
+      goal: 'ترسيخ علاج نقطة ضعفك وتدريب الحساب والتصوّر الذهني قبل لمس القطعة.',
+    },
+    {
+      tag: 'core',
+      kind: 'endgames',
+      title: 'حسم النهايات العملية',
+      goal: 'تثبيت النهايات الأساسية والمتباعدة ضد Stockfish حتى لا تضيع مباريات كسبانة.',
+    },
+    {
+      tag: 'strength',
+      kind: strengthKind,
+      title: 'طوّر سلاحك الأقوى',
+      goal: strength
+        ? `تنمية نقطة قوتك (${strength.title}) وتحويلها لسلاح حاسم ضد خصوم أعلى منك.`
+        : 'دراسة خطط الأساتذة والحساب الأعمق لرفع سقف لعبك في كل المراحل.',
+    },
+    {
+      tag: 'core',
+      kind: profile.rating >= 1000 ? 'calculation' : 'openings',
+      title: 'الاختبار الشامل للدورة',
+      goal: 'تثبيت كل ما تعلّمته في الدورة: حساب + تكتيك + تطبيق عملي ومراجعة قبل بدء الدورة التالية.',
+    },
   ];
 
   const cycleSchedule: CycleStep[] = rawSteps.map((s, stepIndex) => ({
     stepIndex,
     stepNumber: stepIndex + 1,
     stepName: `جلسة ${stepIndex + 1}`,
+    title: s.title,
+    goal: s.goal,
     tag: s.tag,
     kind: fits(s.kind),
     label: BLOCK_SHORT[fits(s.kind)],
@@ -629,6 +687,8 @@ function buildStepHints(
     hangingAlert,
     threatFocus,
     isWeaknessSession: slot.tag === 'weakness',
+    stepTitle: slot.title,
+    stepGoal: slot.goal,
     reason,
   };
 }

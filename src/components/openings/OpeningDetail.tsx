@@ -1,15 +1,17 @@
-import { Bot, Check, ChevronRight, Crown, Dumbbell, GraduationCap, Lock, LockOpen, Play, Shuffle, Zap } from 'lucide-react';
+import { Bot, Check, ChevronRight, Compass, Crown, Dumbbell, GraduationCap, Lock, LockOpen, Play, Shuffle, Zap } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { MiniBoard } from '@/components/board/MiniBoard';
 import { CoachText } from '@/components/coach/CoachText';
 import { Button, Chip, cx, IconButton, Modal } from '@/components/ui';
+import { STRATEGY_LESSONS } from '@/data/strategy';
 import { sideOf } from '@/lib/chessUtils';
 import { branchPly, dueLines, knownLines, linePosition, lineStatus, movesText, nextLine, portrait, progressOf, summarise, type LineStatus, type Opening, type OpeningLine, type useOpeningProgress } from '@/lib/openings';
 import { contentRating, openContent, useProfile } from '@/lib/settings';
 import { dueLabel, isDue } from '@/lib/srs';
+import { useStrategyProgress } from '@/lib/strategy';
 import { trapsOfOpening, trapsSolved, useTrapProgress } from '@/lib/traps';
-import { accentOf, accentWash, continuePreset, Segments, SideTag, StatusChip } from './parts';
+import { accentOf, accentWash, continuePreset, OPENING_STRATEGY_IDS, Segments, SideTag, StatusChip } from './parts';
 import { TrapList } from './TrapParts';
 
 type Progress = ReturnType<typeof useOpeningProgress>;
@@ -30,7 +32,12 @@ export function OpeningDetail({ opening, progress }: { opening: Opening; progres
   const deep = opening.lines.filter((l) => l.minRating > 0);
   const traps = trapsOfOpening(opening, rating);
   const trapProgress = useTrapProgress();
+  const strategyProgress = useStrategyProgress();
   const deepLocked = deep.some((l) => lineStatus(l, progressOf(progress, l.id), rating) === 'locked');
+  const middlegameLessons = (OPENING_STRATEGY_IDS[opening.id] ?? ['king-attack', 'worst-piece', 'pawn-breaks'])
+    .map((id) => STRATEGY_LESSONS.find((s) => s.id === id))
+    .filter((s): s is (typeof STRATEGY_LESSONS)[number] => Boolean(s));
+  const sparLine = [...opening.lines].reverse().find((l) => progressOf(progress, l.id).passed) ?? opening.lines[0];
 
   const row = (line: OpeningLine, index: number, last: boolean) => (
     <LineRow
@@ -139,6 +146,55 @@ export function OpeningDetail({ opening, progress }: { opening: Opening; progres
           </div>
           <ol>{deep.map((l, i) => row(l, basic.length + i, i === deep.length - 1))}</ol>
         </>
+      )}
+      {middlegameLessons.length > 0 && (
+        <section className="mt-6">
+          <div className="mb-3 flex flex-wrap items-center gap-2.5">
+            <Compass size={20} className="text-brand-hi" aria-hidden />
+            <div className="min-w-0 flex-1">
+              <h2 className="text-lg leading-tight font-extrabold">ماذا تلعب بعد هذا الافتتاح؟</h2>
+              <p className="text-xs text-mute">خطط الهجوم ووسط المباراة المرتبطة مباشرة بهذا الافتتاح</p>
+            </div>
+            {sparLine && (
+              <Button
+                size="sm"
+                variant="primary"
+                icon={Bot}
+                onClick={() => navigate('/play', { state: { preset: continuePreset(opening, sparLine, true) } })}
+              >
+                طبّق الميدل جيم ضد البوت
+              </Button>
+            )}
+          </div>
+          <ul className="grid gap-3 sm:grid-cols-3">
+            {middlegameLessons.map((lesson) => {
+              const done = Boolean(strategyProgress.get(lesson.id));
+              return (
+                <li key={lesson.id}>
+                  <Link
+                    to={`/strategy/${lesson.id}`}
+                    className="card flex h-full gap-3 p-3 transition-[transform,background-color] duration-150 hover:-translate-y-0.5 hover:bg-card-hi"
+                  >
+                    <MiniBoard fen={lesson.demo.fen} orientation={sideOf(lesson.demo.side)} className="w-18 shrink-0 self-start rounded-lg shadow-md ring-1 ring-black/40" />
+                    <div className="flex min-w-0 flex-1 flex-col">
+                      <div className="flex items-start gap-1.5">
+                        <h3 className="min-w-0 flex-1 text-sm leading-snug font-extrabold">{lesson.title}</h3>
+                        {done && (
+                          <Chip tone="brand" className="shrink-0">
+                            <Check size={12} aria-hidden /> تم
+                          </Chip>
+                        )}
+                      </div>
+                      <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-mute">
+                        <CoachText text={lesson.summary} />
+                      </p>
+                    </div>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
       )}
       {traps.length > 0 && (
         <>

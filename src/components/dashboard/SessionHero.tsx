@@ -130,9 +130,8 @@ export function SessionHero({
   const begin = (startAt?: number) => void enterSession(mode, adaptive, isOtherStep, startAt).then((route) => navigate(route));
 
   const stepNum = stepIdx + 1;
-  const heading = isPrevStep
-    ? `الجلسة السابقة (${stepNum} من 7)`
-    : `الجلسة ${stepNum} من 7`;
+  const baseHeading = isPrevStep ? `الجلسة السابقة (${stepNum} من 7)` : `الجلسة ${stepNum} من 7`;
+  const heading = adaptive?.stepTitle ? `${baseHeading} · ${adaptive.stepTitle}` : baseHeading;
 
   const label = isOtherStep
     ? `ابدأ الجلسة ${stepNum}`
@@ -206,12 +205,15 @@ export function SessionHero({
         </div>
       </div>
 
-      {adaptive?.reason && (
-        <div className="mb-3 flex flex-wrap items-center gap-2">
-          <p className="inline-flex items-center gap-1.5 rounded-lg bg-black/25 px-2.5 py-1 text-xs font-bold text-soft">
-            <Sparkles size={13} className="shrink-0 text-gold" aria-hidden />
-            <span>{adaptive.reason}</span>
-          </p>
+      {(adaptive?.reason || adaptive?.stepGoal) && (
+        <div className="mb-3 space-y-1.5">
+          {adaptive.reason && (
+            <p className="inline-flex items-center gap-1.5 rounded-lg bg-black/25 px-2.5 py-1 text-xs font-bold text-soft">
+              <Sparkles size={13} className="shrink-0 text-gold" aria-hidden />
+              <span>{adaptive.reason}</span>
+            </p>
+          )}
+          {adaptive.stepGoal && <p className="text-xs leading-relaxed text-mute">{adaptive.stepGoal}</p>}
         </div>
       )}
 

@@ -11,7 +11,11 @@ import { contentRating, openContent, useProfile } from '@/lib/settings';
 export default function RoadmapPage() {
   const profile = useProfile();
   const data = useTrainingData();
-  const gates = useMemo(() => (data ? gatesFor({ profile, ...data }) : []), [data, profile]);
+  const gates = useMemo(() => {
+    if (!data) return [];
+    const strategyDone = new Set(data.progress.filter((p) => !p.deletedAt && p.kind === 'strategy' && p.score >= 1 && p.ref).map((p) => p.ref)).size;
+    return gatesFor({ profile, ...data, strategyDone });
+  }, [data, profile]);
   if (!data) return <Spinner />;
   const stage = stageOf(profile.rating);
 

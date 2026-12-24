@@ -83,6 +83,7 @@ export interface RoadmapInput {
   games: readonly GameRecord[];
   endgames: ReadonlyMap<string, { solved: boolean }>;
   openings: ReadonlyMap<string, OpeningProgress>;
+  strategyDone?: number;
   bestCoordinates: number;
 }
 
@@ -101,11 +102,11 @@ export function recentStats(games: readonly GameRecord[], limit = 10): GameStats
   return { analysed: rows.length, blundersPerGame: mean((r) => r.badges.blunder), accuracy: mean((r) => r.accuracy) };
 }
 
-const TARGETS: Record<Stage['id'], { blunders: number; accuracy: number; tier: 1 | 2 | 3; lines: number }> = {
-  0: { blunders: 3, accuracy: 65, tier: 1, lines: 2 },
-  1: { blunders: 1.5, accuracy: 75, tier: 1, lines: 6 },
-  2: { blunders: 0.8, accuracy: 82, tier: 2, lines: 18 },
-  3: { blunders: 0.2, accuracy: 88, tier: 3, lines: 30 },
+const TARGETS: Record<Stage['id'], { blunders: number; accuracy: number; tier: 1 | 2 | 3; lines: number; strategy: number }> = {
+  0: { blunders: 3, accuracy: 65, tier: 1, lines: 2, strategy: 0 },
+  1: { blunders: 1.5, accuracy: 75, tier: 1, lines: 6, strategy: 3 },
+  2: { blunders: 0.8, accuracy: 82, tier: 2, lines: 18, strategy: 6 },
+  3: { blunders: 0.2, accuracy: 88, tier: 3, lines: 30, strategy: 9 },
 };
 
 /** Squares named in one minute: enough to read moves without counting. */
@@ -119,6 +120,7 @@ export function gatesFor(input: RoadmapInput): Gate[] {
   const enough = stats.analysed >= 5;
   const tier = tierCompletion(input.endgames, t.tier);
   const passed = [...input.openings.values()].filter((p) => p.passed).length;
+  const strategyDone = input.strategyDone ?? 0;
   const lines = Math.min(t.lines, REPERTOIRE.reduce((n, o) => n + o.lines.length, 0));
   const reach = (value: number, target: number) => Math.max(0, Math.min(1, value / target));
   const climb = (value: number) => Math.max(0, Math.min(1, (value - stage.from + 100) / (stage.to - stage.from + 100)));
@@ -144,6 +146,9 @@ export function gatesFor(input: RoadmapInput): Gate[] {
     },
     { label: 'نهايات المستوى', current: `${Math.round(tier * 100)}%`, target: '80%', progress: reach(tier, 0.8), done: tier >= 0.8, link: '/endgames' },
     { label: 'خطوط افتتاح ناجحة', current: String(passed), target: String(lines), progress: reach(passed, lines), done: passed >= lines, link: '/openings' },
+    ...(t.strategy > 0
+      ? [{ label: 'خطط الميدل جيم والاستراتيجية', current: String(strategyDone), target: String(t.strategy), progress: reach(strategyDone, t.strategy), done: strategyDone >= t.strategy, link: '/strategy' }]
+      : []),
     ...(needsBoardDrill(input.profile.rating) ? [{ label: 'إحداثيات في الدقيقة', current: String(input.bestCoordinates), target: String(COORDS_TARGET), progress: reach(input.bestCoordinates, COORDS_TARGET), done: input.bestCoordinates >= COORDS_TARGET, link: '/vision' }] : []),
   ];
 }

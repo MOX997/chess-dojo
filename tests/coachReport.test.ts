@@ -15,6 +15,8 @@ import { cycleCreditsOf, nextBlock, planFor, sessionsDone, sessionStore, setActi
 import { normalizeSessionMode } from '@/lib/settings';
 import { timeScore } from '@/lib/skills';
 import { newCard } from '@/lib/srs';
+import { continuePreset } from '@/components/openings/parts';
+import { REPERTOIRE } from '@/lib/openings';
 import { buildThematicScenarios } from '@/lib/thematicPlay';
 import { gamePace, isTimeScramble, remainingClockSec, selectDiagnosticGames } from '@/lib/timeControl';
 
@@ -206,6 +208,22 @@ describe('personal Chess.com coach report, 7-session cycle & 3-min blitz protect
         expect(plans[1]).not.toBe(plans[0]); // two sessions in a row are never the same
       }
     }
+    // Every step in the 7-session chain has a distinct Arabic mission title & goal,
+    // and Session 2 (openings) pairs Openings directly with Middlegame Strategy in 60m & 90m (1000+).
+    const rep = buildCoachReport({ profile: { rating: 1200, tacticsRating: 1200 }, games: [], cards: [], progress: [], endgames: new Map(), openings: new Map() });
+    expect(rep.cycleSchedule.every((s) => s.title.length > 4 && s.goal.length > 15)).toBe(true);
+    const step2 = adaptiveForStep(rep, 1);
+    expect(planFor(60, false, 1200, step2).map((b) => b.kind)).toEqual(['openings', 'strategy', 'tactics', 'play', 'review']);
+    expect(planFor(90, false, 1200, step2).map((b) => b.kind)).toContain('strategy');
+
+    // Once 6+ opening lines are passed, Stage 1 nextToLearn promotes Middlegame Strategy over grinding more openings.
+    const manyOpenings = new Map(REPERTOIRE[0].lines.map((l) => [l.id, { learned: true, runs: 1, best: 1, last: 1, passed: true, srs: null }]));
+    const afterWhite = buildCoachReport({ profile: { rating: 1200, tacticsRating: 1200 }, games: [], cards: [], progress: [], endgames: new Map(), openings: manyOpenings });
+    expect(afterWhite.nextToLearn?.route).toMatch(/^\/strategy\//);
+
+    // Continuing any opening line vs bot keeps its middlegame plan card attached!
+    const preset = continuePreset(REPERTOIRE[0], REPERTOIRE[0].lines[0], true);
+    expect(preset.goalCard?.goals.length).toBeGreaterThanOrEqual(2);
   });
 
   it('starts the real next session while a replay is half done, so finishing it counts', async () => {

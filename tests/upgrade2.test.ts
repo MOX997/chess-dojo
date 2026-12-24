@@ -15,7 +15,7 @@ import { db } from '@/db/dojoDb';
 
 describe('strategy lessons (1000-2200)', () => {
   it('have legal demos, legal quizzes on the right side, and legal sparring positions', () => {
-    expect(STRATEGY_LESSONS.length).toBe(10);
+    expect(STRATEGY_LESSONS.length).toBe(11);
     expect(new Set(STRATEGY_LESSONS.map((l) => l.id)).size).toBe(STRATEGY_LESSONS.length);
 
     for (const l of STRATEGY_LESSONS) {

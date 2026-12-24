@@ -103,11 +103,26 @@ export function Ring({ value, size = 84, stroke = 8, color = 'var(--color-brand)
   );
 }
 
-/** The game that continues a finished line against the bot. */
+/** Maps each opening family to the middlegame strategy lessons that teach what to play right after it. */
+export const OPENING_STRATEGY_IDS: Record<string, readonly string[]> = {
+  italian: ['king-attack', 'worst-piece', 'pawn-breaks'],
+  'open-sicilian': ['king-attack', 'outposts', 'open-files'],
+  'classical-e5': ['worst-piece', 'pawn-breaks', 'prophylaxis'],
+  qgd: ['pawn-breaks', 'minority-attack', 'iqp-play'],
+  principles: ['king-attack', 'pawn-breaks', 'good-bad-bishop'],
+  flank: ['worst-piece', 'outposts', 'prophylaxis'],
+};
+
+/** The game that continues a finished line against the bot, keeping its middlegame plan visible beside the board. */
 export const continuePreset = (opening: Opening, line: OpeningLine, autoStart: boolean): PlayPreset => ({
   kind: 'opening',
-  title: isolated(opening.title),
+  title: `${isolated(opening.title)}: ${isolated(line.title)}`,
   playerColor: opening.side,
   sans: line.moves.map((m) => m.san),
   autoStart,
+  goalCard: {
+    badge: 'خطة ما بعد الافتتاح',
+    title: `${opening.title} — كيف تكمل من هنا؟`,
+    goals: (line.plan.points.length ? line.plan.points : opening.ideas).slice(0, 3),
+  },
 });

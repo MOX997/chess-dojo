@@ -1,5 +1,5 @@
 import { Chess } from 'chess.js';
-import { ArrowLeft, Flag, GraduationCap, RotateCcw } from 'lucide-react';
+import { ArrowLeft, Flag, GraduationCap, RotateCcw, Target } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { BoardLayout } from '@/components/board/BoardLayout';
@@ -151,6 +151,23 @@ export function DrillBoard({ opening, line, progress, title, tabs, restart, onLe
                     </li>
                   ))}
                 </ul>
+              )}
+              {line.plan.points.length > 0 && (
+                <div className="mt-4 rounded-xl border border-brand/25 bg-brand/8 p-3">
+                  <h3 className="flex items-center gap-1.5 text-sm font-extrabold text-brand-hi">
+                    <Target size={16} aria-hidden /> خطتك في وسط المباراة من هنا
+                  </h3>
+                  <ul className="mt-2 space-y-1.5 text-sm leading-relaxed text-soft">
+                    {line.plan.points.map((p) => (
+                      <li key={p} className="flex items-start gap-2">
+                        <span className="mt-1.5 size-1.5 shrink-0 rounded-full bg-brand" aria-hidden />
+                        <span>
+                          <CoachText text={p} />
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
               )}
               {queue && (
                 <div className="mt-4 space-y-2.5">

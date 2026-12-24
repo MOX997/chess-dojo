@@ -1,4 +1,4 @@
-import { ChevronLeft, Dumbbell, GraduationCap, Repeat, Shuffle, Sparkles } from 'lucide-react';
+import { ChevronDown, ChevronLeft, Compass, Dumbbell, GraduationCap, Repeat, ShieldQuestion, Shuffle, Sparkles } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { countNoun } from '@/coach/arabic';
@@ -30,6 +30,7 @@ export function OpeningHub({ progress }: { progress: Progress }) {
     <div className="mx-auto w-full max-w-6xl p-4 lg:p-6">
       <PageTitle title="الافتتاحيات" subtitle="افهم الفكرة، اختبر نفسك، ثم أكمل المباراة ضد البوت" />
       <NextUp progress={progress} rating={rating} passed={passed} total={total} />
+      <OutOfBookGuide />
       <TrapBanner traps={trapsFor(null, rating)} />
       <div className="mt-6 mb-3 flex flex-wrap items-center gap-x-4 gap-y-2">
         <h2 className="flex-1 text-lg font-extrabold whitespace-nowrap">افتتاحياتك</h2>
@@ -143,6 +144,56 @@ function NextUp({ progress, rating, passed, total }: { progress: Progress; ratin
           <span className="block h-full rounded-full bg-brand" style={{ width: `${(passed / total) * 100}%` }} />
         </span>
       </div>
+    </section>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+
+function OutOfBookGuide() {
+  const [open, setOpen] = useState(false);
+  return (
+    <section className="card mt-3.5 overflow-hidden border border-white/8">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+        className="flex w-full items-center gap-3 px-4 py-3 text-start transition-colors hover:bg-white/4"
+      >
+        <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-gold/16 text-gold">
+          <ShieldQuestion size={20} aria-hidden />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-sm font-extrabold text-ink">ماذا تفعل إذا خرج الخصم عن الافتتاح؟</span>
+          <span className="block text-xs text-mute">قاعدة الـ 4 خطوات السريعة للرد على أي نقلة غريبة + أين تهاجم بعدها</span>
+        </span>
+        <ChevronDown size={18} className={cx('shrink-0 text-mute transition-transform duration-200', open && 'rotate-180')} aria-hidden />
+      </button>
+      {open && (
+        <div className="space-y-3 border-t border-white/8 bg-black/15 px-4 py-3.5 text-sm">
+          <ol className="grid gap-2 sm:grid-cols-2">
+            {[
+              ['1. هل يوجد تهديد مباشر؟', 'إذا هاجم بيدقك أو قطعة غير محمية، احمِها بنقلة تطوير مثل Nc3 أو d3 بدل التراجع.'],
+              ['2. هل يمكنك معاقبته بالتطوير؟', 'إذا أخرج وزيره مبكرًا أو لعب بيدقًا على الطرف (a6/h6)، خذ المركز بـ d4 واطرده بنقلة تطوير.'],
+              ['3. كمّل الأساسيات الأربعة', 'المركز (e4+d4) ← تطوير الحصانين والفيلين ← التبييت المبكر ← توصيل القلعتين.'],
+              ['4. لا تهاجم قبل التبييت', 'أكبر خطأ هو مطاردة خطأ الخصم قبل أن يأمن ملكك: التطوير السليم وفتح المركز يكسبان لك وحدهما.'],
+            ].map(([head, body]) => (
+              <li key={head} className="rounded-xl bg-card/80 p-3">
+                <div className="font-extrabold text-brand-hi">{head}</div>
+                <p className="mt-1 text-xs leading-relaxed text-soft">{body}</p>
+              </li>
+            ))}
+          </ol>
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-brand/10 px-3 py-2.5 text-xs">
+            <span className="font-semibold text-soft">
+              <b className="text-ink">وبعد النقلة 8:</b> اعرف أين وكيف تهاجم حسب موقع الملكين (مركز مفتوح / تبييت عكسي / 3 قطع على نقطة ضعف).
+            </span>
+            <Link to="/strategy/king-attack" className="inline-flex items-center gap-1 font-extrabold text-brand-hi hover:underline">
+              <Compass size={14} aria-hidden /> درس الهجوم بعد الافتتاح ←
+            </Link>
+          </div>
+        </div>
+      )}
     </section>
   );
 }

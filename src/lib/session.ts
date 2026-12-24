@@ -146,16 +146,26 @@ export function planFor(mode: SessionMode, endgameDay: boolean, rating: number, 
       rows[1] = [chosen, rows[1][1]];
     } else if (safeMode === 60) {
       // Slot 2 (10m) follows the Coach Report across endgames, strategy, calculation, vision, masters.
-      // Openings have a block already, so in their own session it takes the slot's minutes too.
-      if (adaptive.focusKind === 'openings') rows.splice(0, 3, ['openings', rows[0][1] + rows[2][1]], rows[1]);
-      else rows[2] = [pickDistinct(adaptive.focusKind, 'endgames', new Set<BlockKind>(['tactics', 'openings'])), rows[2][1]];
+      // On the Openings session (1000+), pair Openings directly with Middlegame Strategy so the player learns what comes AFTER the opening!
+      if (adaptive.focusKind === 'openings') {
+        if (rating >= 1000) rows.splice(0, 3, ['openings', 10], ['strategy', 10], ['tactics', 12]);
+        else rows.splice(0, 3, ['openings', rows[0][1] + rows[2][1]], rows[1]);
+      } else {
+        rows[2] = [pickDistinct(adaptive.focusKind, 'endgames', new Set<BlockKind>(['tactics', 'openings'])), rows[2][1]];
+      }
     } else {
-      // 90m already has openings (0), tactics (1), endgames (3); slot 2 (14m) adapts to strategy / calculation / masters / vision!
-      // In the session of openings or endgames their own block grows by half of it.
-      const own = rows.findIndex(([kind]) => kind === adaptive.focusKind && (kind === 'openings' || kind === 'endgames'));
-      const half = own >= 0 ? rows[2][1] / 2 : 0;
-      if (own >= 0) rows[own] = [rows[own][0], rows[own][1] + half];
-      rows[2] = [pickDistinct(own >= 0 ? adaptive.extraKind : adaptive.focusKind, 'strategy', new Set<BlockKind>(['tactics', 'openings', 'endgames'])), rows[2][1] - half];
+      // 90m already has openings (0), tactics (1), strategy (2), endgames (3).
+      // On Openings session keep Strategy paired beside it; on Endgames boost Endgames and rotate slot 2.
+      if (adaptive.focusKind === 'openings') {
+        rows[0] = ['openings', 16];
+        rows[2] = ['strategy', 12];
+        rows[3] = ['endgames', 12];
+      } else {
+        const own = rows.findIndex(([kind]) => kind === adaptive.focusKind && kind === 'endgames');
+        const half = own >= 0 ? rows[2][1] / 2 : 0;
+        if (own >= 0) rows[own] = [rows[own][0], rows[own][1] + half];
+        rows[2] = [pickDistinct(own >= 0 ? adaptive.extraKind : adaptive.focusKind, 'strategy', new Set<BlockKind>(['tactics', 'openings', 'endgames'])), rows[2][1] - half];
+      }
     }
   } else if (adaptive && (adaptive.focusKind === 'openings' || adaptive.focusKind === 'endgames')) {
     // Beginners keep their own plan, and the session's pillar still gets its place in it.
