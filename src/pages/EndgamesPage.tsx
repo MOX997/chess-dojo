@@ -222,6 +222,7 @@ function DrillPage({ drill, progress }: { drill: EndgameDrill; progress: typeof 
   const [scramble, setScramble] = useState(false);
   const [game, setGame] = useState<GameConfig | null>(null);
   const [end, setEnd] = useState<GameEndState | null>(null);
+  const [modalHidden, setModalHidden] = useState(false);
   const selected = index ?? Math.max(0, firstOpen);
   const position = drill.positions[selected];
   const demo = useMemo(() => endgameDemo(drill, selected), [drill, selected]);
@@ -232,6 +233,7 @@ function DrillPage({ drill, progress }: { drill: EndgameDrill; progress: typeof 
     const p = drill.positions[at];
     setIndex(at);
     setEnd(null);
+    setModalHidden(false);
     setWatching(false);
     setGame({
       id: uid(),
@@ -257,12 +259,21 @@ function DrillPage({ drill, progress }: { drill: EndgameDrill; progress: typeof 
     if (!end) return null;
     const goal = end.goal;
     const success = goal ? goal.success : position.goal === 'draw' ? end.outcome === 'draw' : end.outcome === 'win';
-    const reason = goal?.reason ?? (end.termination === 'time' ? 'انتهى الوقت.' : end.termination === 'resign' ? 'أوقفت المحاولة.' : '');
+    const reason =
+      goal?.reason ??
+      (end.termination === 'time'
+        ? success
+          ? 'انتهى وقت الخصم.'
+          : 'انتهى وقتك.'
+        : end.termination === 'resign'
+          ? 'أوقفت المحاولة.'
+          : '');
     return { success, reason };
   }, [end, position.goal]);
 
   const finish = (_: unknown, state: GameEndState) => {
     setEnd(state);
+    setModalHidden(false);
     const success = state.goal ? state.goal.success : position.goal === 'draw' ? state.outcome === 'draw' : state.outcome === 'win';
     if (state.termination !== 'resign') void recordEndgame(positionKeyOf(drill, selected), success, scramble);
     playSound(success ? 'puzzleCorrect' : 'puzzleWrong');
@@ -280,7 +291,22 @@ function DrillPage({ drill, progress }: { drill: EndgameDrill; progress: typeof 
     return (
       <>
         <GameScreen key={game.id} config={game} resume={null} onFinish={finish} extra={<Guide drill={drill} note={position.note ?? GOAL_TEXT[position.goal]} compact />} />
-        <Modal open={Boolean(result)} onClose={() => setGame(null)}>
+        {result && modalHidden && (
+          <div className="fixed inset-x-3 bottom-[calc(var(--nav-h)+var(--safe-b)+0.5rem)] z-30 mx-auto flex max-w-md gap-2 lg:bottom-4">
+            {result.success && !last && (
+              <Button variant="primary" block onClick={() => start(selected + 1)}>
+                الوضع التالي
+              </Button>
+            )}
+            <Button variant={result.success && !last ? 'soft' : 'primary'} block icon={RotateCcw} onClick={() => start(selected)}>
+              أعد الوضع
+            </Button>
+            <Button block onClick={() => setGame(null)}>
+              رجوع
+            </Button>
+          </div>
+        )}
+        <Modal open={Boolean(result) && !modalHidden} onClose={() => setModalHidden(true)}>
           {result && (
             <div className="-mt-9 text-center">
               <span className={cx('mx-auto grid size-18 place-items-center rounded-full', result.success ? 'bg-brand' : 'bg-[#5a2b2a]')}>

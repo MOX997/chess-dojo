@@ -49,19 +49,21 @@ function Analyzing({ game }: { game: GameRecord }) {
   const [error, setError] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const fens = useRef(game.startFen ?? START_FEN);
+  const gameRef = useRef(game);
+  gameRef.current = game;
 
   useEffect(() => {
     const abort = new AbortController();
     setError(false);
     void acquireWakeLock();
-    analyseAndStore(game, abort.signal, (done, total) => setProgress({ done, total }), true)
+    analyseAndStore(gameRef.current, abort.signal, (done, total) => setProgress({ done, total }), true)
       .then((ok) => !ok && !abort.signal.aborted && setError(true))
       .catch(() => !abort.signal.aborted && setError(true));
     return () => {
       abort.abort();
       void releaseWakeLock();
     };
-  }, [game, attempt]);
+  }, [game.id, attempt]);
 
   const share = progress.done / Math.max(1, progress.total);
   return (

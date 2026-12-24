@@ -63,14 +63,14 @@ function tacticPhrase(t: Tactic): string {
     }
     case 'skewer': {
       const [front, back] = t.targets;
-      return `سيخ: ${agree(front.type, 'يُجبَر', 'تُجبَر')} ${PIECE_AR[front.type].the} على الابتعاد فتسقط خلف${agree(front.type, 'ه', 'ها')} ${PIECE_AR[back.type].bare} على ${ltr(back.square)}`;
+      return `سيخ: ${agree(front.type, 'يُجبَر', 'تُجبَر')} ${PIECE_AR[front.type].the} على الابتعاد ${agree(back.type, 'فيسقط', 'فتسقط')} خلف${agree(front.type, 'ه', 'ها')} ${PIECE_AR[back.type].the} على ${ltr(back.square)}`;
     }
     case 'discoveredAttack':
       return `هجوم مكشوف: تحرّكُ ${PIECE_AR[t.piece].the} يفتح الخط أمام ${PIECE_AR[t.through!.type].the} نحو ${pieceOn(t.targets[0].type, t.targets[0].square)}`;
     case 'deflection':
       return `إبعاد المدافع: ${pieceOn(t.targets[0].type, t.targets[0].square)} ${agree(t.targets[0].type, 'مُجبَر', 'مُجبَرة')} على ترك الحراسة`;
     case 'trappedPiece':
-      return `${pieceOn(t.targets[0].type, t.targets[0].square)} ${agree(t.targets[0].type, 'محبوس ولا يجد', 'محبوسة ولا تجد')} مربعًا آمنًا`;
+      return `حبس قطعة: ${pieceOn(t.targets[0].type, t.targets[0].square)} ${agree(t.targets[0].type, 'محبوس ولا يجد', 'محبوسة ولا تجد')} مربعًا آمنًا`;
     case 'hangingPiece':
       return `كسب ${PIECE_AR[t.targets[0].type].the} على ${ltr(t.targets[0].square)}`;
     case 'backRankMate':
@@ -115,7 +115,7 @@ export function hasOpposition(fen: string, color: Color): boolean {
 const onlyKingsAndPawns = (fen: string): boolean => parseBoard(fen).every((p) => !p || p.type === 'k' || p.type === 'p');
 
 /** One clause that says why a move is good, for tactical and quiet moves alike. */
-export function describeIdea(fen: string, line: CoachLine, ply = 20): { text: string; motif: Motif; tactic: Tactic | null } {
+export function describeIdea(fen: string, line: CoachLine, ply = 20, forOpponent = false): { text: string; motif: Motif; tactic: Tactic | null } {
   const tactic = findTactic(fen, line.pv, line.mate);
   if (tactic) return { text: tacticPhrase(tactic), motif: tactic.motif, tactic };
 
@@ -124,7 +124,7 @@ export function describeIdea(fen: string, line: CoachLine, ply = 20): { text: st
   const inCheck = chess.inCheck();
   const threatened = hangingPieces(fen, side, 150);
   const move = moveUci(chess, line.pv[0]);
-  if (!move) return { text: 'تحسّن وضعك', motif: 'positional', tactic: null };
+  if (!move) return { text: forOpponent ? 'يحسّن وضعه' : 'تحسّن وضعك', motif: 'positional', tactic: null };
   if (inCheck) {
     const text = move.piece === 'k' ? 'تُخرج الملك من الكش إلى مربع أفضل' : move.captured ? `تأخذ ${PIECE_AR[move.captured].the} وترد على الكش` : `تسدّ الكش ب${PIECE_AR[move.piece].the}`;
     return { text, motif: 'kingSafety', tactic: null };
@@ -141,14 +141,15 @@ export function describeIdea(fen: string, line: CoachLine, ply = 20): { text: st
       text:
         saved.square === move.from
           ? `تُبعد ${PIECE_AR[saved.type].the} عن الخطر`
-          : `تحمي ${pieceOn(saved.type, saved.square)} من تهديد الخصم`,
+          : `تحمي ${pieceOn(saved.type, saved.square)} من ${forOpponent ? 'تهديدك' : 'تهديد الخصم'}`,
       motif: 'hangingPiece',
       tactic: null,
     };
 
   if (phase === 'endgame') {
     if (move.piece === 'k' && onlyKingsAndPawns(after)) {
-      if (hasOpposition(after, side)) return { text: 'تكسب المواجهة بين الملكين وتجبر ملك الخصم على التراجع', motif: 'opposition', tactic: null };
+      if (hasOpposition(after, side))
+        return { text: `تكسب المواجهة بين الملكين وتجبر ${forOpponent ? 'ملكك' : 'ملك الخصم'} على التراجع`, motif: 'opposition', tactic: null };
       return { text: 'تنشّط الملك، وهو أقوى قطعة في نهايات البيادق', motif: 'endgameTactic', tactic: null };
     }
     if (move.piece === 'p' && isPassed(after, move.to, side)) return { text: 'تدفع البيدق الحر نحو الترقية', motif: 'passedPawn', tactic: null };
@@ -156,7 +157,7 @@ export function describeIdea(fen: string, line: CoachLine, ply = 20): { text: st
   }
 
   if (move.captured) return { text: `تأخذ ${PIECE_AR[move.captured].the} في الوقت المناسب`, motif: 'positional', tactic: null };
-  if (move.san.includes('+')) return { text: 'تكشّ الملك وتفرض إيقاع اللعب على الخصم', motif: 'kingSafety', tactic: null };
+  if (move.san.includes('+')) return { text: `تكشّ الملك وتفرض إيقاع اللعب ${forOpponent ? 'عليك' : 'على الخصم'}`, motif: 'kingSafety', tactic: null };
 
   const homeRank = side === 'w' ? '1' : '8';
   if ((move.piece === 'n' || move.piece === 'b') && move.from[1] === homeRank && phase === 'opening')
@@ -167,10 +168,15 @@ export function describeIdea(fen: string, line: CoachLine, ply = 20): { text: st
   if (fresh) return { text: `تهدد ${pieceOn(fresh.type, fresh.square)}`, motif: 'positional', tactic: null };
   if (move.piece === 'r') {
     const file = move.to[0];
-    const open = !parseBoard(after).some((p, i) => p?.type === 'p' && p.color === side && i % 8 === file.charCodeAt(0) - 97);
-    if (open) return { text: `تضع القلعة على العمود المفتوح ${ltr(file)}`, motif: 'positional', tactic: null };
+    const col = file.charCodeAt(0) - 97;
+    const boardAfter = parseBoard(after);
+    const ownPawn = boardAfter.some((p, i) => p?.type === 'p' && p.color === side && i % 8 === col);
+    if (!ownPawn) {
+      const enemyPawn = boardAfter.some((p, i) => p?.type === 'p' && p.color !== side && i % 8 === col);
+      return { text: `تضع القلعة على العمود ${enemyPawn ? 'نصف المفتوح' : 'المفتوح'} ${ltr(file)}`, motif: 'positional', tactic: null };
+    }
   }
-  return { text: `تحسّن موقع ${PIECE_AR[move.piece].the} وتبقي وضعك متماسكًا`, motif: 'positional', tactic: null };
+  return { text: `تحسّن موقع ${PIECE_AR[move.piece].the} وتبقي ${forOpponent ? 'وضعه' : 'وضعك'} متماسكًا`, motif: 'positional', tactic: null };
 }
 
 /* ------------------------------------------------------------------ */
@@ -294,7 +300,7 @@ export function explainMistake({ fen, playedUci, best, reply, ply = 20 }: Mistak
     return i >> 3 === (side === 'w' ? 7 : 0);
   }).length;
 
-  if (phase === 'opening' && played.piece === 'q' && undeveloped >= 3) {
+  if (phase === 'opening' && played.piece === 'q' && played.from[1] === (side === 'w' ? '1' : '8') && undeveloped >= 3) {
     return {
       motif: 'earlyQueen',
       title: 'خروج الوزير مبكرًا',
@@ -326,7 +332,7 @@ export function explainMistake({ fen, playedUci, best, reply, ply = 20 }: Mistak
     return {
       motif: 'development',
       title: 'تأخر في التطوير',
-      text: `ما زالت ${undeveloped === 2 ? 'قطعتان خفيفتان' : `${undeveloped} قطع خفيفة`} لم تتحرك بعد.${better}`,
+      text: `ما زالت ${undeveloped === 2 ? 'قطعتان خفيفتان لم تتحركا بعد' : `${undeveloped} قطع خفيفة لم تتحرك بعد`}.${better}`,
       hint: MOTIF_HINT.development,
       squares: [],
     };
@@ -351,7 +357,7 @@ export function explainMistake({ fen, playedUci, best, reply, ply = 20 }: Mistak
         hint: 'احسب سلسلة الأخذات حتى تنتهي: من يخرج رابحًا؟',
       };
     }
-    const plan = describeIdea(fenAfter, reply, ply + 1);
+    const plan = describeIdea(fenAfter, reply, ply + 1, true);
     return {
       ...generic,
       title: 'المبادرة للخصم',

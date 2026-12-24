@@ -96,8 +96,8 @@ export function SessionHero({
     (today.current > 0 || today.blocks.some((b) => b.done || b.spentSec > 0) || running);
 
   useEffect(() => {
-    setActiveAdaptive(adaptive);
-  }, [adaptive]);
+    if (!isOtherStep) setActiveAdaptive(adaptive);
+  }, [adaptive, isOtherStep]);
 
   useEffect(() => {
     let live = true;
@@ -146,7 +146,7 @@ export function SessionHero({
       className="card relative overflow-hidden p-4 lg:p-6"
       style={{ backgroundImage: step && `radial-gradient(85% 95% at 0% 12%, color-mix(in srgb, ${step.color} 30%, transparent), transparent 70%)` }}
     >
-      {done && !isOtherStep && today && <SessionDone work={todaysWork(data)} sessions={sessionsDone(today)} counted={countsForStreak(today)} />}
+      {done && !isOtherStep && today && !today.isReplay && <SessionDone work={todaysWork(data)} sessions={sessionsDone(today)} counted={countsForStreak(today)} />}
 
       <div className="mb-2 flex flex-wrap items-center gap-2">
         <div className="flex min-w-0 flex-auto flex-wrap items-center gap-1.5">
@@ -286,7 +286,7 @@ function Steps({ blocks, at, started, onPick }: { blocks: SessionBlock[]; at: nu
         return (
           <Fragment key={`${b.kind}-${i}`}>
             {i > 0 && <li aria-hidden className={cx('mt-[18px] h-1 min-w-1 flex-1 rounded-full sm:mt-5', blocks[i - 1].done ? 'bg-brand' : 'bg-white/10')} />}
-            <li className="shrink-0">
+            <li className="min-w-0 flex-1 max-w-14">
               <button
                 type="button"
                 aria-current={current ? 'step' : undefined}
@@ -298,7 +298,7 @@ function Steps({ blocks, at, started, onPick }: { blocks: SessionBlock[]; at: nu
                     onPick(i);
                   }
                 }}
-                className="flex w-[46px] flex-col items-center rounded-lg transition-transform hover:-translate-y-0.5 sm:w-14"
+                className="flex w-full flex-col items-center rounded-lg transition-transform hover:-translate-y-0.5"
               >
                 <span
                   className={cx('grid size-9 place-items-center rounded-full sm:size-11', current && !b.done && 'ring-2 ring-current ring-offset-2 ring-offset-card sm:ring-offset-3')}

@@ -301,22 +301,35 @@ export function ChessBoard({
     cg.current = api;
 
     function handleUserMove(from: Square, to: Square, premove: boolean) {
+      // Chessground has already moved the piece visually; clear cached placement so sync() always reconciles if fen stays unchanged.
+      lastPlacement.current = '';
       const { position: p, settings: s, moverSide: side } = live.current;
       const board = premove && queueRef.current.length ? new Chess(applyPremoves(live.current.fen, queueRef.current), { skipValidation: true }) : p.chess;
       const piece = board?.get(from);
-      const promotes = piece?.type === 'p' && (to[1] === '8' || to[1] === '1');
+      let dest = to;
+      // Chessground allows king-onto-corner-rook castling premoves (e1->h1); normalize to standard king destination (e1->g1).
+      if (premove && piece?.type === 'k') {
+        const castling: Partial<Record<string, Square>> =
+          piece.color === 'w' && from === 'e1'
+            ? { h1: 'g1', a1: 'c1' }
+            : piece.color === 'b' && from === 'e8'
+              ? { h8: 'g8', a8: 'c8' }
+              : {};
+        if (castling[to]) dest = castling[to]!;
+      }
+      const promotes = piece?.type === 'p' && (dest[1] === '8' || dest[1] === '1');
       if (premove) {
         // A premoved pawn always becomes a queen: there is no time to choose.
-        setPremoveQueue([...queueRef.current, { from, to, promotion: promotes ? 'q' : undefined }]);
+        setPremoveQueue([...queueRef.current, { from, to: dest, promotion: promotes ? 'q' : undefined }]);
         playSound('premove');
         haptic('tap');
         return;
       }
       if (promotes && !s.autoQueen && side) {
-        setPromotion({ from, to, color: side, premove: false });
+        setPromotion({ from, to: dest, color: side, premove: false });
         return;
       }
-      live.current.onMove?.({ from, to, promotion: promotes ? 'q' : undefined }, { premove: false });
+      live.current.onMove?.({ from, to: dest, promotion: promotes ? 'q' : undefined }, { premove: false });
     }
 
     return () => {
@@ -370,6 +383,7 @@ export function ChessBoard({
 
   /* A new position starts with a clean board. */
   useEffect(() => {
+    if (servedFen.current !== fen) servedFen.current = '';
     cg.current?.setShapes([]);
     setPromotion(null);
   }, [fen]);

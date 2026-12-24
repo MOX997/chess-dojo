@@ -222,6 +222,7 @@ export function Modal({
   wide?: boolean;
 }) {
   const panel = useRef<HTMLDivElement>(null);
+  const titleId = useId();
   const close = useRef(onClose);
   close.current = onClose;
 
@@ -230,13 +231,35 @@ export function Modal({
     const before = document.activeElement as HTMLElement | null;
     panel.current?.focus({ preventScroll: true });
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && dismissible) close.current();
-      e.stopPropagation();
+      if (e.key === 'Escape' && dismissible) {
+        e.stopPropagation();
+        close.current();
+        return;
+      }
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'Home' || e.key === 'End') {
+        const tag = (e.target as HTMLElement | null)?.tagName;
+        if (tag !== 'INPUT' && tag !== 'TEXTAREA') e.stopPropagation();
+      }
+      if (e.key === 'Tab' && panel.current) {
+        const items = [...panel.current.querySelectorAll<HTMLElement>('button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')];
+        if (!items.length) {
+          e.preventDefault();
+          return;
+        }
+        const first = items[0];
+        const last = items[items.length - 1];
+        if (e.shiftKey && (document.activeElement === first || document.activeElement === panel.current)) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
     };
-    const node = panel.current;
-    node?.addEventListener('keydown', onKey);
+    document.addEventListener('keydown', onKey);
     return () => {
-      node?.removeEventListener('keydown', onKey);
+      document.removeEventListener('keydown', onKey);
       before?.focus?.({ preventScroll: true });
     };
   }, [open, dismissible]);
@@ -248,6 +271,7 @@ export function Modal({
         ref={panel}
         role="dialog"
         aria-modal="true"
+        aria-labelledby={title ? titleId : undefined}
         tabIndex={-1}
         className={cx(
           'sheet pb-safe max-h-[92dvh] w-full animate-rise overflow-y-auto rounded-t-2xl bg-panel p-5 shadow-2xl outline-none sm:rounded-2xl',
@@ -256,7 +280,7 @@ export function Modal({
       >
         {(title || dismissible) && (
           <header className="mb-3 flex items-center gap-2">
-            <h2 className="flex-1 text-lg font-extrabold">{title}</h2>
+            <h2 id={titleId} className="flex-1 text-lg font-extrabold">{title}</h2>
             {dismissible && <IconButton icon={X} label="إغلاق" onClick={onClose} className="-m-2" />}
           </header>
         )}

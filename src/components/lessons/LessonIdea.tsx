@@ -1,6 +1,6 @@
 import { Chess } from 'chess.js';
 import { AlertTriangle, ArrowLeft, Dumbbell, GraduationCap, RotateCcw } from 'lucide-react';
-import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { BoardLayout } from '@/components/board/BoardLayout';
 import { ChessBoard, type BoardArrow, type BoardMove, type ChessBoardHandle } from '@/components/board/ChessBoard';
 import { MoveNav } from '@/components/board/MoveList';
@@ -17,6 +17,8 @@ import { playSound, soundForSan } from '@/lib/soundManager';
 /** The idea of a lesson: the player plays the example, and every move says what it does. */
 export function LessonIdea({ lesson, title, onPractice }: { lesson: Lesson; title: ReactNode; onPractice: () => void }) {
   const board = useRef<ChessBoardHandle>(null);
+  const endSoundTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (endSoundTimer.current) clearTimeout(endSoundTimer.current); }, []);
   const demo = useMemo(() => demoOf(lesson), [lesson]);
   const total = demo.steps.length;
   const [ply, setPly] = useState(0);
@@ -49,7 +51,7 @@ export function LessonIdea({ lesson, title, onPractice }: { lesson: Lesson; titl
     setPly(ply + 1);
     if (ply + 1 > seen) {
       setSeen(ply + 1);
-      if (ply + 1 === total) setTimeout(() => playSound('puzzleCorrect'), 250);
+      if (ply + 1 === total) endSoundTimer.current = setTimeout(() => playSound('puzzleCorrect'), 250);
     }
   };
 

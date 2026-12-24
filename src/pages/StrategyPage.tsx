@@ -189,8 +189,8 @@ function LessonView({ lesson }: { lesson: StrategyLesson }) {
     />
   );
 
-  if (mode === 'quiz') {
-    const task: SolverTask = {
+  const quizTask = useMemo<SolverTask>(
+    () => ({
       key: `${lesson.id}:${quizKey}`,
       fen: lesson.quiz.fen,
       solution: [...lesson.quiz.solution],
@@ -205,15 +205,18 @@ function LessonView({ lesson }: { lesson: StrategyLesson }) {
       prompt: lesson.quiz.prompt,
       explanation: lesson.quiz.why,
       hint: lesson.rules[0],
-    };
+    }),
+    [lesson, quizKey],
+  );
 
+  if (mode === 'quiz') {
     const nextIdx = STRATEGY_LESSONS.findIndex((l) => l.id === lesson.id) + 1;
     const nextL = STRATEGY_LESSONS[nextIdx];
 
     return (
       <Solver
-        key={task.key}
-        task={task}
+        key={quizTask.key}
+        task={quizTask}
         antiGuess={false}
         lessonLinks={false}
         title={

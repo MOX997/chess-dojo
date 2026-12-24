@@ -27,7 +27,8 @@ export default function OpeningsPage() {
   if (opening) return <OpeningDetail opening={opening} progress={progress} />;
   const found = findLine(lineId);
   if (!found) return <OpeningHub progress={progress} />;
-  return <LinePage key={found.line.id} {...found} progress={progressOf(progress, found.line.id)} initialMode={params.get('mode') === 'drill' ? 'drill' : 'learn'} />;
+  const initialMode: Mode = params.get('mode') === 'drill' ? 'drill' : 'learn';
+  return <LinePage key={`${found.line.id}:${initialMode}`} {...found} progress={progressOf(progress, found.line.id)} initialMode={initialMode} />;
 }
 
 /* ------------------------------------------------------------------ */

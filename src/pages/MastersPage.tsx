@@ -112,7 +112,7 @@ function Shelf() {
                   </p>
                   <p className="mt-1 line-clamp-2 text-sm text-soft">{g.theme}</p>
                   <span className="mt-auto pt-2 text-xs text-mute">
-                    {g.questions.length} لحظات حاسمة للتخمين · {g.result}
+                    {g.questions.length} لحظات حاسمة للتخمين · <bdi dir="ltr">{g.result}</bdi>
                   </span>
                 </div>
               </Link>
@@ -139,6 +139,15 @@ function GameStudy({ game }: { game: MasterGame }) {
   const [hintOpen, setHintOpen] = useState(false);
   const [wrongMsg, setWrongMsg] = useState('');
   const [flash, setFlash] = useState<Record<string, SquareMark>>({});
+  const flashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const recorded = useRef(false);
+  const clearFlashTimer = () => {
+    if (flashTimer.current) {
+      clearTimeout(flashTimer.current);
+      flashTimer.current = null;
+    }
+  };
+  useEffect(() => clearFlashTimer, []);
   const total = parsed.moves.length;
   useTrainingTimer('masters');
 
@@ -150,12 +159,15 @@ function GameStudy({ game }: { game: MasterGame }) {
   const allAnswered = game.questions.every((q) => Boolean(solved[q.ply]));
 
   useEffect(() => {
-    if (allAnswered && mode === 'guess') {
+    if (allAnswered && mode === 'guess' && !recorded.current) {
+      recorded.current = true;
       void recordMasterGame(game.id, rightCount, game.questions.length);
     }
   }, [allAnswered, game.id, game.questions.length, mode, rightCount]);
 
   const go = (next: number) => {
+    clearFlashTimer();
+    setFlash({});
     const clamped = Math.max(0, Math.min(total, next));
     // In Guess mode, stop automatically at the next unanswered turning point
     if (mode === 'guess' && clamped > ply) {
@@ -201,6 +213,7 @@ function GameStudy({ game }: { game: MasterGame }) {
     const ok = exact || alt;
 
     if (ok) {
+      clearFlashTimer();
       playSound('puzzleCorrect');
       haptic('success');
       setSolved((s) => ({ ...s, [questionHere.ply]: { status: 'right', ...(alt ? { alt: played.san } : {}) } }));
@@ -208,15 +221,16 @@ function GameStudy({ game }: { game: MasterGame }) {
       setHintOpen(false);
       setFlash({ [alt ? m.to : expected.to]: 'good' });
       setPly(questionHere.ply);
-      setTimeout(() => setFlash({}), 500);
+      flashTimer.current = setTimeout(() => setFlash({}), 500);
       return;
     }
 
+    clearFlashTimer();
     playSound('puzzleWrong');
     haptic('error');
     setWrongMsg(`لعبت {{${played.san}}}. فكرة تستحق التجربة، لكن الأستاذ اختار نقلة أخرى. جرّب مرة أخرى أو اطلب تلميحًا.`);
     setFlash({ [m.to]: 'bad' });
-    setTimeout(() => {
+    flashTimer.current = setTimeout(() => {
       setFlash({});
       board.current?.reset();
     }, 400);
@@ -224,6 +238,8 @@ function GameStudy({ game }: { game: MasterGame }) {
 
   const revealMove = () => {
     if (!questionHere) return;
+    clearFlashTimer();
+    setFlash({});
     setSolved((s) => ({ ...s, [questionHere.ply]: { status: 'shown' } }));
     setWrongMsg('');
     setHintOpen(false);
@@ -263,7 +279,7 @@ function GameStudy({ game }: { game: MasterGame }) {
           fen={parsed.fens[ply]}
           orientation={sideOf(game.side)}
           lastMove={last ? [last.from, last.to] : null}
-          movable={waitingForGuess ? sideOf(game.side) : null}
+          movable={waitingForGuess && Object.keys(flash).length === 0 ? sideOf(game.side) : null}
           onMove={onMove}
           marks={flash}
           arrows={arrows}
@@ -271,7 +287,7 @@ function GameStudy({ game }: { game: MasterGame }) {
       }
       toolbar={
         <div className="flex items-center justify-between">
-          <MoveNav current={ply} total={total} onSelect={(n) => (!waitingForGuess || n <= ply) && go(n)} />
+          <MoveNav current={ply} total={waitingForGuess ? ply : total} onSelect={(n) => (!waitingForGuess || n <= ply) && go(n)} />
           <span className="num text-xs font-bold text-mute">
             {ply}/{total}
           </span>
@@ -361,6 +377,7 @@ function GameStudy({ game }: { game: MasterGame }) {
                       icon={RotateCcw}
                       className="mt-2.5"
                       onClick={() => {
+                        recorded.current = false;
                         setSolved({});
                         setPly(0);
                         setReached(0);

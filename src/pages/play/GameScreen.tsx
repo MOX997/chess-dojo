@@ -71,8 +71,8 @@ export function GameScreen({ config, resume, onFinish, extra }: Props) {
   });
 
   const onMove = (move: BoardMove, meta: { premove: boolean }) => {
-    void game.play(move, meta).then((ok) => {
-      if (!ok) board.current?.reset();
+    void game.play(move, meta).then((status) => {
+      if (status === 'rejected') board.current?.reset();
     });
   };
 
@@ -94,7 +94,6 @@ export function GameScreen({ config, resume, onFinish, extra }: Props) {
 
   const closeGuard = (force: boolean) => {
     game.answerGuard(force);
-    if (!force) board.current?.reset();
     setSheet(false);
   };
 
@@ -107,7 +106,10 @@ export function GameScreen({ config, resume, onFinish, extra }: Props) {
       message={message}
       showHints={config.hints && !game.guard}
       onHint={(hints, step) => step === 3 && setHintArrows([{ from: hints.uci.slice(0, 2), to: hints.uci.slice(2, 4), color: 'green' }])}
-      onTakeback={game.takeback}
+      onTakeback={() => {
+        board.current?.clearPremoves();
+        game.takeback();
+      }}
       canTakeback={game.canTakeback}
       actions={
         game.guard && (
@@ -124,6 +126,7 @@ export function GameScreen({ config, resume, onFinish, extra }: Props) {
     />
   ) : null;
 
+  const showCaptured = config.source !== 'endgame' && !config.hideCaptured;
   const botBar = (
     <PlayerBar
       name={config.botName}
@@ -133,10 +136,10 @@ export function GameScreen({ config, resume, onFinish, extra }: Props) {
       clock={game.clock}
       isBot
       thinking={game.thinking}
-      captured={config.source !== 'endgame'}
+      captured={showCaptured}
     />
   );
-  const myBar = <PlayerBar name={profile.name} rating={profile.rating} color={config.playerColor} fen={fen} clock={game.clock} mine nudge={game.nudge} captured={config.source !== 'endgame'} />;
+  const myBar = <PlayerBar name={profile.name} rating={profile.rating} color={config.playerColor} fen={fen} clock={game.clock} mine nudge={game.nudge} captured={showCaptured} />;
   const flipped = orientation !== mySide;
   const firstPly = turnOf(config.startFen ?? START_FEN) === 'b' ? 2 : 1;
   const firstMoveNumber = startMoveNumber(config.startFen);
@@ -147,7 +150,7 @@ export function GameScreen({ config, resume, onFinish, extra }: Props) {
   ) : (
     <div className="flex items-center justify-center gap-0.5">
       {!over && <IconButton icon={Flag} label="انسحاب" onClick={() => setConfirm('resign')} />}
-      {!over && config.source !== 'endgame' && <IconButton icon={Handshake} label="عرض تعادل" disabled={game.thinking} onClick={() => void game.offerDraw()} />}
+      {!over && config.source !== 'endgame' && <IconButton icon={Handshake} label="عرض تعادل" disabled={game.thinking || game.checking} onClick={() => void game.offerDraw()} />}
       <IconButton icon={FlipVertical2} label="قلب الرقعة (F)" onClick={() => setOrientation((o) => (o === 'white' ? 'black' : 'white'))} />
       <PenTools pen={pen} onChange={setPen} onClear={() => board.current?.clearDrawings()} />
     </div>

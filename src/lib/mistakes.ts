@@ -2,7 +2,7 @@ import { explainMistake } from '@/coach/offlineCoach';
 import type { SolverResult, SolverTask } from '@/components/tactics/Solver';
 import { db, type GameRecord, type MistakeCard } from '@/db/dojoDb';
 import { acceptableMoves, type AnalyzedMove, type GameAnalysis } from '@/engine/gameAnalyzer';
-import { firstReview, review, type SrsGrade } from './srs';
+import { firstReview, isMastered, review, type SrsGrade } from './srs';
 import { gamePace, isTimeScramble } from './timeControl';
 
 /** The coach's explanation for one analysed move. */
@@ -60,17 +60,17 @@ export function cardsFromAnalysis(
   });
 }
 
-/** Adds new cards and leaves existing ones (and their schedule) alone. */
+/** Adds new cards (or restores deleted ones when a game is re-imported) and leaves active schedules alone. */
 export async function storeCards(cards: MistakeCard[]): Promise<number> {
   const known = await db.mistakeCards.bulkGet(cards.map((c) => c.id));
-  const fresh = cards.filter((_, i) => !known[i]);
+  const fresh = cards.filter((_, i) => !known[i] || Boolean(known[i].deletedAt));
   if (fresh.length) await db.mistakeCards.bulkPut(fresh);
   return fresh.length;
 }
 
 export async function dueCards(now = Date.now()): Promise<MistakeCard[]> {
   const rows = await db.mistakeCards.where('srs.dueAt').belowOrEqual(now).toArray();
-  return rows.filter((c) => !c.deletedAt).sort((a, b) => a.srs.dueAt - b.srs.dueAt);
+  return rows.filter((c) => !c.deletedAt && !isMastered(c.srs)).sort((a, b) => a.srs.dueAt - b.srs.dueAt);
 }
 
 export function gradeFor(result: SolverResult): SrsGrade {

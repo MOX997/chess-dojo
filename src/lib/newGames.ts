@@ -38,8 +38,12 @@ function hasInitialScan(site: Site, user: string): boolean {
 
 /** A name that was just changed is always due. */
 function isDue(site: Site, user: string, now: number): boolean {
-  const [at, name] = (localStorage.getItem(key(site)) ?? '').split(':');
-  return name !== user || now - Number(at) >= PAUSE;
+  try {
+    const [at, name] = (localStorage.getItem(key(site)) ?? '').split(':');
+    return name !== user || now - Number(at) >= PAUSE;
+  } catch {
+    return true;
+  }
 }
 
 let running: Promise<number> | null = null;
@@ -61,8 +65,9 @@ export function checkNewGames(now = Date.now()): Promise<number> {
           markInitialScanned(site, user);
           added += res.added;
           calibrated = true;
-          continue;
         }
+        // Don't immediately hit the exact same 6 months again in the same check cycle.
+        continue;
       }
       added += await fetchLatest(site, user, settings.fetchCount, undefined, true, settings.rapidOnlyFetch).then((r) => r.added, () => 0);
     }

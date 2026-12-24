@@ -13,6 +13,7 @@ export function SessionBar() {
   const immersive = useIsImmersive();
   const navigate = useNavigate();
   const chimedKey = useRef<string | null>(null);
+  const advancing = useRef(false);
   const block = running && log ? log.blocks[log.current] : undefined;
   const left = block ? Math.max(0, block.targetSec - block.spentSec) : 1;
   const over = Boolean(block && left === 0);
@@ -26,12 +27,22 @@ export function SessionBar() {
   }, [over, blockKey]);
 
   if (!running || !log || immersive || !block) return null;
-  const last = log.blocks.filter((b) => !b.done).length <= 1;
+  const last = log.blocks.every((b, i) => b.done || i === log.current);
 
   const advance = () => {
+    if (advancing.current) return;
+    advancing.current = true;
     const next = nextBlock();
-    if (!next) navigate('/');
-    else void blockTarget(next.kind).then((t) => navigate(t.route));
+    if (!next) {
+      advancing.current = false;
+      navigate('/');
+      return;
+    }
+    void blockTarget(next.kind)
+      .then((t) => navigate(t.route))
+      .finally(() => {
+        advancing.current = false;
+      });
   };
 
   return (

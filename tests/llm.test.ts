@@ -67,6 +67,6 @@ describe('language-model coach', () => {
     const prompt = buildPrompt(request);
     expect(prompt).toContain('"best": "Bb5"');
     expect(prompt).not.toContain('{{');
-    expect(cleanReply('## عنوان\n\n**نص**')).toBe('عنوان\nنص');
+    expect(cleanReply('## عنوان\n\n**نص** ثم {{Qh7#}}')).toBe('عنوان\nنص ثم {{Qh7#}}');
   });
 });

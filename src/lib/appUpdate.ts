@@ -184,6 +184,7 @@ export async function openUpdate(): Promise<boolean> {
     await Filesystem.stat({ path: `${FOLDER}/${saved.waiting.build}/index.html`, directory });
   } catch {
     write({ bad: saved.bad }); // its files are gone; the next check brings them again
+    updateStore.set({ phase: 'current', version: APP_VERSION, progress: 0 });
     return false;
   }
   const { WebView } = await import('@capacitor/core');
@@ -209,7 +210,7 @@ export async function confirmStart(): Promise<void> {
   const { WebView } = await import('@capacitor/core');
   await WebView.persistServerBasePath();
   write({ bad });
-  await removeOthers([appBuild()]);
+  await removeOthers([appBuild()]).catch(() => undefined);
 }
 
 /* ------------------------------------------------------------------ */
@@ -231,21 +232,21 @@ async function look(): Promise<void> {
     const verdict = judge(list, { build: appBuild(), app: (await App.getInfo()).version, bad: saved.bad, waiting: saved.waiting?.build });
     if (verdict === 'nothing') {
       updateStore.set({ phase: 'current', version: APP_VERSION });
-      return await removeOthers([appBuild()]); // left behind by a version that failed, or by one from before a new APK
+      return await removeOthers([appBuild()]).catch(() => undefined); // left behind by a version that failed, or by one from before a new APK
     }
     if (verdict === 'install') return updateStore.set({ phase: 'install', version: list.version });
     if (verdict === 'download') {
       updateStore.set({ phase: 'downloading', version: list.version, progress: 0 });
       const path = await download(list);
       write({ bad: saved.bad, waiting: { build: list.build, version: list.version, path, tries: 0 } });
-      await removeOthers([appBuild(), list.build]);
+      await removeOthers([appBuild(), list.build]).catch(() => undefined);
     }
     updateStore.set({ phase: 'ready', version: list.version });
   } catch (error) {
     console.warn('update check failed', error);
     // A version that came down earlier still opens without a connection.
     const { waiting } = read();
-    updateStore.set(waiting ? { phase: 'ready', version: waiting.version } : { phase: 'offline', version: APP_VERSION });
+    updateStore.set(waiting && waiting.build > appBuild() ? { phase: 'ready', version: waiting.version } : { phase: 'offline', version: APP_VERSION });
   }
 }
 

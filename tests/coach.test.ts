@@ -102,4 +102,21 @@ describe('live hints', () => {
     expect(scan.checks).toContain('Qxf7#');
     expect(scan.captures).toEqual(expect.arrayContaining(['Qxe5+', 'Bxf7+']));
   });
+
+  it('uses accurate Arabic agreement for skewers, opponent ideas, and open vs half-open files', () => {
+    // Skewer: White bishop on c3 moves to b4 checking Black king on d6 with Black knight on f8 behind it -> masculine "فيسقط".
+    const skewerIdea = describeIdea('5n2/8/3k4/8/8/2B5/8/4K3 w - - 0 1', cp(500, 'c3b4', 'd6d7', 'b4f8'));
+    expect(skewerIdea.motif).toBe('skewer');
+    expect(skewerIdea.text).toContain('فيسقط');
+    expect(skewerIdea.text).toContain('الحصان');
+
+    // Half-open file (Black still has pawn on c7, White has none on c-file) -> "نصف المفتوح"
+    const rookIdea = describeIdea('4k3/2p5/8/8/8/8/4P3/R3K3 w - - 0 1', cp(100, 'a1c1'), 30);
+    expect(rookIdea.text).toContain('نصف المفتوح');
+
+    // Opponent perspective should never say "وضعك" or "ملك الخصم" when describing the opponent's reply.
+    const oppIdea = describeIdea('8/8/4k3/8/8/3K4/4P3/8 b - - 0 1', cp(200, 'e6d6'), 80, true);
+    expect(oppIdea.text).not.toContain('وضعك');
+    expect(oppIdea.text).not.toContain('ملك الخصم');
+  });
 });

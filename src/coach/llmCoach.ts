@@ -139,7 +139,8 @@ const ADAPTERS: Record<ActiveProvider, (o: { system: string; prompt: string; mod
 export function cleanReply(text: string): string {
   return text
     .replace(/<think>[\s\S]*?<\/think>/g, '')
-    .replace(/[*#`_]{1,3}/g, '')
+    .replace(/^#{1,6}\s*/gm, '')
+    .replace(/[*`_]{1,3}/g, '')
     .replace(/\n{2,}/g, '\n')
     .trim();
 }

@@ -42,7 +42,7 @@ export default function CalculationPage() {
   useTrainingTimer('calculation');
 
   useEffect(() => {
-    if (urlTab) setTab(urlTab);
+    setTab(urlTab ?? 'visual');
   }, [urlTab]);
 
   useEffect(() => {
@@ -73,7 +73,7 @@ export default function CalculationPage() {
           ]}
         />
       </div>
-      {tab === 'visual' && <VisualizationDrill puzzles={puzzles} />}
+      {tab === 'visual' && <VisualizationDrill key={params.get('puzzle') ?? ''} puzzles={puzzles} />}
       {tab === 'candidates' && <CandidateCalculation key={`${params.get('focus') ?? ''}:${params.get('puzzle') ?? ''}`} puzzles={puzzles} />}
       {tab === 'woodpecker' && <WoodpeckerDrill puzzles={puzzles} />}
     </div>
@@ -358,7 +358,7 @@ function CandidateCalculation({ puzzles }: { puzzles: readonly Puzzle[] }) {
             heading: (
               <>
                 <Eye size={16} className="text-gold" aria-hidden />
-                <span>{threatened ? 'قطعتك مهددة: اختر الرد' : 'حساب صارم (توقّع الرد إجباري)'}</span>
+                <span>{threatened ? 'قطعتك مهددة: اختر الرد' : 'حساب صارم (مع توقّع رد الخصم)'}</span>
                 <bdi dir="ltr" className="num font-bold">
                   {puzzle.rating}
                 </bdi>
@@ -444,18 +444,20 @@ function WoodpeckerDrill({ puzzles }: { puzzles: readonly Puzzle[] }) {
   const [active, setActive] = useState(false);
   const [sec, setSec] = useState(() => wp?.elapsedSec ?? 0);
   const byId = useMemo(() => new Map(puzzles.map((p) => [p.id, p])), [puzzles]);
+  const wpRef = useRef(wp);
+  wpRef.current = wp;
+  const hasWp = wp !== null;
 
   useEffect(() => {
-    if (!active || !wp) return;
-    const t = setInterval(() => {
-      setSec((s) => {
-        const next = s + 1;
-        if (next % 5 === 0) saveWoodpecker({ ...wp, elapsedSec: next });
-        return next;
-      });
-    }, 1000);
+    if (!active || !hasWp) return;
+    const t = setInterval(() => setSec((s) => s + 1), 1000);
     return () => clearInterval(t);
-  }, [active, wp]);
+  }, [active, hasWp]);
+
+  useEffect(() => {
+    if (!active || !wpRef.current || sec === 0 || sec % 5 !== 0) return;
+    saveWoodpecker({ ...wpRef.current, elapsedSec: sec });
+  }, [active, sec]);
 
   /** On to the next puzzle. After the last one the cycle is written down and the summary opens. */
   const moveOn = (from: WoodpeckerState) => {

@@ -22,6 +22,7 @@ import { nextLine, type OpeningProgress } from './openings';
 import { needsBoardDrill } from './rating';
 import { stageOf } from './roadmap';
 import { BLOCK_SHORT, cycleCreditsOf } from './session';
+import { contentRating } from './settings';
 import { computeSkills, SKILL_NAME, strongestSkill, weakestSkill, type Skill, type SkillId } from './skills';
 import { selectDiagnosticGames, type DiagnosticPaceMode } from './timeControl';
 
@@ -247,7 +248,7 @@ const SKILL_GROW: Record<SkillId, { blockKind: BlockKind; route: string; action:
 };
 
 export interface CoachReportInput {
-  profile: Pick<UserProfile, 'rating' | 'tacticsRating'>;
+  profile: Pick<UserProfile, 'rating' | 'tacticsRating'> & Partial<Pick<UserProfile, 'settings'>>;
   games: readonly GameRecord[];
   cards: readonly MistakeCard[];
   logs?: readonly DailyLog[];
@@ -261,6 +262,7 @@ const times = (n: number): string => countNoun(n, 'مرة واحدة', 'مرتي
 /** Picks the single most valuable NEW concept to learn next for the player's current rating stage. */
 function pickNextToLearn(
   rating: number,
+  openLevel: number,
   progress: readonly ProgressRecord[],
   endgames: ReadonlyMap<string, { solved: boolean }>,
   openings: ReadonlyMap<string, OpeningProgress>,
@@ -282,7 +284,7 @@ function pickNextToLearn(
       ? LESSONS.find((l) => l.motif === weakness.motif)
       : undefined;
   const freshLesson = weakTacticLesson ?? LESSONS.find((l) => (doneLessons.get(l.motif) ?? 0) < LESSON_PASS);
-  const freshOpening = nextLine(openings, rating);
+  const freshOpening = nextLine(openings, openLevel);
   const freshStrategy = STRATEGY_LESSONS.find((s) => !doneStrategy.has(s.id));
   const tier = Math.max(1, Math.min(3, stage.id));
   const freshEndgame =
@@ -615,8 +617,12 @@ export function buildCoachReport({ profile, games, cards, logs = [], progress, e
     current: stepIndex === currentStep,
   }));
 
-  const nextToLearn = pickNextToLearn(profile.rating, progress, endgames, openings, weakness);
-  const trainableMotif = topMotif && isTacticMotif(topMotif.motif) ? topMotif.motif : undefined;
+  const openLevel = profile.settings ? contentRating({ rating: profile.rating, settings: profile.settings }) : profile.rating;
+  const nextToLearn = pickNextToLearn(profile.rating, openLevel, progress, endgames, openings, weakness);
+  const trainableMotif =
+    weakness?.motif && isTacticMotif(weakness.motif)
+      ? weakness.motif
+      : insights.motifs.find((m) => m.trainable)?.motif;
   const baseHints = buildStepHints(cycleSchedule, currentStep, weakness, strength, trainableMotif, hangingAlert, leak === 'threat');
 
   return {

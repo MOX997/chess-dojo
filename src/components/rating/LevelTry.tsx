@@ -13,7 +13,13 @@ export function LevelTry({ level }: { level: (typeof LEVELS)[number] }) {
   const { fen, best, idea } = LEVEL_INFO[level].try;
   const [result, setResult] = useState<'open' | 'wrong' | 'found' | 'shown'>('open');
   const board = useRef<ChessBoardHandle>(null);
-  useEffect(() => setResult('open'), [level]);
+  const resetTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    setResult('open');
+    return () => {
+      if (resetTimer.current) clearTimeout(resetTimer.current);
+    };
+  }, [level]);
 
   const done = result === 'found' || result === 'shown';
   const after = (() => {
@@ -24,7 +30,8 @@ export function LevelTry({ level }: { level: (typeof LEVELS)[number] }) {
   const play = (m: BoardMove) => {
     if (m.from === best[0] && m.to === best[1]) return setResult('found');
     setResult('wrong');
-    setTimeout(() => board.current?.reset(), 250);
+    if (resetTimer.current) clearTimeout(resetTimer.current);
+    resetTimer.current = setTimeout(() => board.current?.reset(), 250);
   };
   return (
     <div>

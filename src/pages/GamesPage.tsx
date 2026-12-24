@@ -253,25 +253,28 @@ function ImportModal({ open, onClose }: { open: boolean; onClose: () => void }) 
   const save = async () => {
     if (!parsed?.games.length || !first) return;
     setBusy(true);
-    // Remember the name behind the chosen side, so the next import needs no question.
-    const name = chosen === 'w' ? first.white : first.black;
-    if (!detected && /^[\w-]{2,}$/.test(name)) await updateSettings({ usernames: [settings.usernames, name].filter(Boolean).join(', ') });
-    const usernames = `${knownNames(settings)}, ${name}`;
-    const now = Date.now();
-    // Several games at once are analysed in the background; a single one opens at once.
-    const many = parsed.games.length > 1;
-    const records = parsed.games
-      .map((g) => toGameRecord(g, detectSide(g, usernames) ?? chosen))
-      .sort((a, b) => b.createdAt - a.createdAt)
-      .map((g, i) => ({ ...g, addedAt: now - i, ...(many ? { queuedAt: now + i } : {}) }));
-    // A game that is already here keeps its analysis and review.
-    const known = await db.games.bulkGet(records.map((r) => r.id));
-    await db.games.bulkPut(records.filter((_, i) => !known[i] || known[i]?.deletedAt));
-    setBusy(false);
-    setText('');
-    setSide(null);
-    onClose();
-    if (records.length === 1) navigate(`/review/${records[0].id}`);
+    try {
+      // Remember the name behind the chosen side, so the next import needs no question.
+      const name = chosen === 'w' ? first.white : first.black;
+      if (!detected && /^[\w-]{2,}$/.test(name)) await updateSettings({ usernames: [settings.usernames, name].filter(Boolean).join(', ') });
+      const usernames = `${knownNames(settings)}, ${name}`;
+      const now = Date.now();
+      // Several games at once are analysed in the background; a single one opens at once.
+      const many = parsed.games.length > 1;
+      const records = parsed.games
+        .map((g) => toGameRecord(g, detectSide(g, usernames) ?? chosen))
+        .sort((a, b) => b.createdAt - a.createdAt)
+        .map((g, i) => ({ ...g, addedAt: now - i, ...(many ? { queuedAt: now + i } : {}) }));
+      // A game that is already here keeps its analysis and review.
+      const known = await db.games.bulkGet(records.map((r) => r.id));
+      await db.games.bulkPut(records.filter((_, i) => !known[i] || known[i]?.deletedAt));
+      setText('');
+      setSide(null);
+      onClose();
+      if (records.length === 1) navigate(`/review/${records[0].id}`);
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (

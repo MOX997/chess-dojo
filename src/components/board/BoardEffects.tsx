@@ -345,11 +345,14 @@ export function BoardEffects({ containerRef, fen, orientation, lastMove, glow, s
       });
       startLoop();
     };
+    let upTimer: ReturnType<typeof setTimeout> | null = null;
     const onUp = () => {
       stateRef.current.pointer.down = false;
       startLoop();
       if (matchMedia('(pointer: coarse)').matches) {
-        setTimeout(() => {
+        if (upTimer) clearTimeout(upTimer);
+        upTimer = setTimeout(() => {
+          upTimer = null;
           if (stateRef.current.pointer.down) return;
           stateRef.current.pointer.active = false;
           startLoop();
@@ -357,6 +360,10 @@ export function BoardEffects({ containerRef, fen, orientation, lastMove, glow, s
       }
     };
     const onLeave = () => {
+      if (upTimer) {
+        clearTimeout(upTimer);
+        upTimer = null;
+      }
       stateRef.current.pointer.active = false;
       stateRef.current.pointer.down = false;
       startLoop();
@@ -372,6 +379,7 @@ export function BoardEffects({ containerRef, fen, orientation, lastMove, glow, s
     if (stateRef.current.checkSquare) startLoop();
 
     return () => {
+      if (upTimer) clearTimeout(upTimer);
       ro.disconnect();
       host.removeEventListener('pointermove', onMove);
       host.removeEventListener('pointerdown', onDown);

@@ -98,7 +98,7 @@ function RatingHistory({ rows }: { rows: ProgressRecord[] }) {
   const points = useMemo(
     () =>
       rows
-        .filter((r) => r.kind === 'rating')
+        .filter((r) => !r.deletedAt && r.kind === 'rating')
         .sort((a, b) => a.at - b.at)
         .slice(-60)
         .map((r, i) => ({ game: i + 1, rating: r.score, date: new Date(r.at).toLocaleDateString('ar-EG-u-nu-latn', { day: 'numeric', month: 'short' }) })),

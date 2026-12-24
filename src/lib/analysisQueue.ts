@@ -6,7 +6,7 @@ import { db, type GameRecord } from '@/db/dojoDb';
 import { analyzeGame, type StoredLine } from '@/engine/gameAnalyzer';
 import { engine } from '@/engine/stockfishService';
 import { analysisDepth } from './deviceUtils';
-import { hasFullAnalysis, KEEP_ANALYSED, tidyGames } from './gameShelf';
+import { hasFullAnalysis, KEEP_ANALYSED, slimAnalysis, tidyGames } from './gameShelf';
 import { withLeaks } from './leaks';
 import { followOnlineLevel } from './level';
 import { cardsFromAnalysis, storeCards } from './mistakes';
@@ -27,8 +27,8 @@ interface QueueState {
 const queueStore = createStore<QueueState>({ gameId: null, progress: 0, done: 0, total: 0 });
 export const useAnalysisQueue = (): QueueState => useStore(queueStore, (s) => s);
 
-/** Positions already searched in a game whose analysis was interrupted, so opening it goes on from there. */
-let unfinished: { id: string; found: StoredLine[][] } | null = null;
+/** Positions already searched per game whose analysis was interrupted, so reopening continues without re-work. */
+const unfinished = new Map<string, StoredLine[][]>();
 
 /**
  * Runs one full analysis and files everything it teaches. Returns false when it was interrupted.
@@ -36,14 +36,28 @@ let unfinished: { id: string; found: StoredLine[][] } | null = null;
  * tidying that follows can never take away the game on the screen.
  */
 export async function analyseAndStore(game: GameRecord, signal: AbortSignal, onProgress: (done: number, total: number) => void, opened = false): Promise<boolean> {
+  // Foreground opens wait briefly for any aborting background queue run to release Stockfish cleanly.
+  if (opened) {
+    while (activeRun) {
+      await activeRun.catch(() => undefined);
+      if (signal.aborted) return false;
+    }
+  }
   // Skip if another synced device already delivered a full analysis before we started.
   const pre = await db.games.get(game.id);
   if (pre && hasFullAnalysis(pre)) {
     if (pre.queuedAt) await db.games.update(game.id, { queuedAt: undefined, updatedAt: Date.now() });
     return true;
   }
-  if (unfinished?.id !== game.id) unfinished = { id: game.id, found: [] };
-  const { found } = unfinished;
+  let found = unfinished.get(game.id);
+  if (!found) {
+    found = [];
+    if (unfinished.size >= 3) {
+      const oldest = unfinished.keys().next().value;
+      if (oldest) unfinished.delete(oldest);
+    }
+    unfinished.set(game.id, found);
+  }
   const raw = await analyzeGame(
     engine,
     {
@@ -57,7 +71,7 @@ export async function analyseAndStore(game: GameRecord, signal: AbortSignal, onP
     { depth: analysisDepth(), signal, onProgress, found },
   );
   if (!raw || signal.aborted) return false;
-  unfinished = null;
+  unfinished.delete(game.id);
   // Another device may have analysed or even reviewed it in the meantime.
   const latest = await db.games.get(game.id);
   if (latest && hasFullAnalysis(latest)) {
@@ -65,14 +79,17 @@ export async function analyseAndStore(game: GameRecord, signal: AbortSignal, onP
     return true;
   }
   const { reviewStatus } = latest ?? game;
-  const analysis = withLeaks(raw, game);
-  await storeCards(cardsFromAnalysis(game, analysis));
+  const archived = opened ? undefined : (latest?.archived ?? game.archived);
+  const full = withLeaks(raw, game);
+  await storeCards(cardsFromAnalysis(game, full));
+  // Background-archived diagnostic games only need summary stats/leaks, not ~60 KB of per-move arrays.
+  const storedAnalysis = archived ? slimAnalysis(full) : full;
   await db.games.update(game.id, {
-    analysis,
+    analysis: storedAnalysis,
     // A game that was reviewed before or fetched for background profile diagnosis stays done/archived.
-    reviewStatus: reviewStatus !== 'done' && analysis.critical.length ? 'blind' : 'done',
+    reviewStatus: reviewStatus !== 'done' && full.critical.length ? 'blind' : 'done',
     queuedAt: undefined,
-    archived: opened ? undefined : game.archived,
+    archived,
     ...(opened ? { addedAt: Date.now() } : {}),
     updatedAt: Date.now(),
   });
@@ -148,8 +165,9 @@ async function runQueueLoop(signal: AbortSignal): Promise<void> {
         completed++;
         if (game.site) scannedOnline = true;
       } else if (!signal.aborted) {
-        // A game the engine cannot finish must not block the ones behind it.
+        // A game the engine cannot finish must not block the ones behind it or loop forever on tab switches.
         failed.add(game.id);
+        await db.games.update(game.id, { queuedAt: undefined, updatedAt: Date.now() }).catch(() => undefined);
       }
     }
   } finally {

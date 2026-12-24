@@ -316,10 +316,10 @@ export function findTactic(fen: string, pv: readonly string[], mate: number | nu
       const defender = after[squareIndex(reply.from)];
       const line = new Chess(fenNow);
       const answered = moveUci(line, pv[1]);
+      const boardThen = answered ? parseBoard(line.fen()) : null;
       const next = answered ? moveUci(line, pv[2]) : null;
-      if (defender && next && (next.captured || line.isCheckmate()) && defender.type !== 'k') {
+      if (defender && boardThen && next && (next.captured || line.isCheckmate()) && defender.type !== 'k') {
         const guardedBefore = attacksFrom(after, squareIndex(reply.from)).includes(squareIndex(cash.to));
-        const boardThen = parseBoard(new Chess(line.fen()).fen());
         const guardsAfter = attacksFrom(boardThen, squareIndex(reply.to)).includes(squareIndex(cash.to));
         if (guardedBefore && !guardsAfter && reply.to !== cash.to)
           return {

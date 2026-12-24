@@ -101,19 +101,20 @@ export class UciEngine {
 
   private async boot(): Promise<void> {
     this.onStatus('loading');
-    const transport = this.spawn();
-    this.transport = transport;
-    this.options.clear();
-    transport.onLine((line) => this.handleLine(line));
-    transport.onCrash((reason) => this.handleCrash(reason));
+    let transport: EngineTransport | null = null;
     try {
+      transport = this.spawn();
+      this.transport = transport;
+      this.options.clear();
+      transport.onLine((line) => this.handleLine(line));
+      transport.onCrash((reason) => this.handleCrash(reason));
       await this.command('uci', 'uciok', 20_000);
       for (const option of this.bootOptions()) transport.send(option);
       await this.command('isready', 'readyok', 20_000);
       if (this.transport === transport) this.onStatus('ready');
     } catch (error) {
-      transport.terminate();
-      if (this.transport === transport) {
+      transport?.terminate();
+      if (!transport || this.transport === transport) {
         this.transport = null;
         this.booting = null;
         this.onStatus('error');
@@ -279,14 +280,26 @@ export class UciEngine {
     const job = this.current;
     if (!job?.started) return;
     if (line.startsWith('bestmove')) {
+      const topDepth = job.lines.get(1)?.depth ?? 0;
+      if (job.request.onLines && !job.stopped && job.lines.size > 0 && topDepth > job.shownDepth) {
+        job.shownDepth = topDepth;
+        job.request.onLines(this.sorted(job), topDepth);
+      }
       const move = line.split(' ')[1];
       this.finish(job, move && move !== '(none)' && move !== '0000' ? move : null);
       return;
     }
     const info = parseInfo(line);
     if (!info) return;
-    job.lines.set(info.rank, info);
+    const prevDepth = job.lines.get(1)?.depth ?? 0;
     const wanted = job.request.multiPV ?? 1;
+    // On positions with fewer than `multiPV` legal moves (e.g. 1–2 evasions), `info.rank === wanted`
+    // never arrives; flush the completed depth whenever Stockfish advances to the next depth.
+    if (job.request.onLines && !job.stopped && wanted > 1 && info.rank === 1 && prevDepth > job.shownDepth && job.lines.size > 0) {
+      job.shownDepth = prevDepth;
+      job.request.onLines(this.sorted(job), prevDepth);
+    }
+    job.lines.set(info.rank, info);
     if (job.request.onLines && !job.stopped && (info.rank === wanted || wanted === 1)) {
       job.shownDepth = info.depth;
       job.request.onLines(this.sorted(job), info.depth);
@@ -294,7 +307,18 @@ export class UciEngine {
   }
 
   private sorted(job: Job): EngineLine[] {
-    return [...job.lines.values()].sort((a, b) => a.rank - b.rank);
+    const raw = [...job.lines.values()].sort((a, b) => a.rank - b.rank);
+    const seen = new Set<string>();
+    const out: EngineLine[] = [];
+    for (const line of raw) {
+      const root = line.pv[0];
+      if (root) {
+        if (seen.has(root)) continue;
+        seen.add(root);
+      }
+      out.push(line);
+    }
+    return out;
   }
 
   private finish(job: Job, bestMove: string | null): void {

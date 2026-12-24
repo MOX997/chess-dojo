@@ -35,6 +35,8 @@ export function DrillBoard({ opening, line, progress, title, tabs, restart, onLe
   /** A sound move that belongs to another line: no point lost, but this line wants a different one. */
   const [sister, setSister] = useState<string | null>(null);
   const saved = useRef(false);
+  const wrongTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (wrongTimer.current) clearTimeout(wrongTimer.current); }, []);
   const count = userMoves(opening, line);
   const total = moves.length;
   const atEnd = ply >= total;
@@ -82,7 +84,9 @@ export function DrillBoard({ opening, line, progress, title, tabs, restart, onLe
     haptic('error');
     setTries((t) => t + 1);
     setFlash({ [m.to]: 'bad' });
-    setTimeout(() => {
+    if (wrongTimer.current) clearTimeout(wrongTimer.current);
+    wrongTimer.current = setTimeout(() => {
+      wrongTimer.current = null;
       setFlash({});
       board.current?.reset();
     }, 380);

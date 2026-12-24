@@ -47,17 +47,43 @@ export interface SolverResult {
 
 type Stage = 'intro' | 'think' | 'foresee' | 'replying' | 'done';
 
-const pause = (ms: number) => new Promise<void>((ok) => setTimeout(ok, ms));
+const pause = (ms: number, signal?: AbortSignal) =>
+  new Promise<void>((ok) => {
+    if (signal?.aborted) return ok();
+    const timer = setTimeout(ok, ms);
+    signal?.addEventListener(
+      'abort',
+      () => {
+        clearTimeout(timer);
+        ok();
+      },
+      { once: true },
+    );
+  });
 
 /** The opponent's best answer, or null when the engine cannot say in time. */
-const answerTo = (fen: string): Promise<EngineLine | null> =>
-  Promise.race([
+const answerTo = (fen: string, signal?: AbortSignal): Promise<EngineLine | null> => {
+  const local = new AbortController();
+  const relay = () => local.abort();
+  signal?.addEventListener('abort', relay, { once: true });
+  let timeoutId: ReturnType<typeof setTimeout> | null = null;
+  return Promise.race([
     engine
-      .search({ fen, depth: 13, movetime: 700 })
+      .search({ fen, depth: 13, movetime: 700, signal: local.signal })
       .then((r) => r.lines[0] ?? null)
       .catch(() => null),
-    pause(2500).then(() => null),
-  ]);
+    new Promise<null>((resolve) => {
+      timeoutId = setTimeout(() => {
+        local.abort();
+        resolve(null);
+      }, 2500);
+      local.signal.addEventListener('abort', () => resolve(null), { once: true });
+    }),
+  ]).finally(() => {
+    if (timeoutId) clearTimeout(timeoutId);
+    signal?.removeEventListener('abort', relay);
+  });
+};
 
 interface Props {
   task: SolverTask;
@@ -87,6 +113,7 @@ export function Solver({ task, antiGuess, onResult, onNext, nextLabel = 'الل�
   const [staged, setStaged] = useState<{ move: BoardMove; san: string } | null>(null);
   const [foresaw, setForesaw] = useState<boolean | undefined>(undefined);
   const [outcome, setOutcome] = useState<SolverResult | null>(null);
+  const [gaveUp, setGaveUp] = useState(false);
   const [view, setView] = useState<number | null>(null);
   const [pen, setPen] = useState<PenColor | null>(null);
   const reported = useRef(false);
@@ -94,6 +121,7 @@ export function Solver({ task, antiGuess, onResult, onNext, nextLabel = 'الل�
   const [trial, setTrial] = useState<{ fen: string; last: readonly [string, string] } | null>(null);
   const [why, setWhy] = useState('');
   const trials = useRef(0);
+  const trialAbort = useRef<AbortController | null>(null);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const schedule = useCallback((fn: () => void, ms: number) => {
     const id = setTimeout(() => {
@@ -106,6 +134,7 @@ export function Solver({ task, antiGuess, onResult, onNext, nextLabel = 'الل�
     warmUpEngine();
     return () => {
       trials.current++; // an answer that arrives later finds nobody
+      trialAbort.current?.abort();
       for (const id of timers.current) clearTimeout(id);
       timers.current = [];
     };
@@ -162,12 +191,13 @@ export function Solver({ task, antiGuess, onResult, onNext, nextLabel = 'الل�
 
   /** Plays the accepted move, then the opponent's reply. */
   const advance = useCallback(
-    (from: number, sawReply: boolean | undefined) => {
+    (from: number, sawReply: boolean | undefined, silentMine = false) => {
       const mine = line.moves[from];
-      playSound(soundForSan(mine.san));
+      if (!silentMine) playSound(soundForSan(mine.san));
       setFlash({ square: mine.to, mark: 'good' });
       if (from + 1 >= line.moves.length) {
         setStep(from + 1);
+        setStage('replying');
         schedule(() => solved(sawReply), 180);
         return;
       }
@@ -191,7 +221,8 @@ export function Solver({ task, antiGuess, onResult, onNext, nextLabel = 'الل�
       const right = uci.slice(0, 4) === expected.slice(0, 4);
       setForesaw(right);
       setStaged(null);
-      advance(step, right);
+      board.current?.reset();
+      advance(step, right, true);
       return;
     }
     const expected = task.solution[step];
@@ -208,12 +239,15 @@ export function Solver({ task, antiGuess, onResult, onNext, nextLabel = 'الل�
     setWhy('');
     if (uci !== expected) {
       // An equally good first move, or another mate: accept it and show the main line.
+      playSound(soundForSan(played.san));
       setFlash({ square: move.to, mark: 'good' });
       setStep(line.moves.length);
+      setStage('replying');
       schedule(() => solved(foresaw), 250);
       return;
     }
     if (askReply && step === 0 && foresaw === undefined) {
+      playSound(soundForSan(played.san));
       setStaged({ move, san: played.san });
       setStage('foresee');
       return;
@@ -224,11 +258,14 @@ export function Solver({ task, antiGuess, onResult, onNext, nextLabel = 'الل�
   /** Shows what happens after a wrong try, then puts the position back with the reason. */
   const refute = async (here: string, uci: string, san: string, after: Chess) => {
     const id = ++trials.current;
+    trialAbort.current?.abort();
+    const abort = new AbortController();
+    trialAbort.current = abort;
     playSound(soundForSan(san));
     setWhy('');
     setTrial({ fen: after.fen(), last: [uci.slice(0, 2), uci.slice(2, 4)] });
-    const reply = after.isGameOver() ? null : await answerTo(after.fen());
-    if (id !== trials.current) return;
+    const reply = after.isGameOver() ? null : await answerTo(after.fen(), abort.signal);
+    if (id !== trials.current || abort.signal.aborted) return;
     const { text, stillWinning } = explainTry(here, uci, reply);
     if (stillWinning) setFlash({ square: uci.slice(2, 4), mark: 'gold' });
     else {
@@ -238,20 +275,21 @@ export function Solver({ task, antiGuess, onResult, onNext, nextLabel = 'الل�
       setFlash({ square: uci.slice(2, 4), mark: 'bad' });
       const answer = text && reply ? moveUci(after, reply.pv[0]) : null;
       if (answer) {
-        await pause(260);
-        if (id !== trials.current) return;
+        await pause(260, abort.signal);
+        if (id !== trials.current || abort.signal.aborted) return;
         playSound(soundForSan(answer.san));
         setTrial({ fen: after.fen(), last: [answer.from, answer.to] });
       }
     }
-    await pause(text ? 1250 : 420);
-    if (id !== trials.current) return;
+    await pause(text ? 1250 : 420, abort.signal);
+    if (id !== trials.current || abort.signal.aborted) return;
     setTrial(null);
     setFlash(null);
     setWhy(text);
   };
 
   const giveUp = () => {
+    setGaveUp(true);
     playSound('puzzleWrong');
     finish({ score: 0, wrongTries: wrong, usedHint: true, foresaw });
   };
@@ -314,7 +352,7 @@ export function Solver({ task, antiGuess, onResult, onNext, nextLabel = 'الل�
             ? outcome!.foresaw === false
               ? `النقلة صحيحة، لكن الرد الأقوى كان ${ltr(line.moves[1]?.san ?? '')}. احسب رد الخصم قبل أن تلعب.`
               : 'صحيح، بمساعدة التلميح.'
-            : wrong > 0 && line.moves.length
+            : !gaveUp && wrong > 0 && line.moves.length
               ? 'وصلت للحل بعد محاولات. سيعود إليك قريبًا لتثبت الفكرة.'
               : 'شاهد الحل نقلة نقلة، وستعود الفكرة إليك لاحقًا.'
         : trial
@@ -356,7 +394,7 @@ export function Solver({ task, antiGuess, onResult, onNext, nextLabel = 'الل�
                 onClick={() => {
                   setForesaw(false);
                   setStaged(null);
-                  advance(step, false);
+                  advance(step, false, true);
                 }}
               >
                 دع الخصم يرد

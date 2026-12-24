@@ -5,7 +5,7 @@ import { MiniBoard } from '@/components/board/MiniBoard';
 import { CoachText } from '@/components/coach/CoachText';
 import type { SolverTask } from '@/components/tactics/Solver';
 import { SolverRun } from '@/components/tactics/SolverRun';
-import { Button, cx, IconButton, Spinner } from '@/components/ui';
+import { Button, cx, EmptyState, IconButton, Spinner } from '@/components/ui';
 import type { Trap } from '@/data/traps';
 import { sideOf } from '@/lib/chessUtils';
 import { findLine, findOpening } from '@/lib/openings';
@@ -77,7 +77,23 @@ export function TrapRun({ of, only }: { of: string | null; only: string | null }
   const back = opening ? `/openings/${opening.id}` : '/openings';
   if (!traps || !tasks) return <Spinner />;
 
-  if (scores || !traps.length) return <TrapResult traps={traps} scores={scores ?? []} back={back} onAgain={() => setRound((r) => r + 1)} />;
+  if (!traps.length) {
+    return (
+      <div className="mx-auto max-w-lg p-4 pt-10">
+        <EmptyState
+          icon={Check}
+          title="لا توجد أخطاء إضافية هنا"
+          text="يمكنك مراجعة خطوط الافتتاح أو اختبار أخطاء من كل افتتاحياتك."
+          action={
+            <Button variant="primary" onClick={() => navigate(back)}>
+              رجوع
+            </Button>
+          }
+        />
+      </div>
+    );
+  }
+  if (scores) return <TrapResult traps={traps} scores={scores} back={back} onAgain={() => setRound((r) => r + 1)} />;
   return (
     <SolverRun
       key={round}

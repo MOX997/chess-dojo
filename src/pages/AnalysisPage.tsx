@@ -11,7 +11,7 @@ import { Button, Card, cx, IconButton, Modal, Toggle } from '@/components/ui';
 import { formatScore, toWhite, type PositionEval } from '@/engine/evaluation';
 import type { StoredLine } from '@/engine/gameAnalyzer';
 import { engine, warmUpEngine } from '@/engine/stockfishService';
-import { colorOf, moveUci, naturalEnd, numberedLine, pvToSan, START_FEN, startMoveNumber, toUci, turnOf, uciToSan, type Side } from '@/lib/chessUtils';
+import { colorOf, moveUci, naturalEnd, numberedLine, pvToSan, START_FEN, startMoveNumber, toUci, turnOf, type Side } from '@/lib/chessUtils';
 import { useBoardKeys } from '@/lib/hooks';
 import { playSound, soundForSan } from '@/lib/soundManager';
 import type { PlayPreset } from './PlayPage';
@@ -30,7 +30,8 @@ export default function AnalysisPage() {
   const [params] = useSearchParams();
   const board = useRef<ChessBoardHandle>(null);
 
-  const [startFen, setStartFen] = useState<string>(() => validFen(params.get('fen')));
+  const fenParam = params.get('fen');
+  const [startFen, setStartFen] = useState<string>(() => validFen(fenParam));
   const [ucis, setUcis] = useState<string[]>([]);
   const [ply, setPly] = useState(0);
   const [orientation, setOrientation] = useState<Side>('white');
@@ -45,23 +46,38 @@ export default function AnalysisPage() {
 
   useEffect(warmUpEngine, []);
 
-  // Recompute positions & SANs cleanly from startFen + ucis
+  // Load a new ?fen= when navigating here from Review/Masters while already on /analysis.
+  const lastFenParam = useRef(fenParam);
+  useEffect(() => {
+    if (fenParam === lastFenParam.current) return;
+    lastFenParam.current = fenParam;
+    if (!fenParam) return;
+    setStartFen(validFen(fenParam));
+    setUcis([]);
+    setPly(0);
+    board.current?.clearDrawings();
+  }, [fenParam]);
+
+  // Recompute positions, SANs & terminal end states cleanly from startFen + ucis (keeping repetition history).
   const lineData = useMemo(() => {
     const chess = new Chess(startFen);
     const fens = [chess.fen()];
+    const ends = [naturalEnd(chess)];
     const moves: { from: string; to: string; san: string; uci: string }[] = [];
     for (const uci of ucis) {
       const m = moveUci(chess, uci);
       if (!m) break;
       moves.push({ from: m.from, to: m.to, san: m.san, uci });
       fens.push(chess.fen());
+      ends.push(naturalEnd(chess));
     }
-    return { fens, moves, pgn: chess.pgn() };
+    return { fens, ends, moves, pgn: chess.pgn() };
   }, [startFen, ucis]);
 
   const total = lineData.moves.length;
   const currentPly = Math.min(ply, total);
   const fen = lineData.fens[currentPly];
+  const end = lineData.ends[currentPly];
   const lastMove = currentPly > 0 ? ([lineData.moves[currentPly - 1].from, lineData.moves[currentPly - 1].to] as const) : null;
 
   useEffect(() => {
@@ -69,30 +85,38 @@ export default function AnalysisPage() {
       setLive(null);
       return;
     }
-    const chess = new Chess(fen);
-    if (chess.isGameOver()) {
+    if (end) {
       setLive({ fen, depth: 0, lines: [] });
       return;
     }
     const abort = new AbortController();
-    void engine.search({
-      fen,
-      depth: 18,
-      movetime: 6500,
-      multiPV: 3,
-      priority: 'live',
-      signal: abort.signal,
-      onLines: (lines, depth) =>
-        !abort.signal.aborted &&
-        depth >= 6 &&
+    void engine
+      .search({
+        fen,
+        depth: 18,
+        movetime: 6500,
+        multiPV: 3,
+        priority: 'live',
+        signal: abort.signal,
+        onLines: (lines, depth) =>
+          !abort.signal.aborted &&
+          depth >= 6 &&
+          setLive({
+            fen,
+            depth,
+            lines: lines.map((l) => ({ cp: l.cp, mate: l.mate, pv: l.pv.slice(0, 10) })),
+          }),
+      })
+      .then((res) => {
+        if (abort.signal.aborted || !res.lines.length) return;
         setLive({
           fen,
-          depth,
-          lines: lines.map((l) => ({ cp: l.cp, mate: l.mate, pv: l.pv.slice(0, 10) })),
-        }),
-    });
+          depth: res.depth,
+          lines: res.lines.map((l) => ({ cp: l.cp, mate: l.mate, pv: l.pv.slice(0, 10) })),
+        });
+      });
     return () => abort.abort();
-  }, [engineOn, fen]);
+  }, [engineOn, end, fen]);
 
   const go = (next: number) => {
     const target = Math.max(0, Math.min(total, next));
@@ -110,9 +134,9 @@ export default function AnalysisPage() {
 
   const onMove = (m: BoardMove) => {
     const uci = toUci(m);
-    const san = uciToSan(fen, uci);
-    if (!san) return board.current?.reset();
-    playSound(soundForSan(san));
+    const played = moveUci(new Chess(fen), uci);
+    if (!played) return board.current?.reset();
+    playSound(soundForSan(played.san));
     // If stepping back and playing a new move, branch from currentPly cleanly
     const prefix = ucis.slice(0, currentPly);
     if (currentPly < total && ucis[currentPly] === uci) {
@@ -123,8 +147,8 @@ export default function AnalysisPage() {
     }
   };
 
-  const lines = live?.fen === fen ? live.lines : [];
-  const end = useMemo(() => naturalEnd(new Chess(fen)), [fen]);
+  const currentLive = live?.fen === fen ? live : null;
+  const lines = currentLive ? currentLive.lines : [];
   const evalValue: PositionEval | null =
     end === 'checkmate'
       ? { cp: null, mate: turnOf(fen) === 'w' ? -1 : 1, over: 'mate' }
@@ -260,7 +284,7 @@ export default function AnalysisPage() {
                   <Cpu size={18} className="text-brand-hi" aria-hidden />
                   خطوط Stockfish
                 </span>
-                <span className="num text-xs text-mute">{!engineOn ? 'متوقف' : end ? '' : live?.depth ? `العمق ${live.depth}` : 'يحسب…'}</span>
+                <span className="num text-xs text-mute">{!engineOn ? 'متوقف' : end ? '' : currentLive?.depth ? `العمق ${currentLive.depth}` : 'يحسب…'}</span>
               </div>
 
               <div className="mb-2 flex flex-wrap gap-4 border-b border-white/8 pb-2">

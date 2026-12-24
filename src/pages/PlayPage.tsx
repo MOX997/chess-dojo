@@ -269,6 +269,7 @@ function Lobby({
         rated: false,
         title: `تطبيق عملي: ${isolated(chosenScenario.title)}`,
         goalCard: { badge: chosenScenario.badge, title: chosenScenario.title, goals: chosenScenario.goals },
+        hideCaptured: chosenScenario.kind === 'endgame',
       });
       return;
     }

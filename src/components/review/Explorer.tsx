@@ -1,3 +1,4 @@
+import { Chess } from 'chess.js';
 import { Check, ChevronRight, Copy, FlipVertical2, Microscope, Play, Sparkles, Undo2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
@@ -16,7 +17,7 @@ import type { GameRecord } from '@/db/dojoDb';
 import { formatScore, toWhite, type PositionEval } from '@/engine/evaluation';
 import type { GameAnalysis, StoredLine } from '@/engine/gameAnalyzer';
 import { engine } from '@/engine/stockfishService';
-import { colorOf, fenAfter, numberedLine, pvToSan, sideOf, startMoveNumber, toUci, turnOf, uciToSan, type Side } from '@/lib/chessUtils';
+import { colorOf, fenAfter, moveUci, naturalEnd, numberedLine, pvToSan, sideOf, startMoveNumber, toUci, turnOf, type Side } from '@/lib/chessUtils';
 import { useBoardKeys } from '@/lib/hooks';
 import { explainMove } from '@/lib/mistakes';
 import { useSettings } from '@/lib/settings';
@@ -33,7 +34,7 @@ export function Explorer({ game, analysis, initialPly }: { game: GameRecord; ana
   const navigate = useNavigate();
   const settings = useSettings();
   const board = useRef<ChessBoardHandle>(null);
-  const [ply, setPly] = useState(Math.min(analysis.moves.length, initialPly ?? 0));
+  const [ply, setPly] = useState(Math.max(0, Math.min(analysis.moves.length, initialPly ?? 0)));
   const [branch, setBranch] = useState<string[]>([]);
   const [orientation, setOrientation] = useState<Side>(sideOf(game.playerColor));
   const [tab, setTab] = useState<Tab>(initialPly ? 'coach' : 'summary');
@@ -83,30 +84,46 @@ export function Explorer({ game, analysis, initialPly }: { game: GameRecord; ana
     flip: () => setOrientation((o) => (o === 'white' ? 'black' : 'white')),
   });
 
+  const branchEnd = useMemo(() => (exploring ? naturalEnd(new Chess(fen)) : null), [exploring, fen]);
+
   /* Engine for side lines the game never reached. */
   useEffect(() => {
     if (!exploring) {
       setLive(null);
       return;
     }
+    if (branchEnd) {
+      setLive({ fen, depth: 0, lines: [] });
+      return;
+    }
     const abort = new AbortController();
-    void engine.search({
-      fen,
-      depth: 16,
-      movetime: 6000,
-      multiPV: 3,
-      priority: 'live',
-      signal: abort.signal,
-      onLines: (lines, depth) => !abort.signal.aborted && depth >= 6 && setLive({ fen, depth, lines: lines.map((l) => ({ cp: l.cp, mate: l.mate, pv: l.pv.slice(0, 10) })) }),
-    });
+    void engine
+      .search({
+        fen,
+        depth: 16,
+        movetime: 6000,
+        multiPV: 3,
+        priority: 'live',
+        signal: abort.signal,
+        onLines: (lines, depth) => !abort.signal.aborted && depth >= 6 && setLive({ fen, depth, lines: lines.map((l) => ({ cp: l.cp, mate: l.mate, pv: l.pv.slice(0, 10) })) }),
+      })
+      .then((res) => {
+        if (abort.signal.aborted || !res.lines.length) return;
+        setLive({ fen, depth: res.depth, lines: res.lines.map((l) => ({ cp: l.cp, mate: l.mate, pv: l.pv.slice(0, 10) })) });
+      });
     return () => abort.abort();
-  }, [exploring, fen]);
+  }, [exploring, branchEnd, fen]);
 
-  const lines: StoredLine[] = exploring ? (live?.fen === fen ? live.lines : []) : ply < total ? analysis.moves[ply].lines : [];
+  const currentLive = live?.fen === fen ? live : null;
+  const lines: StoredLine[] = exploring ? (currentLive ? currentLive.lines : []) : ply < total ? analysis.moves[ply].lines : [];
   const value: PositionEval | null = exploring
-    ? lines[0]
-      ? toWhite({ cp: lines[0].cp, mate: lines[0].mate }, turnOf(fen))
-      : null
+    ? branchEnd === 'checkmate'
+      ? { cp: null, mate: turnOf(fen) === 'w' ? -1 : 1, over: 'mate' }
+      : branchEnd
+        ? { cp: 0, mate: null, over: 'draw' }
+        : lines[0]
+          ? toWhite({ cp: lines[0].cp, mate: lines[0].mate }, turnOf(fen))
+          : null
     : ply === 0
       ? (analysis.moves[0]?.evalBefore ?? null)
       : (current?.evalAfter ?? null);
@@ -117,7 +134,11 @@ export function Explorer({ game, analysis, initialPly }: { game: GameRecord; ana
 
   const arrows = useMemo<BoardArrow[]>(() => {
     if (exploring) return lines[0]?.pv[0] ? [{ from: lines[0].pv[0].slice(0, 2), to: lines[0].pv[0].slice(2, 4), color: 'green' }] : [];
-    if (tab === 'lines') return lines.slice(0, 3).map((l, i) => ({ from: l.pv[0].slice(0, 2), to: l.pv[0].slice(2, 4), color: i === 0 ? 'green' : 'grey' }));
+    if (tab === 'lines')
+      return lines
+        .slice(0, 3)
+        .filter((l) => Boolean(l.pv[0]))
+        .map((l, i) => ({ from: l.pv[0].slice(0, 2), to: l.pv[0].slice(2, 4), color: i === 0 ? 'green' : 'grey' }));
     // After a mistake, show what should have been played instead.
     if (why && current) return [{ from: current.bestUci.slice(0, 2), to: current.bestUci.slice(2, 4), color: 'green' }];
     return [];
@@ -125,7 +146,9 @@ export function Explorer({ game, analysis, initialPly }: { game: GameRecord; ana
 
   const onMove = (m: BoardMove) => {
     const uci = toUci(m);
-    playSound(soundForSan(uciToSan(fen, uci)));
+    const played = moveUci(new Chess(fen), uci);
+    if (!played) return board.current?.reset();
+    playSound(soundForSan(played.san));
     if (!exploring && ply < total && analysis.moves[ply].uci === uci) setPly(ply + 1);
     else setBranch((b) => [...b, uci]);
   };
@@ -276,13 +299,17 @@ export function Explorer({ game, analysis, initialPly }: { game: GameRecord; ana
 
           {tab === 'lines' && (
             <Card>
-              {lines.length === 0 && <p className="text-soft">{exploring ? 'المحرك يحسب…' : 'لا توجد خطوط لهذا الوضع.'}</p>}
+              {branchEnd ? (
+                <p className="text-sm font-semibold">{branchEnd === 'checkmate' ? `كش مات. فاز ${turnOf(fen) === 'w' ? 'الأسود' : 'الأبيض'}.` : 'انتهى الوضع بالتعادل.'}</p>
+              ) : (
+                lines.length === 0 && <p className="text-soft">{exploring ? 'المحرك يحسب…' : 'لا توجد خطوط لهذا الوضع.'}</p>
+              )}
               <ul className="space-y-1.5">
                 {lines.map((l, i) => {
                   const score = toWhite({ cp: l.cp, mate: l.mate }, turnOf(fen));
                   return (
                     <li key={i}>
-                      <button type="button" dir="ltr" onClick={() => setBranch((b) => [...b, l.pv[0]])} className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-start hover:bg-white/6">
+                      <button type="button" dir="ltr" onClick={() => l.pv[0] && setBranch((b) => [...b, l.pv[0]])} className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-start hover:bg-white/6">
                         <span className={cx('num w-14 shrink-0 rounded px-1.5 py-0.5 text-center text-sm font-extrabold', (score.mate ?? score.cp ?? 0) >= 0 ? 'bg-[#f4f3f1] text-[#302e2b]' : 'bg-[#4a4743] text-white')}>{formatScore(score)}</span>
                         <span className="truncate text-sm">{numberedLine(fen, pvToSan(fen, l.pv, 8))}</span>
                       </button>
@@ -291,7 +318,7 @@ export function Explorer({ game, analysis, initialPly }: { game: GameRecord; ana
                 })}
               </ul>
               <p className="mt-2 text-xs text-mute">
-                العمق <span className="num">{exploring ? (live?.depth ?? 0) : analysis.depth}</span>. اضغط على خط لتجربته.
+                العمق <span className="num">{exploring ? (currentLive?.depth ?? 0) : analysis.depth}</span>. اضغط على خط لتجربته.
               </p>
             </Card>
           )}

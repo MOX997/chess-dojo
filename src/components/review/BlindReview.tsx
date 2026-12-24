@@ -1,3 +1,4 @@
+import { Chess } from 'chess.js';
 import { ArrowLeft, Brain, CircleCheck, CircleX, Eye, EyeOff, Lock } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { BoardLayout } from '@/components/board/BoardLayout';
@@ -32,6 +33,17 @@ export function BlindReview({ game, analysis, onDone }: { game: GameRecord; anal
   const [note, setNote] = useState<string | null>(null);
   const [flash, setFlash] = useState<Record<string, SquareMark>>({});
   const [pen, setPen] = useState<PenColor | null>(null);
+  const searchAbort = useRef<AbortController | null>(null);
+  const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
+
+  const clearPending = () => {
+    searchAbort.current?.abort();
+    searchAbort.current = null;
+    for (const t of timers.current) clearTimeout(t);
+    timers.current = [];
+  };
+
+  useEffect(() => clearPending, []);
 
   const move = moments[index];
   const side = sideOf(game.playerColor);
@@ -56,20 +68,38 @@ export function BlindReview({ game, analysis, onDone }: { game: GameRecord; anal
 
   const onMove = (m: BoardMove) => {
     const uci = toUci(m);
+    clearPending();
+    const abort = new AbortController();
+    searchAbort.current = abort;
     void (async () => {
       setBusy(true);
       let ok = uci === move.bestUci || acceptableMoves(move).includes(uci);
       const same = uci === move.uci;
-      if (!ok && !same && !move.lines.some((l) => l.pv[0] === uci)) {
-        // Not among the stored lines: ask the engine whether this idea is as good.
-        const after = fenAfter(move.fen, uci);
-        if (after) {
-          const result = await engine.search({ fen: after, depth: 12, movetime: 1500 });
-          const line = result.lines[0];
-          ok = line ? move.winBefore - (100 - winPct(line)) <= 3 : false;
+      try {
+        if (!ok && !same && !move.lines.some((l) => l.pv[0] === uci)) {
+          // Not among the stored lines: check terminal mate/draw first, then ask the engine.
+          const after = fenAfter(move.fen, uci);
+          if (after) {
+            const afterChess = new Chess(after);
+            if (afterChess.isCheckmate()) {
+              ok = true;
+            } else if (afterChess.isDraw()) {
+              ok = move.winBefore - 50 <= 3;
+            } else {
+              const result = await engine.search({ fen: after, depth: 12, movetime: 1500, signal: abort.signal });
+              if (abort.signal.aborted) return;
+              const line = result.lines[0];
+              ok = line ? move.winBefore - (100 - winPct(line)) <= 3 : false;
+            }
+          }
         }
+      } catch {
+        if (abort.signal.aborted) return;
+        ok = false;
+      } finally {
+        if (!abort.signal.aborted) setBusy(false);
       }
-      setBusy(false);
+      if (abort.signal.aborted) return;
       if (ok) {
         playSound('puzzleCorrect');
         haptic('success');
@@ -80,13 +110,15 @@ export function BlindReview({ game, analysis, onDone }: { game: GameRecord; anal
       playSound('puzzleWrong');
       haptic('error');
       setFlash({ [m.to]: 'bad' });
-      setTimeout(() => {
-        setFlash({});
-        board.current?.reset();
-      }, 450);
+      timers.current.push(
+        setTimeout(() => {
+          setFlash({});
+          board.current?.reset();
+        }, 450),
+      );
       if (tries + 1 >= 2) {
         setTries(2);
-        setTimeout(() => reveal('revealed', null), 500);
+        timers.current.push(setTimeout(() => reveal('revealed', null), 500));
       } else {
         setTries(1);
         setNote(same ? 'هذه نفس نقلة المباراة. ابحث عن فكرة مختلفة.' : null);
@@ -95,6 +127,7 @@ export function BlindReview({ game, analysis, onDone }: { game: GameRecord; anal
   };
 
   const next = () => {
+    clearPending();
     if (index + 1 >= moments.length) {
       playSound('gameEnd');
       onDone();
@@ -192,7 +225,15 @@ export function BlindReview({ game, analysis, onDone }: { game: GameRecord; anal
                 <Lock size={15} aria-hidden />
                 {tries === 0 ? 'عندك محاولتان. رأي المحرك يظهر بعدهما.' : 'محاولة أخيرة قبل كشف الحل.'}
               </p>
-              <Button variant="ghost" size="sm" block onClick={onDone}>
+              <Button
+                variant="ghost"
+                size="sm"
+                block
+                onClick={() => {
+                  clearPending();
+                  onDone();
+                }}
+              >
                 تخطي إلى التحليل الكامل
               </Button>
             </div>

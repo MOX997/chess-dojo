@@ -33,11 +33,13 @@ export default function MistakesPage() {
     };
   }, [cards]);
 
+  const activeCard = queue ? (queue[index] ?? null) : null;
+  const activeTask = useMemo(() => (activeCard ? taskFromCard(activeCard, index) : null), [activeCard, index]);
+
   if (!cards) return <Spinner />;
 
   if (queue) {
-    const card = queue[index];
-    if (!card) {
+    if (!activeCard || !activeTask) {
       return (
         <div className="mx-auto max-w-lg p-4 pt-10">
           <EmptyState
@@ -55,10 +57,10 @@ export default function MistakesPage() {
     }
     return (
       <Solver
-        key={`${card.id}:${index}`}
-        task={taskFromCard(card, index)}
+        key={`${activeCard.id}:${index}`}
+        task={activeTask}
         antiGuess={false}
-        onResult={(result: SolverResult) => void gradeCard(card, result)}
+        onResult={(result: SolverResult) => void gradeCard(activeCard, result)}
         onNext={() => setIndex((i) => i + 1)}
         nextLabel={index + 1 < queue.length ? 'الخطأ التالي' : 'إنهاء'}
         extra={
@@ -67,7 +69,7 @@ export default function MistakesPage() {
               <span className="num">
                 {index + 1} من {queue.length}
               </span>
-              <Button size="sm" variant="ghost" onClick={() => navigate(`/review/${card.gameId}?ply=${card.ply}`)}>
+              <Button size="sm" variant="ghost" onClick={() => navigate(`/review/${activeCard.gameId}?ply=${activeCard.ply}`)}>
                 افتح المباراة
               </Button>
             </div>

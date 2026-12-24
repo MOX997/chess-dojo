@@ -199,4 +199,20 @@ describe('bots', () => {
   it('hurries when its own clock is short', () => {
     expect(thinkingDelay(new Chess(), 'e2e4', 'human', 5_000, () => 1)).toBeLessThan(400);
   });
+
+  it('emits live MultiPV lines and deduplicates moves on 1-legal-move forced positions', async () => {
+    // Only 1 legal move: Kh8 -> Kh7 (in check by Ra8, Kf6 covers g7).
+    const forcedFen = 'R6k/8/5K2/8/8/8/8/8 b - - 0 1';
+    const seen: number[] = [];
+    const res = await engine.search({
+      fen: forcedFen,
+      depth: 8,
+      multiPV: 3,
+      fresh: true,
+      onLines: (lines) => seen.push(lines.length),
+    });
+    expect(res.lines.length).toBe(1);
+    expect(res.lines[0].pv[0]).toBe('h8h7');
+    expect(seen.length).toBeGreaterThan(0);
+  });
 });

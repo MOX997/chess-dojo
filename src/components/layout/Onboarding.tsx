@@ -22,7 +22,9 @@ export function Onboarding() {
   // Signed in with an account that holds no training yet: the level is next.
   const entered = syncState(sync) === 'ok' && sync.status !== 'syncing';
   useEffect(() => {
-    if (entered && !getProfile().onboarded) setStep('level');
+    if (!entered) return;
+    if (getProfile().onboarded) setAuthGate(false);
+    else setStep('level');
   }, [entered]);
 
   const continueAsGuest = () => {
@@ -125,7 +127,7 @@ function LevelStep({ onBack }: { onBack?: () => void }) {
         <input className="field" value={name} maxLength={24} autoComplete="given-name" placeholder="يظهر بجانب ساعتك" onChange={(e) => setName(e.target.value)} />
       </label>
       {/* Always in reach on phones, also with the board open. */}
-      <div className="sticky bottom-0 -mx-1 mt-2 bg-bg px-1 pt-2 pb-3 lg:static lg:mx-0 lg:mt-4 lg:bg-transparent lg:p-0">
+      <div className="sticky bottom-0 -mx-1 mt-2 border-t border-white/8 bg-[#21201d] px-1 pt-2 pb-3 lg:static lg:mx-0 lg:mt-4 lg:border-t-0 lg:bg-transparent lg:p-0">
         <Button variant="primary" size="lg" block onClick={() => void start()}>
           ابدأ التدريب
         </Button>

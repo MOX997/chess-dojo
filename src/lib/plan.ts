@@ -16,7 +16,7 @@ import { pendingReview } from './games';
 import { hasFullAnalysis, shelfDate } from './gameShelf';
 import { masterProgress, parseMasterGame } from './masterGames';
 import { dueCards } from './mistakes';
-import { dueLines, findLine, linePosition, nextLine, openingProgress } from './openings';
+import { dueLines, findLine, linePosition, nextLine, openingProgress, REPERTOIRE } from './openings';
 import { puzzleInWaiting } from './puzzles';
 import { needsBoardDrill } from './rating';
 import { stageOf } from './roadmap';
@@ -73,7 +73,8 @@ export async function blockTarget(kind: BlockKind, adaptive: AdaptiveHints | und
   try {
     const profile = getProfile();
     if (kind === 'vision') {
-      if (needsBoardDrill(profile.rating) && !adaptive?.hangingAlert) return { route: '/vision', detail: 'المربعات والقطع المهددة' };
+      if (needsBoardDrill(profile.rating) && !adaptive?.hangingAlert)
+        return { route: '/vision', detail: 'المربعات والقطع المهددة', board: { fen: START_FEN, side: 'white' } };
       const { default: scans } = await import('@/data/hanging.json');
       const { fen } = scans[Math.floor(startOfDay(Date.now()) / 86_400_000) % scans.length];
       return { route: '/vision?tab=hanging', detail: 'ماسح القطع المعلّقة: أوقف الأخطاء السريعة في 3–5 ثوانٍ', board: { fen, side: sideOf(turnOf(fen)) } };
@@ -116,7 +117,7 @@ export async function blockTarget(kind: BlockKind, adaptive: AdaptiveHints | und
     }
     if (kind === 'openings') {
       const progress = await openingProgress();
-      const due = dueLines(progress);
+      const due = dueLines(progress).filter((id) => Boolean(findLine(id)));
       if (due.length) {
         const first = findLine(due[0]);
         return {
@@ -126,7 +127,14 @@ export async function blockTarget(kind: BlockKind, adaptive: AdaptiveHints | und
         };
       }
       const found = nextLine(progress, contentRating(profile));
-      if (!found) return { route: '/openings/run?set=mix', detail: 'اختبار مختلط من كل خطوطك' };
+      if (!found) {
+        const sample = REPERTOIRE[0];
+        return {
+          route: '/openings/run?set=mix',
+          detail: 'اختبار مختلط من كل خطوطك',
+          board: sample?.lines[0] ? { fen: linePosition(sample.lines[0]), side: sideOf(sample.side) } : { fen: START_FEN, side: 'white' },
+        };
+      }
       return { route: `/openings/${found.line.id}`, detail: isolated(`${found.opening.title}: ${found.line.title}`), board: { fen: linePosition(found.line), side: sideOf(found.opening.side) } };
     }
     if (kind === 'endgames') {
@@ -142,7 +150,10 @@ export async function blockTarget(kind: BlockKind, adaptive: AdaptiveHints | und
         };
       }
       const drill = nextEndgame(progress, profile.rating);
-      if (!drill) return fallback;
+      if (!drill) {
+        const sample = ENDGAMES[0]?.positions[0];
+        return sample ? { ...fallback, board: { fen: sample.fen, side: sideOf(sample.side) } } : fallback;
+      }
       const position = drill.positions.find((_, i) => !progress.get(positionKeyOf(drill, i))?.solved) ?? drill.positions[0];
       return { route: `/endgames/${drill.id}`, detail: drill.title, board: { fen: position.fen, side: sideOf(position.side) } };
     }

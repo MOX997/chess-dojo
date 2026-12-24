@@ -70,7 +70,10 @@ function useCountdown(seconds: number, running: boolean, onEnd: () => void): num
   const end = useRef(onEnd);
   end.current = onEnd;
   useEffect(() => {
-    if (!running) return;
+    if (!running) {
+      setLeft(seconds);
+      return;
+    }
     const began = performance.now();
     setLeft(seconds);
     const timer = setInterval(() => {
@@ -83,7 +86,7 @@ function useCountdown(seconds: number, running: boolean, onEnd: () => void): num
     }, 100);
     return () => clearInterval(timer);
   }, [seconds, running]);
-  return left;
+  return Math.min(seconds, left);
 }
 
 function useHistory(kind: ProgressKind): { best: number; last: number | null; runs: number } {
@@ -129,6 +132,8 @@ function CoordinatesDrill() {
   const [misses, setMisses] = useState(0);
   const [flash, setFlash] = useState<Record<string, SquareMark>>({});
   const [result, setResult] = useState<{ hits: number; misses: number } | null>(null);
+  const flashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (flashTimer.current) clearTimeout(flashTimer.current); }, []);
 
   // Labels fade as the player improves: during the run, and from one day to the next.
   const startOpacity = history.best >= 28 ? 0 : history.best >= 18 ? 0.45 : 1;
@@ -170,7 +175,8 @@ function CoordinatesDrill() {
       playSound('illegal');
       haptic('error');
     }
-    setTimeout(() => setFlash({}), 180);
+    if (flashTimer.current) clearTimeout(flashTimer.current);
+    flashTimer.current = setTimeout(() => setFlash({}), 180);
   };
 
   return (
@@ -263,6 +269,9 @@ function ColorDrill() {
     playSound('gameStart');
   };
 
+  const moodTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (moodTimer.current) clearTimeout(moodTimer.current); }, []);
+
   const answer = (light: boolean) => {
     if (!running) return;
     const ok = isLightSquare(square) === light;
@@ -272,7 +281,8 @@ function ColorDrill() {
     playSound(ok ? 'premove' : 'illegal');
     haptic(ok ? 'tap' : 'error');
     setSquare(randomSquare(square));
-    setTimeout(() => setMood(null), 160);
+    if (moodTimer.current) clearTimeout(moodTimer.current);
+    moodTimer.current = setTimeout(() => setMood(null), 160);
   };
   useHotkeys((e) => {
     if (e.key === 'ArrowRight') answer(true);

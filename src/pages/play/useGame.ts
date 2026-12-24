@@ -32,6 +32,8 @@ export interface GameConfig {
   title?: string;
   /** Live mission checklist shown beside the board during thematic sparring games. */
   goalCard?: { badge: string; title: string; goals: string[] };
+  /** Hide captured-piece material counts for stripped endgame sparring FENs. */
+  hideCaptured?: boolean;
   /** Endgame drills end as soon as their goal is met. */
   stopWhen?: (chess: Chess, playerColor: Color) => { success: boolean; reason: string } | null;
 }
@@ -72,6 +74,9 @@ export function useGame(config: GameConfig, resume: ResumeData | null, onFinish:
   const chess = useRef<Chess>(null as unknown as Chess);
   const moveTimes = useRef<number[]>([]);
   const ended = useRef<GameEndState | null>(null);
+  const guardAbort = useRef<AbortController | null>(null);
+  const drawAbort = useRef<AbortController | null>(null);
+  const offeringDraw = useRef(false);
   const [version, setVersion] = useState(0);
   const [end, setEnd] = useState<GameEndState | null>(null);
   const [thinking, setThinking] = useState(false);
@@ -108,11 +113,14 @@ export function useGame(config: GameConfig, resume: ResumeData | null, onFinish:
       const state: GameEndState = { result, outcome, termination, goal };
       ended.current = state;
       clockRef.current?.pause();
+      guardAbort.current?.abort();
+      drawAbort.current?.abort();
       engine.stopAll();
       setEnd(state);
       setGuard(null);
+      setChecking(false);
       clearLiveGame();
-      playSound('gameEnd');
+      if (config.source !== 'endgame') playSound('gameEnd');
 
       const game = chess.current;
       const white = playerColor === 'w' ? 'أنت' : config.botName;
@@ -184,6 +192,13 @@ export function useGame(config: GameConfig, resume: ResumeData | null, onFinish:
   }, [clock]);
 
   useEffect(() => {
+    return () => {
+      guardAbort.current?.abort();
+      drawAbort.current?.abort();
+    };
+  }, []);
+
+  useEffect(() => {
     if (end) return;
     void acquireWakeLock();
     return () => void releaseWakeLock();
@@ -200,9 +215,12 @@ export function useGame(config: GameConfig, resume: ResumeData | null, onFinish:
       const played = tryMove(game, move);
       if (!played) return false;
       let spent = 0;
+      const mated = game.isCheckmate();
       if (clock) {
         if (clock.active) spent = clock.press(premove ? 100 : 0);
-        if (clock.time(played.color) <= 0) {
+        // Checkmate delivered on the board beats flagging; otherwise undo before saving the flagged game.
+        if (!mated && clock.time(played.color) <= 0) {
+          game.undo();
           flagRef.current(played.color);
           return false;
         }
@@ -242,23 +260,39 @@ export function useGame(config: GameConfig, resume: ResumeData | null, onFinish:
 
   /** The user's move: goes through the blunder guard first when it is on. */
   const play = useCallback(
-    async (move: BoardMove, meta: { premove: boolean }): Promise<boolean> => {
-      if (ended.current || chess.current.turn() !== playerColor) return false;
-      if (!config.guard || meta.premove) return commit(move, meta.premove);
+    async (move: BoardMove, meta: { premove: boolean }): Promise<'committed' | 'guarded' | 'rejected'> => {
+      if (ended.current || chess.current.turn() !== playerColor) return 'rejected';
+      if (!config.guard || meta.premove) return commit(move, meta.premove) ? 'committed' : 'rejected';
       const before = chess.current.fen();
+      guardAbort.current?.abort();
+      const abort = new AbortController();
+      guardAbort.current = abort;
       setChecking(true);
       clock?.pause();
       const known = liveRef.current?.fen === before && liveRef.current.line.depth >= 9 ? { ...liveRef.current.line, fen: before } : null;
-      // If the engine fails, the move goes through: the guard must never block the game.
-      const verdict = await checkMove(engine, before, toUci(move), known).catch((): GuardVerdict => ({ safe: true, message: '', dropCp: 0 }));
+      let ceiling: ReturnType<typeof setTimeout> | null = null;
+      const safe: GuardVerdict = { safe: true, message: '', dropCp: 0 };
+      // If the engine fails or stalls >3.5s, the move goes through: the guard must never block the game.
+      const verdict = await Promise.race([
+        checkMove(engine, before, toUci(move), known, abort.signal).catch(() => safe),
+        new Promise<GuardVerdict>((resolve) => {
+          ceiling = setTimeout(() => {
+            abort.abort();
+            resolve(safe);
+          }, 3_500);
+          abort.signal.addEventListener('abort', () => resolve(safe), { once: true });
+        }),
+      ]);
+      if (ceiling) clearTimeout(ceiling);
+      if (guardAbort.current === abort) guardAbort.current = null;
       setChecking(false);
-      if (ended.current || chess.current.fen() !== before) return false;
+      if (ended.current || chess.current.fen() !== before) return 'rejected';
       clock?.start(playerColor);
-      if (verdict.safe) return commit(move);
+      if (verdict.safe) return commit(move) ? 'committed' : 'rejected';
       playSound('blunderAlert');
       haptic('blunder');
       setGuard({ ...verdict, move });
-      return false;
+      return 'guarded';
     },
     [clock, commit, config.guard, playerColor],
   );
@@ -393,17 +427,30 @@ export function useGame(config: GameConfig, resume: ResumeData | null, onFinish:
   const resign = useCallback(() => finish(botColor, 'resign'), [botColor, finish]);
 
   const offerDraw = useCallback(async (): Promise<boolean> => {
-    if (ended.current) return false;
+    if (ended.current || offeringDraw.current) return false;
     const game = chess.current;
+    const fenAtStart = game.fen();
+    const turnAtStart = game.turn();
     const plies = game.history().length;
-    const result = await engine.search({ fen: game.fen(), depth: 11, movetime: 900 });
-    const line = result.lines[0];
-    if (!line || ended.current) return false;
-    const forBot = game.turn() === botColor ? clampCp(line) : -clampCp(line);
-    const accepts = (plies >= 60 && forBot <= 40) || (plies >= 30 && forBot <= -120);
-    if (accepts) finish(null, 'agreement');
-    else setNotice('البوت رفض التعادل. واصل اللعب.');
-    return accepts;
+    offeringDraw.current = true;
+    drawAbort.current?.abort();
+    const abort = new AbortController();
+    drawAbort.current = abort;
+    try {
+      const result = await engine.search({ fen: fenAtStart, depth: 11, movetime: 900, signal: abort.signal });
+      const line = result.lines[0];
+      if (!line || abort.signal.aborted || ended.current || chess.current.fen() !== fenAtStart) return false;
+      const forBot = turnAtStart === botColor ? clampCp(line) : -clampCp(line);
+      const accepts = (plies >= 60 && forBot <= 40) || (plies >= 30 && forBot <= -120);
+      if (accepts) finish(null, 'agreement');
+      else setNotice('البوت رفض التعادل. واصل اللعب.');
+      return accepts;
+    } catch {
+      return false;
+    } finally {
+      offeringDraw.current = false;
+      if (drawAbort.current === abort) drawAbort.current = null;
+    }
   }, [botColor, finish]);
 
   /** Sparring only: goes back to the player's previous decision. */
@@ -413,6 +460,9 @@ export function useGame(config: GameConfig, resume: ResumeData | null, onFinish:
     const floor = config.presetSans?.length ?? 0;
     const steps = game.turn() === playerColor ? 2 : 1;
     if (game.history().length - steps < floor) return;
+    guardAbort.current?.abort();
+    drawAbort.current?.abort();
+    setChecking(false);
     engine.stopAll();
     for (let i = 0; i < steps; i++) {
       game.undo();

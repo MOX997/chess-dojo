@@ -423,11 +423,12 @@ export function nextBlock(): SessionBlock | null {
   if (!log) return null;
   const blocks = log.blocks.map((b, i) => (i === log.current ? { ...b, done: true } : b));
   const next = blocks.findIndex((b) => !b.done);
-  const completed = next < 0;
+  const finished = next < 0;
   const prevCredits = cycleCreditsOf(log);
-  const cycleCredits = completed && !log.completed && !log.isReplay ? prevCredits + 1 : prevCredits;
-  commit({ ...log, blocks, current: completed ? log.current : next, completed, cycleCredits }, !completed);
-  return completed ? null : blocks[next];
+  const cycleCredits = finished && !log.completed && !log.isReplay ? prevCredits + 1 : prevCredits;
+  const completed = log.isReplay ? log.completed : finished;
+  commit({ ...log, blocks, current: finished ? log.current : next, completed, cycleCredits }, !finished);
+  return finished ? null : blocks[next];
 }
 
 export function goToBlock(index: number): SessionBlock | null {
@@ -451,6 +452,7 @@ function tick(kind: BlockKind): void {
   const { log, running } = sessionStore.get();
   const today = dayId();
   if (!log || log.id !== today) {
+    if (log && dirtySeconds > 0) void save(log);
     // Free training without a plan still counts towards the day. A new day starts a new row.
     void endgameDayNow().then((day) => {
       if (sessionStore.get().log?.id === today) return;

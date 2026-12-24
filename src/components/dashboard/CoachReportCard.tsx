@@ -2,6 +2,7 @@ import { Check, ChevronLeft, Clock, Download, GraduationCap, Layers, LoaderCircl
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { countNoun } from '@/coach/arabic';
+import { CoachText } from '@/components/coach/CoachText';
 import { Button, Card, cx, ProgressBar } from '@/components/ui';
 import { useAnalysisQueue } from '@/lib/analysisQueue';
 import type { CoachReport } from '@/lib/coachReport';
@@ -84,52 +85,54 @@ export function CoachReportCard({
           </span>
         </span>
       </div>
-      <ol className="grid grid-cols-7 gap-1 text-center">
-        {report.cycleSchedule.map((step) => {
-          const active = selectedStep !== undefined ? selectedStep === step.stepIndex : step.current;
-          const inner = (
-            <>
-              <span className={cx('inline-flex items-center gap-0.5 text-[11px] font-bold', active ? 'text-brand-hi' : step.done ? 'text-brand' : step.current ? 'text-gold' : 'text-mute')}>
-                {step.done && <Check size={11} strokeWidth={3} aria-label="تم" />}
-                {step.current ? 'الآن' : step.stepNumber}
-              </span>
-              <span
-                className={cx(
-                  'mt-1 size-1.5 rounded-full',
-                  step.tag === 'weakness' ? 'bg-gold' : step.tag === 'strength' ? 'bg-brand' : 'bg-[#4fa9e2]',
-                )}
-                aria-hidden
-              />
-              <span className={cx('mt-0.5 line-clamp-1 text-[10px] font-semibold', active ? 'text-ink' : 'text-soft')}>{step.label}</span>
-            </>
-          );
-          return (
-            <li key={step.stepIndex}>
-              {onSelectStep ? (
-                <button
-                  type="button"
-                  onClick={() => onSelectStep(step.stepIndex)}
-                  aria-pressed={active}
-                  title={`${step.stepName}: ${step.title}`}
+      <div className="-mx-1 overflow-x-auto px-1 pb-0.5">
+        <ol className="grid min-w-[20.5rem] grid-cols-7 gap-1 text-center">
+          {report.cycleSchedule.map((step) => {
+            const active = selectedStep !== undefined ? selectedStep === step.stepIndex : step.current;
+            const inner = (
+              <>
+                <span className={cx('inline-flex items-center gap-0.5 text-[11px] font-bold', active ? 'text-brand-hi' : step.done ? 'text-brand' : step.current ? 'text-gold' : 'text-mute')}>
+                  {step.done && <Check size={11} strokeWidth={3} aria-label="تم" />}
+                  {step.current ? 'الآن' : step.stepNumber}
+                </span>
+                <span
                   className={cx(
-                    'flex w-full flex-col items-center rounded-lg px-1 py-1.5 transition-colors',
-                    active ? 'bg-raised-hi ring-1 ring-brand/70' : step.done ? 'bg-brand/12 hover:bg-brand/18' : 'bg-white/4 hover:bg-white/10',
+                    'mt-1 size-1.5 rounded-full',
+                    step.tag === 'weakness' ? 'bg-gold' : step.tag === 'strength' ? 'bg-brand' : 'bg-[#4fa9e2]',
                   )}
-                >
-                  {inner}
-                </button>
-              ) : (
-                <div
-                  className={cx('flex flex-col items-center rounded-lg px-1 py-1.5', active ? 'bg-raised-hi ring-1 ring-brand/60' : 'bg-white/4')}
-                  title={`${step.stepName}: ${step.title}`}
-                >
-                  {inner}
-                </div>
-              )}
-            </li>
-          );
-        })}
-      </ol>
+                  aria-hidden
+                />
+                <span className={cx('mt-0.5 line-clamp-1 text-[10px] font-semibold', active ? 'text-ink' : 'text-soft')}>{step.label}</span>
+              </>
+            );
+            return (
+              <li key={step.stepIndex}>
+                {onSelectStep ? (
+                  <button
+                    type="button"
+                    onClick={() => onSelectStep(step.stepIndex)}
+                    aria-pressed={active}
+                    title={`${step.stepName}: ${step.title}`}
+                    className={cx(
+                      'flex w-full flex-col items-center rounded-lg px-1 py-1.5 transition-colors',
+                      active ? 'bg-raised-hi ring-1 ring-brand/70' : step.done ? 'bg-brand/12 hover:bg-brand/18' : 'bg-white/4 hover:bg-white/10',
+                    )}
+                  >
+                    {inner}
+                  </button>
+                ) : (
+                  <div
+                    className={cx('flex flex-col items-center rounded-lg px-1 py-1.5', active ? 'bg-raised-hi ring-1 ring-brand/60' : 'bg-white/4')}
+                    title={`${step.stepName}: ${step.title}`}
+                  >
+                    {inner}
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ol>
+      </div>
       {(() => {
         const picked = report.cycleSchedule[selectedStep ?? report.currentStep] ?? report.cycleSchedule[0];
         if (!picked) return null;
@@ -196,10 +199,14 @@ export function CoachReportCard({
           <div className="mt-3 flex flex-col rounded-xl border border-[#4fa9e2]/30 bg-[#4fa9e2]/10 p-3.5">
             <div className="flex items-center gap-2 text-xs font-extrabold text-[#7ec3f0]">
               <GraduationCap size={16} aria-hidden />
-              <span>تعليمك الجديد ليك الآن</span>
+              <span>تعليمك الجديد لك الآن</span>
             </div>
-            <h3 className="mt-1.5 text-base font-black text-ink">{report.nextToLearn.title}</h3>
-            <p className="mt-1 text-sm leading-relaxed text-soft">{report.nextToLearn.detail}</p>
+            <h3 className="mt-1.5 text-base font-black text-ink">
+              <CoachText text={report.nextToLearn.title} />
+            </h3>
+            <p className="mt-1 text-sm leading-relaxed text-soft">
+              <CoachText text={report.nextToLearn.detail} />
+            </p>
             <Link
               to={report.nextToLearn.route}
               className="mt-3 inline-flex items-center justify-between rounded-lg bg-[#4fa9e2]/20 px-3 py-2 text-sm font-extrabold text-ink transition-colors hover:bg-[#4fa9e2]/30"
@@ -229,15 +236,15 @@ export function CoachReportCard({
           <span className="num text-xs font-semibold text-mute">
             {countNoun(report.analysedGames, 'مباراة محللة', 'مباراتان محللتان', 'مباريات محللة', 'مباراة محللة')}
           </span>
-          {hasAccount && (
+          {(hasAccount || report.analysedGames < 5) && (
             <button
               type="button"
               disabled={scanBusy}
               onClick={() => void runDirectScan()}
               className="inline-flex items-center gap-1 rounded-lg bg-brand/16 px-2.5 py-1 text-xs font-extrabold text-brand-hi transition-colors hover:bg-brand/26 disabled:opacity-55"
             >
-              {scanBusy ? <LoaderCircle size={12} className="animate-spin" aria-hidden /> : <Sparkles size={12} aria-hidden />}
-              <span>{scanBusy ? 'جارٍ الفحص…' : 'فحص 15 مباراة'}</span>
+              {scanBusy ? <LoaderCircle size={12} className="animate-spin" aria-hidden /> : hasAccount ? <Sparkles size={12} aria-hidden /> : <Download size={12} aria-hidden />}
+              <span>{scanBusy ? 'جارٍ الفحص…' : hasAccount ? 'فحص 15 مباراة' : 'اربط Chess.com'}</span>
             </button>
           )}
         </div>
@@ -325,12 +332,16 @@ export function CoachReportCard({
         <div className="flex flex-col rounded-xl border border-[#4fa9e2]/30 bg-[#4fa9e2]/8 p-3.5">
           <div className="flex items-center gap-2 text-xs font-extrabold text-[#7ec3f0]">
             <GraduationCap size={16} aria-hidden />
-            <span>تعليمك الجديد ليك</span>
+            <span>تعليمك الجديد لك</span>
           </div>
           {report.nextToLearn ? (
             <>
-              <h3 className="mt-1.5 text-base font-black text-ink">{report.nextToLearn.title}</h3>
-              <p className="mt-1 flex-1 text-sm leading-relaxed text-soft">{report.nextToLearn.detail}</p>
+              <h3 className="mt-1.5 text-base font-black text-ink">
+                <CoachText text={report.nextToLearn.title} />
+              </h3>
+              <p className="mt-1 flex-1 text-sm leading-relaxed text-soft">
+                <CoachText text={report.nextToLearn.detail} />
+              </p>
               <Link
                 to={report.nextToLearn.route}
                 className="mt-3 inline-flex items-center justify-between rounded-lg bg-[#4fa9e2]/20 px-3 py-2 text-sm font-extrabold text-ink transition-colors hover:bg-[#4fa9e2]/30"

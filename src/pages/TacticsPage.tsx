@@ -45,7 +45,9 @@ export default function TacticsPage() {
   const { settings } = profile;
   const [puzzles, setPuzzles] = useState<Puzzle[] | null>(null);
   const [current, setCurrent] = useState<Current | null>(null);
-  const waiting = useRef(params.get('puzzle'));
+  const puzzleParam = params.get('puzzle');
+  const waiting = useRef(puzzleParam);
+  const serveSeq = useRef(0);
   const asked = params.get('motif') ?? '';
   const topic = isTacticMotif(asked) ? asked : null;
   const [motif, setMotif] = useState<TacticMotif | null>(topic);
@@ -68,10 +70,11 @@ export default function TacticsPage() {
 
   const serve = useCallback(
     async (list: Puzzle[], only: TacticMotif | null) => {
+      const seq = ++serveSeq.current;
       setChange(null);
       served.current++;
       const give = (puzzle: Puzzle | null | undefined) => {
-        if (!puzzle) return false;
+        if (!puzzle || seq !== serveSeq.current) return false;
         const again = back.current.includes(puzzle.id);
         back.current = back.current.filter((id) => id !== puzzle.id);
         seen.current.add(puzzle.id);
@@ -84,6 +87,7 @@ export default function TacticsPage() {
       if (shown && give(list.find((p) => p.id === shown))) return;
       if (!only && ((daily && served.current === 1) || served.current % BACK_EVERY === 0)) {
         const [card] = await dueCards();
+        if (seq !== serveSeq.current) return;
         if (card) {
           setCurrent({ kind: 'card', card, task: taskFromCard(card, served.current) });
           return;
@@ -94,6 +98,15 @@ export default function TacticsPage() {
     },
     [daily],
   );
+
+  // If navigated to /tactics?puzzle=... while already mounted on /tactics, load that puzzle.
+  useEffect(() => {
+    if (!puzzleParam || !puzzles) return;
+    if (current?.kind === 'puzzle' && current.puzzle.id === puzzleParam) return;
+    waiting.current = puzzleParam;
+    void serve(puzzles, motif);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [puzzleParam]);
 
   useEffect(() => {
     let live = true;

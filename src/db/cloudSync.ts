@@ -9,6 +9,7 @@
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { unpackCarried } from '@/lib/carry';
+import { hash8 } from '@/lib/hash';
 import { isNative } from '@/lib/native';
 import { activePlayer, addPlayer, readPlayers, scoped, switchPlayer } from '@/lib/players';
 import { cycleCreditsOf, reloadToday } from '@/lib/session';
@@ -55,25 +56,53 @@ const isSyncTable = (t: string): t is SyncTable => (SYNC_TABLES as readonly stri
 const ratedGames = (row: Row): number => Number((row as Partial<UserProfile>).ratedGames ?? 0);
 
 /** Merges two DailyLogs for the same calendar day so neither device loses minutes, games, or cycle credits. */
-function mergeDailyLogs(mine: DailyLog, remote: DailyLog, remoteUpdatedAt: number): DailyLog {
-  const newer = remoteUpdatedAt >= (mine.updatedAt ?? 0) ? remote : mine;
+export function mergeDailyLogs(mine: DailyLog, remote: DailyLog, remoteUpdatedAt: number): DailyLog {
+  const mineCredits = cycleCreditsOf(mine);
+  const remoteCredits = cycleCreditsOf(remote);
+  const mineRound = mine.round ?? 1;
+  const remoteRound = remote.round ?? 1;
+  const remoteLeads =
+    remoteCredits !== mineCredits
+      ? remoteCredits > mineCredits
+      : remoteRound !== mineRound
+        ? remoteRound > mineRound
+        : Boolean(remote.completed) !== Boolean(mine.completed)
+          ? Boolean(remote.completed)
+          : remoteUpdatedAt >= (mine.updatedAt ?? 0);
+  const lead = remoteLeads ? remote : mine;
   const gameIds = [...new Set([...(mine.gameIds ?? []), ...(remote.gameIds ?? [])])];
-  const cycleCredits = Math.max(cycleCreditsOf(mine), cycleCreditsOf(remote));
+  const cycleCredits = Math.max(mineCredits, remoteCredits);
   const totalSec = Math.max(mine.totalSec ?? 0, remote.totalSec ?? 0);
+  const endgameDay = Boolean(mine.endgameDay || remote.endgameDay || mine.blocks.some((b) => b.swapped) || remote.blocks.some((b) => b.swapped));
   return {
-    ...newer,
+    ...lead,
+    round: Math.max(mineRound, remoteRound),
     totalSec,
     gameIds,
     cycleCredits,
-    completed: Boolean(newer.completed),
+    endgameDay,
+    completed: Boolean(lead.completed),
     updatedAt: Math.max(mine.updatedAt ?? 0, remoteUpdatedAt),
   };
 }
 
-/** Whether this device syncs, and with which server, is its own business and never comes from another one. */
+/** Device-local preferences (sync server, sidebar layout, local custom wallpaper) stay on this device. */
 function withOwnSettings(profile: UserProfile, mine: UserProfile): UserProfile {
-  const { syncEnabled, supabaseUrl } = mine.settings ?? {};
-  return { ...profile, settings: { ...profile.settings, ...(syncEnabled === undefined ? {} : { syncEnabled }), ...(supabaseUrl === undefined ? {} : { supabaseUrl }) } };
+  const { syncEnabled, supabaseUrl, sidebarCollapsed, wallpaper: myWallpaper } = mine.settings ?? {};
+  const keepWallpaper =
+    profile.settings?.wallpaper === 'custom' && !profileStore.get().customWallpaper
+      ? { wallpaper: myWallpaper && myWallpaper !== 'custom' ? myWallpaper : ('none' as const) }
+      : {};
+  return {
+    ...profile,
+    settings: {
+      ...profile.settings,
+      ...(syncEnabled === undefined ? {} : { syncEnabled }),
+      ...(supabaseUrl === undefined ? {} : { supabaseUrl }),
+      ...(sidebarCollapsed === undefined ? {} : { sidebarCollapsed }),
+      ...keepWallpaper,
+    },
+  };
 }
 
 const HISTORY: readonly SyncTable[] = ['games', 'progressRecords', 'dailyLogs'];
@@ -95,7 +124,13 @@ export async function applyRemote(database: DojoDb, records: readonly RemoteReco
       const mine = await table.get(r.id);
       if (mine && r.tbl === 'dailyLogs' && !mine.deletedAt && !r.data.deletedAt) {
         const merged = mergeDailyLogs(mine as DailyLog, r.data as DailyLog, r.updated_at);
-        const complete = (log: DailyLog) => merged.totalSec === (log.totalSec ?? 0) && merged.cycleCredits === cycleCreditsOf(log) && merged.gameIds.length === (log.gameIds?.length ?? 0);
+        const complete = (log: DailyLog) =>
+          merged.totalSec === (log.totalSec ?? 0) &&
+          merged.cycleCredits === cycleCreditsOf(log) &&
+          merged.gameIds.length === (log.gameIds?.length ?? 0) &&
+          Boolean(merged.endgameDay) === Boolean(log.endgameDay) &&
+          Boolean(merged.completed) === Boolean(log.completed) &&
+          (merged.round ?? 1) === (log.round ?? 1);
         if (r.updated_at <= (mine.updatedAt ?? 0) && complete(mine as DailyLog)) continue;
         // What the other device does not have yet must travel back, so the joined log counts as new.
         await table.put(complete(r.data as DailyLog) ? merged : { ...merged, updatedAt: Math.max(now, r.updated_at + 1) });
@@ -113,9 +148,9 @@ export async function applyRemote(database: DojoDb, records: readonly RemoteReco
           continue;
         }
         const newer = r.updated_at > (me.updatedAt ?? 0) ? them : me;
-        if (newer === me && more <= 0) continue;
-        const played = more > 0 ? them : more < 0 ? me : newer;
         const peakRating = Math.max(me.peakRating, them.peakRating);
+        if (newer === me && more <= 0 && peakRating === me.peakRating) continue;
+        const played = more > 0 ? them : more < 0 ? me : newer;
         const back = newer === me || played !== them || peakRating !== them.peakRating;
         await table.put({
           ...withOwnSettings(newer, me),
@@ -256,10 +291,10 @@ interface SyncInfo {
 const info = createStore<SyncInfo>({ status: 'off', email: null, message: '', lastAt: null, recovery: false });
 export const useSyncInfo = (): SyncInfo => useStore(info, (s) => s);
 
-const AUTH_GATE_KEY = 'tarqia-auth-gate';
+const authGateKey = (): string => scoped('tarqia-auth-gate');
 const readAuthGate = (): boolean => {
   try {
-    return localStorage.getItem(AUTH_GATE_KEY) === '1';
+    return localStorage.getItem(authGateKey()) === '1';
   } catch {
     return false;
   }
@@ -268,8 +303,8 @@ const authGateStore = createStore<{ locked: boolean }>({ locked: readAuthGate() 
 export const useAuthGate = (): boolean => useStore(authGateStore, (s) => s.locked);
 export function setAuthGate(locked: boolean): void {
   try {
-    if (locked) localStorage.setItem(AUTH_GATE_KEY, '1');
-    else localStorage.removeItem(AUTH_GATE_KEY);
+    if (locked) localStorage.setItem(authGateKey(), '1');
+    else localStorage.removeItem(authGateKey());
   } catch {
     /* Ignore storage errors. */
   }
@@ -290,6 +325,7 @@ let clientFor = '';
 let running: Promise<void> | null = null;
 let applyingRemote = false;
 let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+let authEpoch = 0;
 
 export const activeSyncUrl = (): string => getSettings().supabaseUrl.trim() || DEFAULT_SYNC_URL;
 export const activeSyncKey = (): string => profileStore.get().secrets.supabaseAnonKey?.trim() || DEFAULT_SYNC_KEY;
@@ -332,8 +368,10 @@ export function uploadAllNext(): void {
   }
 }
 
-/** Where the signed-in session is kept. */
+/** Where the signed-in session is kept. Custom servers get their own key so sessions never collide. */
 const SESSION_KEY = 'dojo-supabase-auth';
+const sessionStorageKey = (id?: string): string =>
+  scoped(usingBuiltInSync() ? SESSION_KEY : `${SESSION_KEY}:${hash8(activeSyncUrl())}`, id);
 
 async function connect(): Promise<SupabaseClient> {
   const url = activeSyncUrl();
@@ -341,7 +379,7 @@ async function connect(): Promise<SupabaseClient> {
   if (!/^https:\/\/[^\s/]+/.test(url) || !key) throw new Error('أدخل رابط المشروع والمفتاح العام أولًا.');
   if (client && clientFor === url + key) return client;
   const { createClient } = await import('@supabase/supabase-js');
-  client = createClient(url, key, { auth: { persistSession: true, autoRefreshToken: true, storageKey: scoped(SESSION_KEY) } });
+  client = createClient(url, key, { auth: { persistSession: true, autoRefreshToken: true, storageKey: sessionStorageKey() } });
   clientFor = url + key;
   return client;
 }
@@ -370,10 +408,13 @@ export async function syncNow(force = false): Promise<void> {
     info.set({ status: 'off' });
     return;
   }
+  const epoch = authEpoch;
   running ??= (async () => {
     try {
       const supabase = await connect();
+      if (epoch !== authEpoch) return;
       const { data } = await supabase.auth.getSession();
+      if (epoch !== authEpoch) return;
       const user = data.session?.user;
       if (!user) {
         info.set({ status: 'signedOut', email: null, message: '' });
@@ -387,14 +428,18 @@ export async function syncNow(force = false): Promise<void> {
       } finally {
         applyingRemote = false;
       }
+      if (epoch !== authEpoch) return;
       localStorage.setItem(stateKey(user.id), JSON.stringify(result.state));
       if (result.received) {
         await unpackCarried();
+        if (epoch !== authEpoch) return;
         await loadProfile();
         await reloadToday();
       }
+      if (epoch !== authEpoch) return;
       info.set({ status: 'idle', lastAt: Date.now(), message: '' });
     } catch (error) {
+      if (epoch !== authEpoch) return;
       info.set({ status: 'error', message: arabicError(error) });
     } finally {
       running = null;
@@ -436,11 +481,19 @@ async function moveToOwnPlayer(): Promise<boolean> {
 async function enter(): Promise<void> {
   setAuthGate(false);
   if (await moveToOwnPlayer()) return;
-  // Pull cloud profile/progress BEFORE enabling sync locally so a fresh device never overwrites an older real profile.
-  await syncNow(true);
-  if (info.get().email && !getSettings().syncEnabled) {
-    await updateSettings({ syncEnabled: true });
+  try {
+    // Pull cloud profile/progress BEFORE enabling sync locally so a fresh device never overwrites an older real profile.
     await syncNow(true);
+    if (info.get().email && !getSettings().syncEnabled) {
+      await updateSettings({ syncEnabled: true });
+      await syncNow(true);
+    }
+  } finally {
+    try {
+      localStorage.removeItem(scoped(ENTERING_KEY));
+    } catch {
+      /* Ignore storage errors. */
+    }
   }
 }
 
@@ -566,9 +619,19 @@ export async function setPassword(password: string): Promise<string | null> {
 
 /** Leaves the account on this device only. Without the scope every other device is signed out as well. */
 export async function signOut(): Promise<void> {
+  if (debounceTimer) {
+    clearTimeout(debounceTimer);
+    debounceTimer = null;
+  }
   // The last minutes of training go up first. A slow connection does not hold the player back.
   if (navigator.onLine) await Promise.race([syncNow(true), new Promise((done) => setTimeout(done, 5_000))]);
+  authEpoch++;
   await client?.auth.signOut({ scope: 'local' }).catch(() => undefined);
+  try {
+    localStorage.removeItem(sessionStorageKey());
+  } catch {
+    /* Ignore storage errors. */
+  }
   await updateSettings({ syncEnabled: false });
   info.set({ status: 'signedOut', email: null, lastAt: null, message: '', recovery: false });
   setAuthGate(true);
@@ -602,7 +665,6 @@ export function installSync(): void {
   };
   // Signed in a moment ago as another player, and brought here.
   const entering = localStorage.getItem(scoped(ENTERING_KEY));
-  localStorage.removeItem(scoped(ENTERING_KEY));
   if ((hasAuthCallback || entering) && syncConfigured() && navigator.onLine) {
     info.set({ status: 'syncing', recovery: entering === 'recovery' || /[#&]type=recovery\b/.test(location.hash) });
     void enter().catch((error: unknown) => info.set({ status: 'signedOut', message: arabicError(error) }));

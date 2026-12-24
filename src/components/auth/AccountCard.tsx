@@ -46,7 +46,7 @@ export function AccountCard() {
           {failed ? <CircleAlert size={22} aria-hidden /> : <Check size={22} strokeWidth={3} aria-hidden />}
         </span>
         <div className="min-w-0 flex-1">
-          <bdi dir="ltr" className="block truncate font-extrabold">
+          <bdi dir="ltr" className="block truncate text-end font-extrabold">
             {sync.email}
           </bdi>
           <span className="block text-sm leading-snug text-soft">

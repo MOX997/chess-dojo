@@ -43,8 +43,8 @@ export async function checkMove(
   let before: Score | null = known && known.fen === fen ? known : null;
   if (!before) {
     const result = await engine.search({ fen, ...limits });
+    if (signal?.aborted || result.stopped) return SAFE;
     before = result.lines[0] ?? null;
-    if (result.stopped && !before) return SAFE;
   }
 
   const fenAfter = chess.fen();
@@ -52,7 +52,9 @@ export async function checkMove(
   let replyPv: string[] = [];
   let replyMate: number | null = null;
   if (!chess.isGameOver()) {
+    if (signal?.aborted) return SAFE;
     const result = await engine.search({ fen: fenAfter, ...limits });
+    if (signal?.aborted || result.stopped) return SAFE;
     const line = result.lines[0];
     if (!line) return SAFE;
     replyPv = line.pv;
@@ -77,7 +79,7 @@ export async function checkMove(
   if (drop < GUARD_DROP_CP) return { ...SAFE, dropCp: Math.max(0, drop) };
 
   const loose = hangingPieces(fenAfter, side, 100);
-  const hit = loose.find((l) => l.square === replyPv[0]?.slice(2, 4)) ?? loose[0];
+  const hit = loose.find((l) => l.square === replyPv[0]?.slice(2, 4)) ?? loose.find((l) => l.type !== 'p');
   if (hit) {
     return {
       safe: false,

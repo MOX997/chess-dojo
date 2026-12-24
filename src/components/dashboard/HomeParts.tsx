@@ -30,6 +30,7 @@ export function Greeting({ data, streak }: { data: TrainingData; streak: number 
   const { name } = useProfile();
   const hour = new Date().getHours();
   const hello = hour >= 4 && hour < 12 ? 'صباح الخير' : 'مساء الخير';
+  const todayKey = dayId();
   const ids = useMemo(
     () =>
       Array.from({ length: 7 }, (_, i) => {
@@ -37,7 +38,7 @@ export function Greeting({ data, streak }: { data: TrainingData; streak: number 
         d.setDate(d.getDate() - 6 + i);
         return dayId(d.getTime());
       }),
-    [],
+    [todayKey],
   );
   const days = weekActivity(data.logs, ids);
   const total = days.reduce((n, d) => n + d.minutes, 0);

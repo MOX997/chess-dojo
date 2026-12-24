@@ -8,7 +8,7 @@ import { MOTIF_AR } from '@/coach/motifs';
 import { CoachReportCard } from '@/components/dashboard/CoachReportCard';
 import { Better, RankCard } from '@/components/stats/Rank';
 import { Button, Card, cx, EmptyState, PageTitle, Spinner } from '@/components/ui';
-import { db } from '@/db/dojoDb';
+import { dayId, db } from '@/db/dojoDb';
 import type { Phase } from '@/lib/chessUtils';
 import { buildCoachReport, type CoachReport } from '@/lib/coachReport';
 import { endgameProgress } from '@/lib/endgames';
@@ -278,31 +278,33 @@ function Openings({ insights }: { insights: Insights }) {
       {insights.openings.length === 0 ? (
         <p className="py-6 text-center text-mute">تظهر بعد مباريات فيها افتتاح معروف.</p>
       ) : (
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="text-xs text-mute">
-              <th className="pb-1.5 text-start font-semibold">الافتتاح</th>
-              <th className="pb-1.5 font-semibold">مباريات</th>
-              <th className="pb-1.5 font-semibold">النقاط</th>
-              <th className="pb-1.5 text-end font-semibold">الدقة</th>
-            </tr>
-          </thead>
-          <tbody>
-            {insights.openings.map((o) => (
-              <tr key={`${o.name}${o.color}`} className="border-t border-white/7">
-                <td className="py-2">
-                  <span className="flex items-center gap-2 font-semibold">
-                    <span className={cx('size-3 shrink-0 rounded-[3px] border', o.color === 'w' ? 'border-white bg-[#f4f1ea]' : 'border-white/45 bg-[#2a2826]')} role="img" aria-label={o.color === 'w' ? 'بالأبيض' : 'بالأسود'} />
-                    <span className="leading-tight">{o.name}</span>
-                  </span>
-                </td>
-                <td className="num py-2 text-center text-soft">{o.games}</td>
-                <td className={cx('num py-2 text-center font-extrabold', o.games >= 3 && (o.score >= 0.55 ? 'text-brand-hi' : o.score <= 0.4 ? 'text-[#ff9d98]' : ''))}>{Math.round(o.score * 100)}%</td>
-                <td className="num py-2 text-end text-soft">{Math.round(o.accuracy)}%</td>
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="text-xs text-mute">
+                <th className="px-1.5 pb-1.5 text-start font-semibold">الافتتاح</th>
+                <th className="px-1.5 pb-1.5 font-semibold">مباريات</th>
+                <th className="px-1.5 pb-1.5 font-semibold">النقاط</th>
+                <th className="px-1.5 pb-1.5 text-end font-semibold">الدقة</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {insights.openings.map((o) => (
+                <tr key={`${o.name}${o.color}`} className="border-t border-white/7">
+                  <td className="px-1.5 py-2">
+                    <span className="flex items-center gap-2 font-semibold">
+                      <span className={cx('size-3 shrink-0 rounded-[3px] border', o.color === 'w' ? 'border-white bg-[#f4f1ea]' : 'border-white/45 bg-[#2a2826]')} role="img" aria-label={o.color === 'w' ? 'بالأبيض' : 'بالأسود'} />
+                      <span className="leading-tight">{o.name}</span>
+                    </span>
+                  </td>
+                  <td className="num px-1.5 py-2 text-center text-soft">{o.games}</td>
+                  <td className={cx('num px-1.5 py-2 text-center font-extrabold', o.games >= 3 && (o.score >= 0.55 ? 'text-brand-hi' : o.score <= 0.4 ? 'text-[#ff9d98]' : ''))}>{Math.round(o.score * 100)}%</td>
+                  <td className="num px-1.5 py-2 text-end text-soft">{Math.round(o.accuracy)}%</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </Card>
   );
@@ -321,8 +323,8 @@ const tint = (day: CalendarDay): string => (day.future ? 'transparent' : (LEVELS
 function Calendar({ logs }: { logs: Parameters<typeof trainingCalendar>[0] }) {
   const weeks = useMemo(() => trainingCalendar(logs, 18), [logs]);
   const month = useMemo(() => {
-    const since = Date.now() - 30 * 86_400_000;
-    return logs.filter((l) => l.updatedAt >= since && countsForStreak(l)).length;
+    const since = dayId(Date.now() - 30 * 86_400_000);
+    return logs.filter((l) => l.id >= since && countsForStreak(l)).length;
   }, [logs]);
   return (
     <Card title="أيام التدريب" icon={CalendarDays} action={<span className="text-sm text-mute">{month ? `${countNoun(month, 'يوم واحد', 'يومان', 'أيام', 'يومًا')} في آخر شهر` : ''}</span>}>

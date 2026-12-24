@@ -18,6 +18,8 @@ export function AccountBoxes() {
   const queue = useAnalysisQueue();
   const [refreshTick, setRefreshTick] = useState(0);
   const [scanStatus, setScanStatus] = useState<Status>({ kind: 'idle' });
+  const scanAbort = useRef<AbortController | null>(null);
+  useEffect(() => () => scanAbort.current?.abort(), []);
   const hasSavedAccount = Boolean(settings.chesscomUser || settings.lichessUser);
 
   const changeCount = (fetchCount: number) => {
@@ -31,9 +33,13 @@ export function AccountBoxes() {
 
   const runDeepScan = async () => {
     if (!hasSavedAccount || scanStatus.kind === 'busy') return;
+    scanAbort.current?.abort();
+    const control = new AbortController();
+    scanAbort.current = control;
     setScanStatus({ kind: 'busy' });
     try {
-      const { found, queued, level } = await scanLinkedAccounts(settings, 15, markChecked);
+      const { found, queued, level } = await scanLinkedAccounts(settings, 15, markChecked, control.signal);
+      if (control.signal.aborted) return;
       const set = level ? `ضبطت مستواك على ${level.mine}، والبوت الآن بمستوى خصومك (${level.theirs}). ` : '';
       setScanStatus({
         kind: 'ok',
@@ -42,6 +48,7 @@ export function AccountBoxes() {
           : `آخر ${countNoun(found, 'مباراة', 'مباراتين', 'مباريات', 'مباراة')} محلّلة بالفعل وتقرير المدرب محدّث!`),
       });
     } catch (error) {
+      if (control.signal.aborted) return;
       setScanStatus({ kind: 'bad', text: error instanceof FetchGamesError ? error.message : 'تعذر إكمال الفحص العميق.' });
     }
   };

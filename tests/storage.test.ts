@@ -1,7 +1,8 @@
 import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { applyRemote, localChanges, syncOnce, type RemoteRecord, type RemoteStore, type SyncState } from '@/db/cloudSync';
-import { DojoDb, exportBackup, importBackup, parseBackup, type GameRecord, type Secrets, type UserProfile } from '@/db/dojoDb';
+import { applyRemote, localChanges, mergeDailyLogs, syncOnce, type RemoteRecord, type RemoteStore, type SyncState } from '@/db/cloudSync';
+import { db, DojoDb, exportBackup, importBackup, parseBackup, type DailyLog, type GameRecord, type MistakeCard, type Secrets, type UserProfile } from '@/db/dojoDb';
+import { dueCards, storeCards } from '@/lib/mistakes';
 
 const NEW: SyncState = { cursor: null, pushedAt: 0 };
 const game = (id: string, updatedAt: number, patch: Partial<GameRecord> = {}) =>
@@ -187,6 +188,67 @@ describe('two-device sync', () => {
     expect(await phone.userProfile.get('me')).toMatchObject({ rating: 1312, ratedGames: 6, settings: { boardTheme: 'green', syncEnabled: true } });
     await syncOnce(desktop, server, pcState, 400_200);
     expect(await desktop.userProfile.get('me')).toMatchObject({ rating: 1312, ratedGames: 6, settings: { boardTheme: 'green', syncEnabled: false } });
+  });
+
+  it('preserves endgameDay, higher cycleCredits, round, and peakRating across devices', async () => {
+    const baseLog = (patch: Partial<DailyLog>): DailyLog => ({
+      id: '2026-12-24',
+      mode: 60,
+      blocks: [],
+      current: 0,
+      totalSec: 600,
+      completed: false,
+      gameIds: [],
+      updatedAt: 1_000,
+      ...patch,
+    });
+    const merged = mergeDailyLogs(
+      baseLog({ completed: true, cycleCredits: 1, endgameDay: true, totalSec: 1800, gameIds: ['g1'], updatedAt: 1_000 }),
+      baseLog({ completed: false, cycleCredits: 0, totalSec: 900, gameIds: ['g2'], updatedAt: 2_000 }),
+      2_000,
+    );
+    expect(merged.completed).toBe(true);
+    expect(merged.cycleCredits).toBe(1);
+    expect(merged.endgameDay).toBe(true);
+    expect(merged.totalSec).toBe(1800);
+    expect(merged.gameIds.sort()).toEqual(['g1', 'g2']);
+
+    await desktop.userProfile.put({ ...profile(1300, 5, 5_000), peakRating: 1320 } as UserProfile);
+    await applyRemote(desktop, [
+      { tbl: 'userProfile', id: 'me', updated_at: 4_000, data: { ...profile(1280, 4, 4_000), peakRating: 1450 } as unknown as UserProfile & { id: string } },
+    ]);
+    expect(((await desktop.userProfile.get('me')) as UserProfile | undefined)?.peakRating).toBe(1450);
+  });
+
+  it('excludes mastered mistake cards from dueCards and revives soft-deleted cards on re-import', async () => {
+    await db.mistakeCards.clear();
+    const now = Date.now();
+    const card = (id: string, reps: number, deletedAt?: number): MistakeCard => ({
+      id,
+      createdAt: now,
+      updatedAt: now,
+      deletedAt,
+      gameId: 'g1',
+      ply: 5,
+      fen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1',
+      playedUci: 'f2f3',
+      playedSan: 'f3',
+      bestUci: 'e2e4',
+      bestSan: 'e4',
+      alsoGood: [],
+      pv: ['e2e4'],
+      kind: 'blunder',
+      winLoss: 25,
+      motif: 'hangingPiece',
+      explanation: 'test',
+      hint: 'test',
+      srs: { reps, lapses: 0, ease: 2.5, intervalDays: 1, dueAt: now - 1000 },
+    });
+    await db.mistakeCards.bulkPut([card('active', 2), card('mastered', 4), card('deleted', 0, now)]);
+    expect((await dueCards(now)).map((c) => c.id)).toEqual(['active']);
+    expect(await storeCards([card('active', 0), card('deleted', 0)])).toBe(1);
+    expect((await db.mistakeCards.get('deleted'))?.deletedAt).toBeUndefined();
+    expect((await db.mistakeCards.get('active'))?.srs.reps).toBe(2);
   });
 });
 
